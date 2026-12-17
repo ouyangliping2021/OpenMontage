@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "name": "openmontage",
+  "version": "1.0.0",
+  "description": "OpenMontage video production and independent stage review",
+  "author": "OpenMontage",
+  "icon": "icon.png",
+  "category": "Other",
+  "exampleQueries": [
+    "Plan a short documentary with OpenMontage."
+  ],
+  "apps": [],
+  "mcpServers": [],
+  "skills": [
+    "skills/produce/SKILL.md"
+  ],
+  "agents": [
+    "agents/om-arbiter.md",
+    "agents/om-criteria.md",
+    "agents/om-director.md",
+    "agents/om-reviewer.md",
+    "agents/om-viewer.md"
+  ]
+}

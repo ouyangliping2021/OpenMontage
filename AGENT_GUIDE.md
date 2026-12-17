@@ -6,7 +6,8 @@ For architecture, key files, and conventions see [`PROJECT_CONTEXT.md`](PROJECT_
 
 ## Delegated production tasks
 
-If the host assigned an `om-*` role, act only on that role's packet and
+If the host assigned an `om-*` role (including MiniMax Code's
+`openmontage:om-*`), act only on that role's packet and
 referenced skill. Never inherit or seek the producer's conversation. Leave
 intake, orchestration, checkpoint writes and approvals to the primary agent.
 If the task was forked with production history, report contamination and stop.
@@ -207,8 +208,9 @@ or delivery failures with warnings.
 
 Follow [multi-agent orchestration](skills/meta/multi-agent-orchestration.md)
 for the 12 production pipelines. The host session is the executive producer.
-Use the manifest's stage order and named roles. Check host capabilities
-with `validate_host` first. When the client lacks project-level agent files,
+Use the manifest's stage order and named roles. In MiniMax Code (`mcode`),
+follow the [MiniMax Code task protocol](skills/meta/minimax-code.md).
+Check host capabilities with `validate_host` first. When the client lacks project-level agent files,
 use `python scripts/agent_roles.py --role <role-id>` to export one role
 for a fresh task or isolated session. For each stage:
 

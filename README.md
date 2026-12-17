@@ -137,7 +137,7 @@ What you get back is not "best guess prompt spaghetti." You get:
 - **What it will cost** at your target duration, before asset generation starts
 - **What it will actually look like** with your currently available tools
 
-Project profiles for six clients and a [portable role interface](#agent-compatibility) for other hosts.
+Role profiles for seven clients, including [MiniMax Code](#minimax-code), and a [portable role interface](#agent-compatibility) for other hosts.
 
 ---
 
@@ -188,7 +188,7 @@ cd OpenMontage
 make setup
 ```
 
-Open the trusted project in your client with independent tasks or isolated sessions enabled. Restart the session after installing new role files. Try this request.
+For MiniMax Code, [install the local plugin](#minimax-code) first. Open the trusted project in your client with independent tasks or isolated sessions enabled. Restart the session after installing new role files. Try this request.
 
 ```
 "Use OpenMontage with separate production and review subagents to make a 60-second animated explainer about how neural networks learn for middle school students."
@@ -714,6 +714,7 @@ task history and return distinct task or session IDs before production.
 | **GitHub Copilot** | `.github/copilot-instructions.md` | `.github/agents/` |
 | **Gemini CLI** | `GEMINI.md` | `.gemini/agents/` |
 | **OpenCode** | `AGENTS.md` | `.opencode/agents/` |
+| **[MiniMax Code](#minimax-code)** | `AGENTS.md` and `@openmontage` | [Local plugin](integrations/minimax-code/) |
 | **Windsurf and other clients** | `.windsurfrules` or `AGENT_GUIDE.md` | Portable role export |
 
 To integrate a client without its own profile format, run
@@ -725,6 +726,32 @@ Switching personas in the same conversation fails isolation. Follow the
 dispatch and evidence requirements. New clients do not need pipeline edits.
 
 > **Coming soon:** Local LLM support via **Ollama** and **LM Studio** — run the full production pipeline without any cloud LLM.
+
+### MiniMax Code
+
+Install and configure [MiniMax Code](https://agent.minimax.io/docs/cli/quick-start).
+After `make setup`, run these commands in the repository root. In Windows
+PowerShell activate the environment with `.\.venv\Scripts\Activate.ps1`.
+
+```bash
+source .venv/bin/activate
+python scripts/agent_roles.py --install-minimax
+mcode plugin list -m local --json
+mcode --mode standard
+```
+
+Look for an enabled `openmontage@local` with five agents and one skill.
+In a new session type `@`, select the local `openmontage` plugin and describe the video.
+For example, ask it to plan a 60-second eclipse explainer for middle school
+students, use separate tasks for criteria, research and source verification,
+and pause for approval before generating any paid assets.
+
+The default destination is `~/.minimax/plugins/openmontage`. For a named
+profile, append `~/.minimax-studio` to the installer command and use
+`mcode --profile studio` for both listing and startup. The installer preserves
+conflicting files. Move an older installation outside `plugins` before upgrading.
+Configure media providers separately. See the [task protocol](skills/meta/minimax-code.md)
+for receipts, anonymous media and when to pause for missing capabilities.
 
 ---
 

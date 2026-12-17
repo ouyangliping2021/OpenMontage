@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import tempfile
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 ROLES = json.loads((ROOT / "skills/meta/agent-roles.json").read_text(encoding="utf-8"))
+MINIMAX = "integrations/minimax-code"
 
 
 def portable_role(name: str) -> dict:
@@ -75,6 +77,52 @@ def profiles():
                     "permission": dict.fromkeys(denied, "deny")}
         yield f".opencode/agents/{name}.md", _markdown(opencode, instructions)
 
+        minimax = ({"disallowedTools": ["task", "task_append"]} if writable else
+                   {"tools": ["read", "web_fetch", "web_search"] if evidence else ["read"]})
+        yield f"{MINIMAX}/agents/{name}.md", _markdown({**common, **minimax}, instructions)
+
+
+def bundled_files():
+    yield from profiles()
+    manifest = {
+        "schemaVersion": 1, "name": "openmontage", "version": "1.0.0",
+        "description": "OpenMontage video production and independent stage review",
+        "author": "OpenMontage", "icon": "icon.png", "category": "Other",
+        "exampleQueries": ["Plan a short documentary with OpenMontage."],
+        "apps": [], "mcpServers": [], "skills": ["skills/produce/SKILL.md"],
+        "agents": [f"agents/{name}.md" for name in ROLES],
+    }
+    yield f"{MINIMAX}/.minimax-plugin/plugin.json", json.dumps(manifest, indent=2) + "\n"
+
+
+def install_minimax(data_dir: Path) -> Path:
+    """Install one local plugin without touching account settings or replacing user edits."""
+    package = ROOT / MINIMAX
+    files = {Path(path).relative_to(MINIMAX): body.encode("utf-8")
+             for path, body in bundled_files() if path.startswith(MINIMAX + "/")}
+    skill = Path("skills/produce/SKILL.md")
+    files[skill] = (package / skill).read_bytes()
+    files[Path("icon.png")] = (ROOT / "assets/logo.png").read_bytes()
+    destination = data_dir.expanduser() / "plugins/openmontage"
+    if destination.is_symlink() or destination.exists():
+        if (not destination.is_symlink() and destination.is_dir()
+                and not any(p.is_symlink() for p in destination.rglob("*"))
+                and {p.relative_to(destination) for p in destination.rglob("*") if p.is_file()} == files.keys()
+                and all((destination / name).read_bytes() == body for name, body in files.items())):
+            return destination
+        raise FileExistsError(f"Move the existing plugin outside the plugins directory first: {destination}")
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    # Publish only a complete package to the local plugin watcher.
+    with tempfile.TemporaryDirectory(dir=destination.parent.parent) as staging:
+        root = Path(staging) / "openmontage"
+        for name, body in files.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(body)
+        root.rename(destination)
+    return destination
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -82,12 +130,20 @@ def main():
     action.add_argument("--role", choices=ROLES, help="Print a portable JSON role for one fresh task")
     action.add_argument("--sync", action="store_true", help="Regenerate the bundled project profiles")
     action.add_argument("--check", action="store_true", help="Fail if bundled profiles are missing or stale")
+    action.add_argument("--install-minimax", type=Path, nargs="?", const=Path.home() / ".minimax",
+                        metavar="DATA_DIR", help="Install the MiniMax Code plugin (default ~/.minimax)")
     args = parser.parse_args()
     if args.role:
         print(json.dumps(portable_role(args.role), indent=2, ensure_ascii=False))
         return
+    if args.install_minimax:
+        try:
+            print(install_minimax(args.install_minimax))
+        except OSError as exc:
+            parser.error(str(exc))
+        return
     stale = []
-    for relative, body in profiles():
+    for relative, body in bundled_files():
         path = ROOT / relative
         if args.sync:
             path.parent.mkdir(exist_ok=True, parents=True)

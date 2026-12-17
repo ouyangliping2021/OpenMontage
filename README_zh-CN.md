@@ -109,7 +109,7 @@ OpenMontage 可以从 **YouTube 视频、Short、Reel、TikTok 或本地片段**
 - 在您的目标时长下，资产生成开始前**预估成本是多少**
 - 使用您当前可用的工具**实际渲染效果会是什么样**
 
-提供六种客户端的项目级角色配置，并支持通过[通用角色接口](#智能体兼容性)接入其他客户端。
+提供七种客户端的角色配置，包括 [MiniMax Code](#minimax-code)，并支持通过[通用角色接口](#智能体兼容性)接入其他客户端。
 
 ---
 
@@ -130,7 +130,7 @@ cd OpenMontage
 make setup
 ```
 
-在信任的项目根目录启动客户端，启用独立子任务或独立会话。若刚更新了角色文件，请重新启动会话。可以直接这样提出需求。
+使用 MiniMax Code 时，请先[安装本地插件](#minimax-code)。在信任的项目根目录启动客户端，启用独立子任务或独立会话。若刚更新了角色文件，请重新启动会话。可以直接这样提出需求。
 
 ```
 "请用 OpenMontage 的多智能体流程制作一段 60 秒动画，向中学生解释神经网络如何学习。请启用独立子智能体进行制作和验收。"
@@ -627,6 +627,7 @@ OpenMontage 像对待真正的工程开发一样对待视频制作——在每�
 | **GitHub Copilot** | `.github/copilot-instructions.md` | `.github/agents/` |
 | **Gemini CLI** | `GEMINI.md` | `.gemini/agents/` |
 | **OpenCode** | `AGENTS.md` | `.opencode/agents/` |
+| **[MiniMax Code](#minimax-code)** | `AGENTS.md` 和 `@openmontage` | [本地插件](integrations/minimax-code/) |
 | **Windsurf 等其他客户端** | `.windsurfrules` 或 `AGENT_GUIDE.md` | 通用角色接口 |
 
 **没有专用配置的客户端也能接入。** 比如要做独立审查，主会话可运行以下命令导出单个角色。
@@ -638,6 +639,25 @@ python scripts/agent_roles.py --role om-reviewer
 把该角色的指令、引用的技能和本轮审查包交给独立任务。支持启动全新会话的客户端也可以每次新建一个会话，返回真实会话 ID 和结构化结果。仅在同一个对话内切换角色无法满足隔离要求。主会话按[接入协议](skills/meta/multi-agent-orchestration.md)记录宿主能力，缺少必要能力时暂停验收。新增客户端无需修改 12 条流水线。
 
 > **即将推出：** 借助 **Ollama** 和 **LM Studio** 提供本地 LLM 支持 — 无需任何云端大模型即可运行整个生产流水线。
+
+### MiniMax Code
+
+先按[官方指南](https://agent.minimax.io/docs/cli/quick-start)安装并配置 `mcode`。在已完成 `make setup` 的仓库根目录，激活 Python 环境后执行以下命令。在 Windows PowerShell 中用 `.\.venv\Scripts\Activate.ps1` 激活环境。
+
+```bash
+source .venv/bin/activate
+python scripts/agent_roles.py --install-minimax
+mcode plugin list -m local --json
+mcode --mode standard
+```
+
+检查列表里的 `openmontage@local` 已启用，且有 5 个角色和 1 个技能。在新会话里输入 `@`，选中本地 `openmontage` 插件，再描述需求。例如可以先验证调度。
+
+> 用 OpenMontage 为初中生策划一条 60 秒的月食科普视频。请先核对独立子任务能力，使用不同子会话制定调研标准、做调研和复核来源。到方案审批时暂停，不要生成付费素材。
+
+默认安装位置为 `~/.minimax/plugins/openmontage`。使用 `mcode --profile studio` 时，安装命令末尾加 `~/.minimax-studio`，检查和启动命令也要带 `--profile studio`。安装器不会覆盖不同内容的同名目录。升级时，先将旧插件移到 `plugins` 目录外再安装。
+
+MiniMax Code 负责调度，素材生成服务仍由 OpenMontage 单独配置。详见[任务回执、匿名媒体和验收规则](skills/meta/minimax-code.md)。如果当前版本无法隔离历史、返回独立会话 ID 或读取必要证据，流程将暂停。
 
 ---
 

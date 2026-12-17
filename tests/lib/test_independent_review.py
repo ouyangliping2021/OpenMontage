@@ -107,7 +107,7 @@ def test_manifests_and_host_roles():
 
 def test_bundled_profiles_match_portable_roles():
     generated = dict(profiles())
-    assert len(generated) == 6 * len(ROLES)
+    assert len(generated) == 7 * len(ROLES)
     for path, expected in generated.items():
         body = (ROOT / path).read_text(encoding="utf-8")
         assert body == expected
@@ -135,7 +135,7 @@ def test_bundled_profiles_match_portable_roles():
 @pytest.mark.parametrize("name,dispatch", [
     ("cursor", "subagent"), ("copilot", "subagent"), ("opencode", "subagent"),
     ("gemini-cli", "subagent"), ("my-local-client", "isolated-session"),
-    ("custom-runner.v2", "subagent"),
+    ("custom-runner.v2", "subagent"), ("minimax-code", "subagent"),
 ])
 def test_host_neutral_reviews(tmp_path, name, dispatch):
     run = StageReview(start(tmp_path), "research")

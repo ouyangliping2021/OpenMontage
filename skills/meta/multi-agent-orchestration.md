@@ -21,6 +21,7 @@ alone cannot establish that a task has a new context or a distinct ID.
 | GitHub Copilot | `.github/agents/om-*.agent.md` | Delegate by role or open a separate session. Switching agents in the same chat preserves history and is insufficient. |
 | Gemini CLI | `.gemini/agents/om-*.md` | Use a new invocation of the local subagent in a trusted project. |
 | OpenCode | `.opencode/agents/om-*.md` | Use a new subagent task. Inspect the effective permissions with `opencode agent list`. |
+| MiniMax Code | [Local plugin](../../integrations/minimax-code/agents/) | Follow the [MiniMax Code protocol](minimax-code.md). Start a foreground `task` for `openmontage:<role>` and record its child session ID. |
 
 ### Other clients, including custom runners
 
