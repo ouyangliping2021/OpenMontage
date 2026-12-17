@@ -36,6 +36,13 @@ required_skills:
   - pipelines/explainer/edit-director
   - pipelines/explainer/compose-director
   - pipelines/explainer/publish-director
+  - meta/creative-strategy
+  - meta/multi-agent-orchestration
+  - meta/context-isolation
+  - meta/acceptance-criteria
+  - meta/independent-reviewer
+  - meta/audience-blind-review
+  - meta/review-arbitration
   - meta/reviewer
   - meta/checkpoint-protocol
   - meta/skill-creator
@@ -43,7 +50,15 @@ required_skills:
   - meta/voice-performance-director
 
 orchestration:
-  mode: executive-producer
+  mode: multi-agent
+  coordinator: executive-producer
+  context: fresh
+  criteria_designer: om-criteria
+  director: om-director
+  reviewer: om-reviewer
+  blind_reviewer: om-viewer
+  arbiter: om-arbiter
+  on_unavailable: block
   skill: pipelines/explainer/executive-producer
   budget_default_usd: 2.00
   max_revisions_per_stage: 3
@@ -62,11 +77,12 @@ stages:
   # ── Pre-Production ──────────────────────────────────────────────
 
   - name: research
+    acceptance_challenge: "Reopen decisive sources independently. Find contradictory evidence and gaps in relevance. Could a first-time viewer explain the mechanism without repeating the narration?"
     skill: pipelines/explainer/research-director
     produces:
       - research_brief
     tools_available: []
-    checkpoint_required: false
+    checkpoint_required: true
     human_approval_default: false
     review_focus:
       - Content landscape mapped with at least 3 existing pieces
@@ -80,12 +96,14 @@ stages:
       - At least 5 sources cited with URLs
 
   - name: proposal
+    acceptance_challenge: "Challenge the chosen treatment against the strongest feasible alternative and cost."
     skill: pipelines/explainer/proposal-director
     required_artifacts_in:
       - research_brief
     produces:
       - proposal_packet
       - decision_log
+      - creative_strategy
     tools_available: []
     checkpoint_required: true
     human_approval_default: true
@@ -98,6 +116,7 @@ stages:
       - Alternative production paths shown at different price points
       - "Concept differentiation from reference (if reference-driven)"
     success_criteria:
+      - Creative strategy compares treatments and defines an observable test of the core strength
       - Schema-valid proposal_packet with at least 3 concept_options
       - selected_concept references a valid concept_id
       - cost_estimate has itemized line_items with per-tool costs
@@ -116,8 +135,10 @@ stages:
   # ── Production ──────────────────────────────────────────────────
 
   - name: script
+    acceptance_challenge: "Identify the exact line or beat where the intended audience could lose the thread."
     skill: pipelines/explainer/script-director
     required_artifacts_in:
+      - creative_strategy
       - proposal_packet
     optional_artifacts_in:
       - research_brief
@@ -138,8 +159,10 @@ stages:
       - Total duration matches selected concept target within 10%
 
   - name: scene_plan
+    acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/explainer/scene-director
     required_artifacts_in:
+      - creative_strategy
       - script
     optional_artifacts_in:
       - proposal_packet
@@ -158,8 +181,10 @@ stages:
       - At least 3 different scene types used
 
   - name: assets
+    acceptance_challenge: "Inspect the actual media for continuity, provenance and fitness at delivery size."
     skill: pipelines/explainer/asset-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
       - script
     optional_artifacts_in:
@@ -196,8 +221,10 @@ stages:
       - All file paths resolve to existing files
 
   - name: edit
+    acceptance_challenge: "Test the timing of the key beat against actual media lengths and audio cues."
     skill: pipelines/explainer/edit-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
       - asset_manifest
     optional_artifacts_in:
@@ -217,8 +244,10 @@ stages:
       - Full video duration covered
 
   - name: compose
+    acceptance_challenge: "Compare the unprompted viewing observations with the approved success test for every export. Could a first-time viewer explain the mechanism without repeating the narration?"
     skill: pipelines/explainer/compose-director
     required_artifacts_in:
+      - creative_strategy
       - edit_decisions
       - asset_manifest
     optional_artifacts_in:
@@ -245,10 +274,12 @@ stages:
       - "render_runtime in edit_decisions matches proposal_packet — silent swap to another runtime is a CRITICAL governance violation"
       - "If render_runtime='hyperframes': `hyperframes lint` and `hyperframes validate` must pass before render"
     success_criteria:
+      - Passing final_review with timecoded evidence of the approved core strength in each output
       - Schema-valid render_report with output paths
       - Output file exists and passes ffprobe validation
 
   - name: publish
+    acceptance_challenge: "Verify the exact reviewed files, destination, metadata and release permissions before distribution."
     skill: pipelines/explainer/publish-director
     required_artifacts_in:
       - render_report

@@ -11,7 +11,15 @@ stability: beta
 default_checkpoint_policy: guided
 
 orchestration:
-  mode: executive-producer
+  mode: multi-agent
+  coordinator: executive-producer
+  context: fresh
+  criteria_designer: om-criteria
+  director: om-director
+  reviewer: om-reviewer
+  blind_reviewer: om-viewer
+  arbiter: om-arbiter
+  on_unavailable: block
   skill: pipelines/podcast-repurpose/executive-producer
   budget_default_usd: 1.00
   max_revisions_per_stage: 3
@@ -33,6 +41,13 @@ required_skills:
   - pipelines/podcast-repurpose/edit-director
   - pipelines/podcast-repurpose/compose-director
   - pipelines/podcast-repurpose/publish-director
+  - meta/creative-strategy
+  - meta/multi-agent-orchestration
+  - meta/context-isolation
+  - meta/acceptance-criteria
+  - meta/independent-reviewer
+  - meta/audience-blind-review
+  - meta/review-arbitration
   - meta/reviewer
   - meta/checkpoint-protocol
 
@@ -45,12 +60,14 @@ compatible_playbooks:
 
 stages:
   - name: idea
+    acceptance_challenge: "Compare alternative angles against the viewer goal and identify any unsupported premise. Would the speaker recognize the point after the surrounding conversation is removed?"
     skill: pipelines/podcast-repurpose/idea-director
     optional_artifacts_in:
       - source_media_review
     produces:
       - brief
       - decision_log
+      - creative_strategy
     tools_available: []
     checkpoint_required: true
     human_approval_default: true
@@ -59,12 +76,15 @@ stages:
       - Output types specified (audiogram clips, quote-led clips, companion video)
       - Platform targets and clip count realistic
     success_criteria:
+      - Creative strategy compares treatments and defines an observable test of the core strength
       - Schema-valid brief artifact
       - Brief specifies output deliverable types and platform targets
 
   - name: script
+    acceptance_challenge: "Identify the exact line or beat where the intended audience could lose the thread."
     skill: pipelines/podcast-repurpose/script-director
     required_artifacts_in:
+      - creative_strategy
       - brief
     produces:
       - script
@@ -86,8 +106,10 @@ stages:
       - Transcript sections have speaker labels and timestamps
 
   - name: scene_plan
+    acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/podcast-repurpose/scene-director
     required_artifacts_in:
+      - creative_strategy
       - script
     optional_artifacts_in:
       - brief
@@ -109,8 +131,10 @@ stages:
       - Every deliverable (clips + full episode) has a scene plan
 
   - name: assets
+    acceptance_challenge: "Inspect the actual media for continuity, provenance and fitness at delivery size."
     skill: pipelines/podcast-repurpose/asset-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
       - script
     optional_artifacts_in:
@@ -141,8 +165,10 @@ stages:
       - All referenced asset files exist on disk
 
   - name: edit
+    acceptance_challenge: "Test the timing of the key beat against actual media lengths and audio cues."
     skill: pipelines/podcast-repurpose/edit-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
       - asset_manifest
     optional_artifacts_in:
@@ -161,8 +187,10 @@ stages:
       - Edit decisions cover all planned deliverables
 
   - name: compose
+    acceptance_challenge: "Compare the unprompted viewing observations with the approved success test for every export. Would the speaker recognize the point after the surrounding conversation is removed?"
     skill: pipelines/podcast-repurpose/compose-director
     required_artifacts_in:
+      - creative_strategy
       - edit_decisions
       - asset_manifest
     optional_artifacts_in:
@@ -188,10 +216,12 @@ stages:
       - Audio quality preserved from original podcast
       - Any waveform or motion treatment matches the intended layout
     success_criteria:
+      - Passing final_review with timecoded evidence of the approved core strength in each output
       - Schema-valid render_report artifact
       - All output files exist and pass ffprobe validation
 
   - name: publish
+    acceptance_challenge: "Verify the exact reviewed files, destination, metadata and release permissions before distribution."
     skill: pipelines/podcast-repurpose/publish-director
     required_artifacts_in:
       - render_report

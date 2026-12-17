@@ -2,7 +2,10 @@
 
 ## When to Use
 
-After completing any pipeline stage's work — before checkpointing. You are the quality gate between "work done" and "work accepted." This skill replaces the Python reviewer class with an instruction-driven self-review protocol.
+After completing any pipeline stage's work — before checkpointing. You are the quality gate between "work done" and "work accepted." Use this checklist as the [independent reviewer](independent-reviewer.md).
+In multi-agent mode use only the scoped packet and cited evidence. The
+structured response in that skill controls the gate. A director can also
+run these checks as preparation but cannot issue the verdict.
 
 Every stage gets reviewed. No exceptions. The review quality determines whether the final video is worth watching.
 
@@ -27,6 +30,10 @@ Before reviewing, gather:
 2. **Success criteria** from the manifest for this stage (`success_criteria` field)
 3. **Active playbook** quality rules
 4. **The artifact** produced by the stage
+5. **Creative strategy** from proposal or idea. Follow [creative-strategy.md](creative-strategy.md).
+   Verify each treatment trades off a different audience benefit. At subsequent
+   stages, identify the specific beat that carries the approved test and flag
+   decisions that undermine it.
 
 ### Step 2: Schema Validation
 
@@ -78,13 +85,16 @@ For each `success_criteria` item from the manifest:
 
 ### Step 6: Make a Decision
 
-Count findings by severity:
+A missing required strategy, an unverified or failed core strength at compose,
+or a failed delivery check always takes precedence over the table. Record the
+failure, follow the revision route or escalate when the limit is reached.
+For remaining findings, count by severity.
 
 | Scenario | Action |
 |----------|--------|
 | 0 critical, any suggestions/nitpicks | **Pass** — proceed to checkpoint. Note suggestions for the record. |
 | 1+ critical findings | **Revise** — fix all critical findings, then re-review (max 2 rounds). |
-| After 2 revision rounds, still critical | **Pass with warnings** — proceed anyway, note unresolved issues. Never block indefinitely. |
+| After 2 revision rounds, still critical | **Escalate** — keep the failed checkpoint and present the unresolved issues. |
 
 ### Step 7: Record Review
 
@@ -93,7 +103,7 @@ Structure your review as:
 ```
 ## Review: [stage_name] — Round [N]
 
-**Decision:** PASS / REVISE / PASS_WITH_WARNINGS
+**Decision:** PASS / REVISE / NEEDS_EVIDENCE
 
 ### Findings
 
@@ -121,7 +131,7 @@ Structure your review as:
 
 2. **Critical means critical.** Don't inflate severity. A missing schema field is critical. A slightly wordy paragraph is a suggestion. A comma splice is a nitpick.
 
-3. **Two rounds max.** The goal is shipping, not perfection. After two revision rounds, pass with warnings and move on. Perfectionism kills pipelines.
+3. **Two rounds max.** The goal is shipping, not perfection. After two revision rounds, escalate any unresolved gate. Only suggestions and nitpicks may remain. Perfectionism kills pipelines.
 
 4. **Review the artifact, not the process.** You're checking the output, not how it was produced. If the brief is compelling, it doesn't matter if the agent used an unusual approach.
 
@@ -199,6 +209,11 @@ Run at **scene_plan** and **edit** stages. Use `lib/slideshow_risk.py` to comput
 | unsupported_cinematic_claims | "Claiming cinematic but missing hero moments / lighting / movement" |
 
 ## Decision Log Review
+
+In multi-agent mode the EP performs the decision-log and provider
+governance checks separately. Keep the cumulative log and prior deliberations
+out of the reviewer packet. The independent reviewer still checks the actual
+work against the approved constraints. Both checks must pass.
 
 Run at **every stage** after proposal. The decision log (`schemas/artifacts/decision_log.schema.json`) is a cumulative audit trail.
 
@@ -292,7 +307,7 @@ Run at **research** and **proposal** stages when user-supplied media files exist
 - Plan doesn't reflect quality risks: **SUGGESTION**
 - Plan assumes content not in source: **CRITICAL**
 
-## Final Self-Review Review
+## Final delivery review
 
 Run at **compose** and **publish** stages. Ensures the agent reviewed the actual rendered output.
 
@@ -300,7 +315,7 @@ Run at **compose** and **publish** stages. Ensures the agent reviewed the actual
 1. **Existence**: Does a `final_review` artifact exist alongside the `render_report`?
    - If missing: **CRITICAL** — "Compose produced a render_report but no final_review. The agent must inspect the rendered output before presenting it."
 2. **Status check**: What is `final_review.status`?
-   - `pass` → OK, proceed
+   - `pass` → verify the creative verdict and all remaining checks before proceeding
    - `revise` → The agent should have fixed issues before presenting. If the pipeline continued anyway: **CRITICAL** — "Self-review found revise-worthy issues but the agent presented anyway."
    - `fail` → The pipeline MUST NOT proceed. If it did: **CRITICAL**
 3. **Check completeness**: All 5 required checks must have data:
@@ -312,9 +327,15 @@ Run at **compose** and **publish** stages. Ensures the agent reviewed the actual
    - Any check with missing data: **SUGGESTION** — "Self-review check [X] has incomplete data"
 4. **Promise preservation**: If `promise_preservation.silent_downgrade_detected` is true: **CRITICAL** — "Self-review detected silent downgrade from motion-led to still-led."
 
+5. **Watch the export** and apply the approved `creative_strategy.success_test`.
+   The composer supplies technical checks only. Record observations from the
+   actual outputs in `final_review.checks.creative_strength`. Use the
+   `execution_gap` or `strategy_gap` return path in `creative-strategy.md` for a
+   miss. Only `holds` with a passing final review can advance.
+
 ### At publish stage:
 1. Verify that `final_review` was passed through as a required artifact
-2. If `final_review.status` is not `pass`: **CRITICAL** — "Cannot publish with a non-passing self-review"
+2. If `final_review.status` is not `pass`: **CRITICAL** — "Cannot publish with a non-passing final review"
 3. If `final_review.issues_found` is non-empty and `recommended_action` is not `present_to_user`: **SUGGESTION** — "Self-review found issues; verify they were resolved before publishing"
 
 ## Composition Authoring Mode Review

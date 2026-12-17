@@ -178,7 +178,7 @@ And when a run is done, hit **▶ REPLAY RUN** — the whole production replays 
 - **Python 3.10+** — [python.org](https://www.python.org/downloads/)
 - **FFmpeg** — `brew install ffmpeg` / `sudo apt install ffmpeg` / [ffmpeg.org](https://ffmpeg.org/download.html)
 - **Node.js** — a patched release on the 22.x (22.23.4+), 24.x (24.22.1+), or 26.x (26.12.1+) line; `.node-version` selects 22.23.4 — [nodejs.org](https://nodejs.org/)
-- **An AI coding assistant** — Claude Code, Cursor, Copilot, Windsurf, or Codex
+- **A host with fresh-context subagents**. This checkout provides project-level roles for Codex and Claude Code.
 
 ### Install & Run
 
@@ -188,10 +188,10 @@ cd OpenMontage
 make setup
 ```
 
-Open the project in your AI coding assistant and tell it what you want:
+Open the trusted project in Codex or Claude Code with subagents enabled. Restart the session after installing new role files. Try this request.
 
 ```
-"Make a 60-second animated explainer about how neural networks learn"
+"Use OpenMontage with separate production and review subagents to make a 60-second animated explainer about how neural networks learn for middle school students."
 ```
 
 Or if you want the real-footage path:
@@ -200,7 +200,7 @@ Or if you want the real-footage path:
 "Make a 75-second documentary montage about city life in the rain. Use real footage only, no narration, elegiac tone, with music."
 ```
 
-That's it. The agent researches your topic with live web search, generates AI images, writes and narrates the script with voice direction, finds royalty-free background music automatically, burns in word-level subtitles, and renders the final video. Before you see anything, the system runs a multi-point self-review — ffprobe validation, frame sampling, audio level analysis, delivery promise verification, and subtitle checks. Every provider selection is scored across 7 dimensions with an auditable decision log. Every creative decision gets your approval.
+That's it. The agent researches your topic with live web search, generates AI images, writes and narrates the script with voice direction, finds royalty-free background music automatically, burns in word-level subtitles, and renders the final video. Before you see anything, the system runs independent review and technical checks — ffprobe validation, frame sampling, audio level analysis, delivery promise verification, and subtitle checks. Every provider selection is scored across 7 dimensions with an auditable decision log. Every creative decision gets your approval.
 
 > **No `make`?** macOS/Linux: `python3 -m venv .venv && source .venv/bin/activate && python -m pip install 'pip>=26.2.2' && python -m pip install -r requirements.txt && cd remotion-composer && npm install && cd .. && python -m pip install piper-tts && cp .env.example .env`
 >
@@ -373,7 +373,7 @@ Every pipeline follows the same structured flow:
 research -> proposal -> script -> scene_plan -> assets -> edit -> compose
 ```
 
-Each stage has a dedicated **director skill** — a markdown instruction file that teaches the agent exactly how to execute that stage. The agent reads the skill, uses the tools, self-reviews, checkpoints state, and asks for human approval at creative decision points.
+Each stage has a dedicated **director skill** — a markdown instruction file that teaches the agent exactly how to execute that stage. A director executes the skill. A separate reviewer checks the evidence. The host records checkpoints and requests human approval at creative decision points.
 
 > **Web research is a first-class stage.** Before writing a single word of script, the agent searches YouTube, Reddit, Hacker News, news sites, and academic sources. It gathers data points, audience questions, trending angles, and visual references — then cites everything in a structured research brief. Your videos are grounded in real, current information, not hallucinated facts.
 
@@ -396,14 +396,32 @@ Edit your own talking-head footage. Generate a fully animated explainer from scr
 - **Live web research built in** — before writing a single word of script, the agent runs 15-25+ web searches across YouTube, Reddit, news sites, and academic sources to ground your video in real, current data
 - **Both free/local AND cloud providers** — every capability supports open-source local alternatives alongside premium APIs. Use what you have.
 - **No vendor lock-in** — swap providers freely. The scored selector ranks every provider across 7 dimensions (task fit, output quality, control, reliability, cost efficiency, latency, continuity) and picks the best match automatically.
-- **Production-grade quality gates** — delivery promise enforcement blocks slideshow-looking renders, pre-compose validation catches broken plans before wasting GPU time, and mandatory post-render self-review (ffprobe + frame extraction + audio analysis) ensures the agent never presents garbage. Every provider choice, style decision, and fallback gets logged in an auditable decision trail.
+- **Production-grade quality gates** — delivery promise enforcement blocks slideshow-looking renders, pre-compose validation catches broken plans before wasting GPU time, and mandatory post-render checks (ffprobe + frame extraction + audio analysis) ensures the agent never presents garbage. Every provider choice, style decision, and fallback gets logged in an auditable decision trail.
 - **Budget governance built in** — cost estimation before execution, spend caps, per-action approval thresholds. No surprise bills.
 
 ---
 
 ## How It Works
 
-OpenMontage uses an **agent-first architecture**. There is no code orchestrator. Your AI coding assistant IS the orchestrator.
+New projects on all 12 production pipelines use [native subagents](skills/meta/multi-agent-orchestration.md).
+The host coordinates. Before each stage, `om-criteria` defines tests for this
+brief and audience. A fresh `om-director` produces the work. An independent
+`om-reviewer` checks primary evidence and counterexamples. At compose,
+`om-viewer` first records timecoded observations from anonymous exports.
+For disputes, `om-arbiter` can request a recheck or a revision. Human gates remain binding.
+
+Inspect the evidence in Backlot or `projects/<id>/reviews/<stage>/<round>/`.
+The host attests to task identity and context isolation. Tasks may share a
+model and filesystem. Missing fresh tasks or critical evidence block acceptance.
+Existing projects keep their original checkpoint contract.
+
+At the proposal or idea gate,
+you agree on [one core strength and a test for it](skills/meta/creative-strategy.md).
+The agent compares treatments for the audience, chooses a strategy and plans how
+to produce it. After watching each export, it records timecoded evidence. An
+execution problem reopens the affected production steps. A strategy problem
+reopens the choice of treatment for approval. Only a passing creative and
+technical review can advance to delivery.
 
 ```
 You: "Make an explainer video about how black holes form"
@@ -412,13 +430,13 @@ You: "Make an explainer video about how black holes form"
 Agent reads pipeline manifest (YAML) -- stages, tools, review criteria, success gates
  |
  v
-Agent reads stage director skill (Markdown) -- HOW to execute each stage
+Designer freezes tests for the audience and stage, then a fresh director reads its skill
  |
  v
 Agent calls Python tools -- scored provider selection ranks every tool across 7 dimensions
  |
  v
-Agent self-reviews using reviewer skill -- schema validation, playbook compliance, quality checks
+Independent reviewer checks the evidence against the frozen tests and manifest
  |
  v
 Agent checkpoints state (JSON) -- resumable, with decision log and cost snapshot
@@ -430,13 +448,13 @@ Agent presents for your approval -- you stay in control at every creative decisi
 Pre-compose validation gate -- delivery promise, slideshow risk, renderer governance
  |
  v
-Render (Remotion or FFmpeg) -- composition engine matched to visual grammar
+Render with the approved Remotion, HyperFrames or FFmpeg runtime
  |
  v
-Post-render self-review -- ffprobe, frame extraction, audio analysis, promise verification
+Review actual exports against the approved test, delivery promise and technical checks
  |
  v
-Final video output -- only if self-review passes
+Final video output after blind viewing, independent review and required approvals
 ```
 
 **Python provides tools and persistence.** All creative decisions, orchestration logic, review criteria, and quality standards live in readable instruction files (YAML manifests + Markdown skills) that you can inspect and customize. Every decision is logged with alternatives considered, confidence scores, and the reasoning behind each choice.
@@ -653,7 +671,7 @@ OpenMontage treats video production like real engineering — with quality gates
 
 - **Human approval gates are enforced, not suggested** — proposal, script, scene plan, generated assets, and publish all pause for your sign-off. The checkpoint writer rejects a "completed" gated stage without recorded approval, and every superseded checkpoint is archived so the audit trail (including gate transitions) survives revisions. Review happens visually on the [Backlot board](#watch-it-happen--the-backlot-living-storyboard).
 - **Pre-compose validation** — blocks render if the delivery promise is violated (e.g. "motion-led" video with 80% still images), slideshow risk score is critical, or renderer family is missing. Catches broken plans before wasting GPU time.
-- **Post-render self-review** — after every render, the runtime runs ffprobe validation, extracts frames at 4 positions to check for black frames and broken overlays, analyzes audio levels for silence and clipping, verifies the delivery promise was honored, and checks subtitle presence. If the review fails, the video is not presented.
+- **Post-render technical checks** — after every render, the runtime runs ffprobe validation, extracts frames at 4 positions to check for black frames and broken overlays, analyzes audio levels for silence and clipping, verifies the delivery promise was honored, and checks subtitle presence. If the review fails, the video is not presented.
 - **Slideshow risk scoring** — 6-dimension analysis (repetition, decorative visuals, weak motion, shot intent, typography overreliance, unsupported cinematic claims) prevents "animated PowerPoint" outputs.
 - **Source media inspection** — when users supply their own footage, the system probes every file (resolution, codec, audio channels, duration) and builds planning implications before a single creative decision is made. No hallucinating content from filenames.
 

@@ -171,7 +171,7 @@ def stage_project(pid: str, title: str, palette: str, scenes: list, *,
     """state: 'complete' | 'assets_live' | 'script_gate' | 'early'"""
     top, bottom, glow = PALETTES[palette]
     pdir = STAGE_DIR / pid
-    init_project(pid, title=title, pipeline_type="cinematic",
+    init_project(pid, simulation=True, title=title, pipeline_type="cinematic",
                  pipeline_dir=STAGE_DIR, style_playbook="clean-professional")
     art_dir = pdir / "artifacts"
 
@@ -185,11 +185,22 @@ def stage_project(pid: str, title: str, palette: str, scenes: list, *,
     cp("research", "completed", {"research_brief": brief})
 
     proposal = sample_artifact("proposal_packet")
-    cp("proposal", "awaiting_human", {"proposal_packet": proposal})
+    strategy = sample_artifact("creative_strategy")
+    strategy.update(
+        intent=f"Build anticipation for the reveal in {title}.",
+        audience="Short film viewers watching the opening without context.",
+        creative_potential=scenes[0][1],
+        approaches=["Reveal the outcome immediately", "Delay the reveal to build suspense"],
+        core_strength="A late reveal changes the meaning of the opening image.",
+        strategy="Withhold the subject until the turning point.",
+        success_test=f"The viewer can see the shift to {scenes[-1][1]}.",
+        production_method=f"Open on {scenes[0][1]} and match the final shot to the opening.",
+    )
+    cp("proposal", "awaiting_human", {"proposal_packet": proposal, "creative_strategy": strategy})
     cp(
         "proposal",
         "completed",
-        {"proposal_packet": proposal},
+        {"proposal_packet": proposal, "creative_strategy": strategy},
         human_approved=True,
     )
 

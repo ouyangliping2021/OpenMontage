@@ -612,6 +612,12 @@ aside .panel:nth-of-type(1) { animation-delay: .32s } aside .panel:nth-of-type(2
   color: var(--text-2); font-size: calc(11.5px * var(--fs-scale)); line-height: 1.5;
 }
 .approval-review-note b { color: var(--amber); font-size: calc(9px * var(--fs-scale)); }
+details.approval-review-note { overflow-wrap: anywhere; }
+details.approval-review-note summary { color: var(--text); cursor: pointer; }
+details.approval-review-note b { text-transform: none; font: inherit; font-weight: 600; letter-spacing: normal; }
+details.approval-review-note ul { padding-left: 18px; }
+details.approval-review-note li, details.approval-review-note p { margin-top: 7px; }
+.drawer-body details.approval-review-note { margin: 0 0 12px; }
 .approval-artifacts { display: grid; gap: 14px; padding: 20px 26px 22px; }
 .approval-artifact {
   padding: 20px; border: 1px solid var(--border-soft); border-radius: 10px;

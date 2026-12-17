@@ -26,6 +26,37 @@
         "subtitle_check"
       ],
       "properties": {
+        "creative_strength": {
+          "type": "object",
+          "description": "Agent review of the rendered work against the approved strategy. Added after technical checks.",
+          "required": ["core_strength", "success_test", "evidence", "verdict", "reason"],
+          "properties": {
+            "core_strength": { "type": "string", "pattern": "\\S" },
+            "success_test": { "type": "string", "pattern": "\\S" },
+            "evidence": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["output_path", "at_seconds", "observation"],
+                "properties": {
+                  "output_path": { "type": "string", "pattern": "\\S" },
+                  "at_seconds": { "type": "number", "minimum": 0 },
+                  "observation": { "type": "string", "pattern": "\\S" }
+                },
+                "additionalProperties": false
+              }
+            },
+            "verdict": { "enum": ["holds", "execution_gap", "strategy_gap"] },
+            "reason": { "type": "string", "pattern": "\\S" },
+            "return_to": { "type": "string", "pattern": "\\S" },
+            "next_change": { "type": "string", "pattern": "\\S" }
+          },
+          "if": { "properties": { "verdict": { "const": "holds" } } },
+          "then": { "not": { "anyOf": [{ "required": ["return_to"] }, { "required": ["next_change"] }] } },
+          "else": { "required": ["return_to", "next_change"] },
+          "additionalProperties": false
+        },
         "technical_probe": {
           "type": "object",
           "description": "ffprobe validation of the output file",
@@ -161,7 +192,7 @@
     },
     "recommended_action": {
       "type": "string",
-      "enum": ["present_to_user", "re_render", "revise_edit", "revise_assets", "block", "re_author"],
+      "enum": ["present_to_user", "re_render", "revise_edit", "revise_assets", "block", "re_author", "revise_execution", "rethink_strategy"],
       "description": "What the agent should do next based on the review findings"
     },
     "metadata": { "type": "object" }

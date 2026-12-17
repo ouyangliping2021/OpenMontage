@@ -231,6 +231,7 @@ def _build_stage_rail(
 ARTIFACT_FILES = {
     "research_brief": "research_brief.json",
     "brief": "brief.json",
+    "creative_strategy": "creative_strategy.json",
     "proposal_packet": "proposal_packet.json",
     "script": "script.json",
     "scene_plan": "scene_plan.json",
@@ -259,7 +260,9 @@ def _collect_artifacts(project_dir: Path, checkpoints: dict[str, dict]) -> dict[
     # Backfill from checkpoint-embedded artifacts.
     for cp in checkpoints.values():
         for name, value in (cp.get("artifacts") or {}).items():
-            if name not in artifacts:
+            # A raw render review on disk can predate the agent's viewing.
+            # Show the verdict and strategy actually submitted at the gate.
+            if name not in artifacts or name in {"creative_strategy", "final_review"}:
                 resolved = _resolve_artifact(project_dir, value)
                 if resolved is not None:
                     artifacts[name] = resolved
@@ -653,6 +656,7 @@ def load_board_state(project_dir: Path) -> dict[str, Any]:
         "title": marker.get("title") or meta_json.get("name") or project_id.replace("-", " ").title(),
         "pipeline": pipeline_meta,
         "style_playbook": marker.get("style_playbook"),
+        "review_mode": marker.get("review_mode"),
         "series": _series_of(marker),
         "created_at": marker.get("created_at"),
         "has_marker": bool(marker),

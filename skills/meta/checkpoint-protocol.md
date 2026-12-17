@@ -8,6 +8,13 @@ Checkpoints are the save points of a pipeline. They enable resume-from-failure, 
 
 ## Protocol
 
+For `mode: multi-agent` follow [multi-agent orchestration](multi-agent-orchestration.md).
+Pass the unmodified result of `StageReview.record()` as `review` when
+advancing, requesting human approval or reporting a reviewed failure.
+A technical error or heartbeat may be recorded without a verdict. A failed
+review archives affected approvals and keeps the failure available for
+inspection. Never write a passing checkpoint from a summary alone.
+
 ### Step 1: Check Manifest Policy
 
 Read the current stage's configuration from the pipeline manifest:
@@ -33,6 +40,35 @@ Gather everything needed for the checkpoint:
 3. **Artifacts** — the canonical artifact(s) produced by this stage
 4. **Metadata** — review findings, cost snapshot, timing info
 
+### Creative strategy and rework
+
+Follow [creative-strategy.md](creative-strategy.md). For new productions,
+include `creative_strategy` in the same artifacts map as `brief` or
+`proposal_packet`, including on approval. Keep the strategy in director
+context. A technical render result is provisional until the agent reviews the
+actual work. Include both `render_report` and the enriched `final_review` at
+compose. When the core strength misses, record the review before resuming:
+
+```python
+write_checkpoint(
+    pipeline_dir, project_name, "compose", "failed",
+    {"render_report": render_report, "final_review": final_review},
+    pipeline_type=pipeline_type, cost_snapshot=cost_snapshot,
+    review=review, error=final_review["checks"]["creative_strength"]["reason"],
+)
+next_stage = get_next_stage(pipeline_dir, project_name, pipeline_type)
+```
+
+A failed creative review with a valid `return_to` archives that stage's
+checkpoint and subsequent approvals in `history/`. The failed compose
+checkpoint stays readable as feedback until the next compose attempt.
+On resume read it before planning the revision. Follow the manifest from
+`next_stage`, re-obtain every affected approval, and write fresh artifacts.
+Do not reuse stale files as evidence of approval. Retain prior spending and
+append changed decisions. If blocked by budget or retry limits, pause before
+doing more work. A technical failure without a creative verdict can still
+be checkpointed normally. Legacy projects without a strategy remain readable.
+
 ### Step 3: Write Checkpoint
 
 Call the checkpoint utility:
@@ -43,7 +79,8 @@ write_checkpoint(
     project_name,      # Project identifier
     stage_name,        # e.g., "idea"
     status,            # "completed" or "awaiting_human"
-    artifacts,         # {"brief": {...}} — the stage's output
+    artifacts,         # all declared stage outputs
+    review=review,     # sealed verdict from the independent reviewer
 )
 ```
 
@@ -171,7 +208,7 @@ When `human_approval_default: true`:
 After checkpoint is written and approved (if needed):
 
 ```python
-next_stage = get_next_stage(pipeline_dir, project_name)
+next_stage = get_next_stage(pipeline_dir, project_name, pipeline_type)
 ```
 
 This reads all existing checkpoints and returns the next stage that needs to run, or `None` if the pipeline is complete.
@@ -181,7 +218,7 @@ This reads all existing checkpoints and returns the next stage that needs to run
 At the START of any pipeline run (not just after a stage), always check for existing progress:
 
 ```python
-next_stage = get_next_stage(pipeline_dir, project_name)
+next_stage = get_next_stage(pipeline_dir, project_name, pipeline_type)
 ```
 
 If `next_stage` is not the first stage:

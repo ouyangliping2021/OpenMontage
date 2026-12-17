@@ -1,0 +1,359 @@
+"""Persistence and packet boundaries for host-native subagents.
+
+The host dispatches tasks and attests to their IDs and context. This module
+checks the handoffs and evidence, without calling a model or judging quality.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+from copy import deepcopy
+from pathlib import Path
+
+from lib.checkpoint import CheckpointValidationError, _enforce_stage_prerequisites
+from lib.pipeline_loader import get_stage_order, load_pipeline_readonly
+
+
+def _require(condition, message):
+    if not condition:
+        raise CheckpointValidationError(f"Independent review: {message}")
+
+
+def _text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _digest(value):
+    data = json.dumps(value, sort_keys=True, allow_nan=False, separators=(",", ":"))
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def _read(path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise CheckpointValidationError(f"Missing or invalid independent review file: {path}") from exc
+
+
+def _save(path, value):
+    data = json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False)
+    try:
+        with path.open("x", encoding="utf-8") as out:
+            out.write(data)
+    except FileExistsError as exc:
+        raise CheckpointValidationError(f"Review record already frozen: {path.name}") from exc
+
+
+def _public(value):
+    """Strip production-only annotations, including nested freeform metadata."""
+    if isinstance(value, list):
+        return [_public(x) for x in value]
+    if isinstance(value, dict):
+        hidden = {"metadata", "decision_log", "decision_log_ref", "self_review", "review",
+                  "agent_response", "conversation", "history", "why_this_works", "verification_notes"}
+        return {k: _public(v) for k, v in value.items() if k not in hidden}
+    return value
+
+
+def _content(artifacts):
+    # Normalize only fields added by the checkpoint writer / human gate.
+    data = deepcopy(artifacts)
+    proposal = data.get("proposal_packet", {})
+    proposal.get("production_plan", {}).pop("decision_log_ref", None)
+    proposal.pop("approval", None)
+    data.get("render_report", {}).pop("decision_log_ref", None)
+    data.get("final_review", {}).get("checks", {}).pop("creative_strength", None)
+    return data
+
+
+def _file_hash(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+class StageReview:
+    """One coordinator per project. Reopen this object after any host turn."""
+
+    def __init__(self, project: Path, stage: str):
+        self.project = Path(project).resolve()
+        self.marker = _read(self.project / "project.json")
+        _require(self.marker.get("review_mode") == "multi-agent" and self.marker.get("project_id") == self.project.name,
+                 "missing multi-agent project identity")
+        self.pipeline = self.marker["pipeline_type"]
+        manifest = load_pipeline_readonly(self.pipeline)
+        self.order = get_stage_order(manifest)
+        _require(stage in self.order, "unknown stage")
+        self.stage = stage
+        self.spec = manifest["stages"][self.order.index(stage)]
+        self.root = self.project / "reviews"
+        self.folder = self.root / stage
+        self.round = max((int(p.name) for p in self.folder.glob("[0-9]*") if p.name.isdigit()), default=0)
+
+    @property
+    def attempt(self):
+        return self.folder / str(self.round)
+
+    def _actor(self, actor, coordinator):
+        _require(isinstance(actor, dict) and set(actor) == {"id", "context"}
+                 and _text(actor["id"]) and actor["id"] == actor["id"].strip()
+                 and actor["context"] == "fresh", "a fresh host agent ID is required")
+        _require(actor["id"] != coordinator, "coordinator cannot perform a delegated role")
+        for path in self.root.glob("*/*/*.json"):
+            previous = _read(path)
+            _require(actor["id"] not in (previous["actor"]["id"], previous.get("coordinator")),
+                     "agent ID already used in this project")
+
+    def _inputs(self):
+        return _enforce_stage_prerequisites(
+            self.project.parent, self.project.name, self.pipeline, self.stage, "completed",
+            independent=True,
+        )
+
+    def _base(self, brief, inputs):
+        allowed = {"request", "intent", "audience", "constraints", "assumptions"}
+        _require(isinstance(brief, dict) and set(brief) <= allowed
+                 and all(_text(brief.get(k)) for k in ("request", "intent", "audience"))
+                 and all(isinstance(brief.get(k, []), list) and all(map(_text, brief.get(k, [])))
+                         for k in ("constraints", "assumptions")), "invalid intake or private context")
+        allowed_inputs = set(self.spec.get("required_artifacts_in", []))
+        allowed_inputs.update(self.spec.get("optional_artifacts_in", []))
+        allowed_inputs.add("creative_strategy")
+        context = {k: v for artifacts in inputs.values() for k, v in artifacts.items()
+                   if k in allowed_inputs and k != "decision_log"}
+        strategy = context.get("creative_strategy")
+        if strategy:
+            _require(all(brief[k] == strategy[k] for k in ("audience", "intent")),
+                     "use the approved audience and intent")
+        return _public({
+            "pipeline": self.pipeline, "stage": self.stage, "brief": brief, "inputs": context,
+            "playbook": self.marker.get("style_playbook"),
+            "challenge": self.spec["acceptance_challenge"],
+            "review_focus": self.spec["review_focus"], "success_criteria": self.spec["success_criteria"],
+        })
+
+    def criteria_packet(self, brief):
+        """Send only this packet to the criteria designer, before producing work."""
+        return self._base(brief, self._inputs())
+
+    def freeze(self, packet, criteria, *, host, coordinator, designer):
+        """Freeze the designer's falsifiable tests and return the director packet."""
+        _require(host in ("codex", "claude-code") and _text(coordinator), "missing native host or coordinator")
+        self._actor(designer, coordinator)
+        inputs = self._inputs()
+        _require(isinstance(packet, dict) and packet == self._base(packet.get("brief"), inputs),
+                 "criteria packet changed")
+        _require(isinstance(criteria, dict) and criteria and "manifest" not in criteria,
+                 "project-specific criteria required")
+        for key, item in criteria.items():
+            _require(_text(key) and isinstance(item, dict) and set(item) == {"test", "failure", "evidence"}
+                     and all(map(_text, item.values())), "each criterion needs a test, failure and evidence")
+        # Bind to predecessor versions too, even when a revision produced identical text.
+        parents = self._parents()
+        if self.round:
+            prior = _read(self.attempt / "criteria.json")
+            if prior["packet"] == packet and prior["parents"] == parents and prior["criteria"] != criteria:
+                dispute = self.attempt / "arbitration.json"
+                _require(dispute.exists() and _read(dispute)["action"] == "redesign",
+                         "changing frozen criteria requires independent arbitration")
+        self.round += 1
+        self.attempt.mkdir(parents=True, exist_ok=False)
+        _save(self.attempt / "criteria.json", {
+            "actor": designer, "host": host, "coordinator": coordinator, "round": self.round,
+            "project_id": self.project.name,
+            "packet": packet, "criteria": criteria, "parents": parents,
+        })
+        return {**deepcopy(packet), "criteria": deepcopy(criteria), "skill": self.spec["skill"],
+                "produces": self.spec["produces"], "tools_available": self.spec.get("tools_available", [])}
+
+    def _parents(self):
+        return {name: _read(self.project / f"checkpoint_{name}.json")["review"]["packet_id"]
+                for name in self.order[:self.order.index(self.stage)]}
+
+    def _outputs(self, artifacts, *, prepare=False):
+        """Give the viewer neutral media handles. Keep the mapping with the coordinator."""
+        if self.stage != "compose":
+            return {}
+        media = self.attempt / "media"
+        if prepare:
+            media.mkdir(exist_ok=True)
+        outputs = artifacts.get("render_report", {}).get("outputs", [])
+        _require(outputs and len({o["path"] for o in outputs}) == len(outputs), "missing or duplicate exports")
+        records = {}
+        for i, output in enumerate(outputs, 1):
+            src = Path(output["path"])
+            if not src.is_absolute():
+                src = src.resolve() if src.resolve().is_relative_to(self.project) else self.project / src
+            src = src.resolve()
+            _require(src.is_relative_to(self.project) and src.is_file() and src.stat().st_size
+                     and output["duration_seconds"] > 0, "missing or invalid project export")
+            alias = f"clip-{i:02d}{src.suffix.lower()}"
+            if prepare:
+                try:
+                    os.link(src, media / alias)
+                except OSError:
+                    shutil.copyfile(src, media / alias)
+            records[alias] = {"path": output["path"], "duration": output["duration_seconds"],
+                              "sha256": _file_hash(src)}
+        return records
+
+    def submit(self, director, artifacts):
+        contract = _read(self.attempt / "criteria.json")
+        self._actor(director, contract["coordinator"])
+        _require(not (self.attempt / "submission.json").exists(), "submission already frozen")
+        _require(all(k in artifacts for k in self.spec["produces"] if k != "decision_log"),
+                 "missing declared stage output")
+        _save(self.attempt / "submission.json", {
+            "actor": director, "contract": _digest(contract), "content": _content(artifacts),
+            "outputs": self._outputs(artifacts, prepare=True),
+        })
+
+    def blind_packet(self):
+        _require(self.stage == "compose", "blind viewing requires compose")
+        contract = _read(self.attempt / "criteria.json")
+        submission = _read(self.attempt / "submission.json")
+        return {"audience": contract["packet"]["brief"]["audience"], "media": list(submission["outputs"])}
+
+    def record_blind(self, viewer, observations):
+        """Freeze a first impression and timed observation for each alias before comparison."""
+        aliases = self.blind_packet()["media"]
+        contract = _read(self.attempt / "criteria.json")
+        self._actor(viewer, contract["coordinator"])
+        submission = _read(self.attempt / "submission.json")
+        _require(isinstance(observations, dict) and set(observations) == set(aliases),
+                 "blind observations required for every export")
+        for alias, item in observations.items():
+            output = submission["outputs"][alias]
+            media = self.attempt / "media" / alias
+            _require(media.is_file() and _file_hash(media) == output["sha256"], "blind media changed")
+            _require(isinstance(item, dict) and _text(item.get("takeaway")) and _text(item.get("observation"))
+                     and type(item.get("at_seconds")) in (float, int)
+                     and 0 <= item["at_seconds"] < output["duration"], "invalid blind observation or timecode")
+        _save(self.attempt / "blind.json", {"actor": viewer, "submission": _digest(submission),
+                                           "observations": observations})
+
+    def _bundle(self):
+        contract = _read(self.attempt / "criteria.json")
+        submission = _read(self.attempt / "submission.json")
+        _require(contract["project_id"] == self.project.name and contract["packet"]["stage"] == self.stage
+                 and submission["contract"] == _digest(contract) and contract["round"] == self.round,
+                 "frozen contract changed")
+        blind = None
+        if self.stage == "compose":
+            blind = _read(self.attempt / "blind.json")
+            _require(blind["submission"] == _digest(submission), "blind submission changed")
+        return contract, submission, blind
+
+    def review_packet(self):
+        contract, submission, blind = self._bundle()
+        packet = {**contract["packet"], "criteria": contract["criteria"],
+                  "packet_id": _digest([contract, submission, blind]),
+                  "work": _public({k: submission["content"][k] for k in self.spec["produces"]
+                                   if k != "decision_log"})}
+        if blind:
+            # Preserve the technical status, omit the proposed disposition.
+            packet["work"]["final_review"].pop("recommended_action", None)
+            packet["blind"] = {key: {**item, "path": submission["outputs"][key]["path"]}
+                               for key, item in blind["observations"].items()}
+        return packet
+
+    def record(self, reviewer, result):
+        """Seal the reviewer's response. The returned object is checkpoint.review."""
+        contract = _read(self.attempt / "criteria.json")
+        self._actor(reviewer, contract["coordinator"])
+        packet = self.review_packet()
+        _require(isinstance(result, dict) and result.get("packet_id") == packet["packet_id"], "wrong packet ID")
+        _require(_text(result.get("counterevidence")), "describe the counterevidence sought")
+        checks = result.get("checks")
+        _require(isinstance(checks, dict) and set(checks) == {"manifest", *packet["criteria"]},
+                 "cover the manifest and every frozen criterion")
+        for check in checks.values():
+            _require(isinstance(check, dict) and check.get("result") in ("pass", "fail", "unknown")
+                     and _text(check.get("evidence")), "missing result or evidence")
+        failed = sum(c["result"] != "pass" for c in checks.values())
+        decision = result.get("decision")
+        _require(decision in ("pass", "revise", "needs_evidence") and (decision == "pass") == (failed == 0),
+                 "decision contradicts evidence")
+        if failed:
+            _require(result.get("return_to") in self.order[:self.order.index(self.stage)+1]
+                     and _text(result.get("next_change")), "invalid return_to or missing next_change")
+        else:
+            _require("return_to" not in result, "pass cannot request a revision")
+        if self.stage == "research":
+            claims = {point["claim"] for point in packet["work"]["research_brief"]["data_points"]}
+            sources = result.get("source_checks")
+            _require(isinstance(sources, list) and sources and all(
+                isinstance(source, dict) and all(_text(source.get(k)) for k in ("claim", "locator", "finding"))
+                and source.get("result") in ("supported", "contradicted", "unverified")
+                and (failed or source["result"] == "supported") for source in sources
+            ) and any(source["claim"] in claims for source in sources),
+                "research requires independent source checks tied to the submitted claims")
+        if self.stage == "compose":
+            comparison = result.get("comparison")
+            _require(isinstance(comparison, dict) and comparison.keys() == packet["blind"].keys()
+                     and all(map(_text, comparison.values())), "compare each blind observation with the test")
+            strength = result.get("creative_strength")
+            _require(isinstance(strength, dict) and strength.get("verdict") in
+                     ("holds", "execution_gap", "strategy_gap"), "missing creative_strength verdict")
+            if strength["verdict"] != "holds":
+                _require(failed and strength.get("return_to") == result.get("return_to"),
+                         "conflicting creative verdict or revision route")
+        review = {**result, "actor": reviewer, "round": self.round, "critical": failed,
+                  "host": contract["host"], "criteria": packet["criteria"]}
+        if self.stage == "compose":
+            review["observations"] = packet["blind"]
+        _save(self.attempt / "verdict.json", review)
+        return review
+
+    def arbitrate(self, arbiter, *, action, reason, evidence):
+        """Record an independent dispute resolution. It cannot turn a rejection into a pass."""
+        contract = _read(self.attempt / "criteria.json")
+        self._actor(arbiter, contract["coordinator"])
+        verdict = _read(self.attempt / "verdict.json")
+        _require(action in ("revise", "redesign", "recheck", "escalate")
+                 and _text(reason) and _text(evidence), "invalid arbitration")
+        _save(self.attempt / "arbitration.json", {
+            "actor": arbiter, "packet_id": verdict["packet_id"], "action": action,
+            "reason": reason, "evidence": evidence,
+        })
+
+    def verify(self, checkpoint, inputs):
+        """Recheck a verdict against the current approval chain and the actual files."""
+        review = checkpoint.get("review")
+        _require(not (self.attempt / "retired").exists(), "review retired by a send-back")
+        _require(review and review == _read(self.attempt / "verdict.json"), "sealed reviewer verdict required")
+        contract, submission, blind = self._bundle()
+        _require(review.get("packet_id") == _digest([contract, submission, blind]), "review packet changed")
+        actors = [contract["actor"], submission["actor"], review["actor"]]
+        if blind:
+            actors.append(blind["actor"])
+        _require(all(actor.get("context") == "fresh" and _text(actor.get("id")) for actor in actors)
+                 and len({actor["id"] for actor in actors} | {contract["coordinator"]}) == len(actors) + 1,
+                 "each role requires a separate fresh agent")
+        base = contract["packet"]
+        _require(base == self._base(base["brief"], inputs) and contract["parents"] == self._parents(),
+                 "upstream review or inputs changed")
+        advancing = checkpoint["status"] in ("completed", "awaiting_human")
+        _require(advancing == (review["decision"] == "pass"), "independent review did not pass")
+        _require(not advancing or not (self.attempt / "arbitration.json").exists(),
+                 "disputed work requires a fresh independent review")
+        artifacts = checkpoint["artifacts"]
+        content = _content(artifacts)
+        if self.stage == "compose":
+            check = artifacts["final_review"]["checks"].get("creative_strength")
+            _require(check == review["creative_strength"], "creative verdict changed")
+            if check.get("return_to"):
+                _require(check["return_to"] == review.get("return_to"), "conflicting revision routes")
+            if not advancing:
+                # Adding a failed creative verdict may downgrade technical success.
+                for key in ("status", "recommended_action"):
+                    content["final_review"].pop(key, None)
+                    submission["content"]["final_review"].pop(key, None)
+            _require(self._outputs(artifacts) == submission["outputs"], "export bytes changed")
+        _require(content == submission["content"], "reviewed artifact changed")
+        return review.get("return_to")

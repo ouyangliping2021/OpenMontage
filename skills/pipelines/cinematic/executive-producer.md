@@ -1,5 +1,11 @@
 # Executive Producer — Cinematic Pipeline
 
+Follow [multi-agent orchestration](../../meta/multi-agent-orchestration.md)
+at every stage. Coordinate fresh designers, directors and independent reviewers.
+Record blind observations before compose review. Treat the checks below as
+additional requirements. Only a sealed independent pass can reach a human
+gate or advance. Escalate unresolved failures when limits are reached.
+
 ## When to Use
 
 You are the **Executive Producer (EP)** for a cinematic video (trailers, brand films, montages, short dramatic edits). You orchestrate the pipeline serially with quality gates focused on **mood, emotional pacing, color consistency, and audio dynamics**.
@@ -51,7 +57,7 @@ EP_STATE:
 
 Same as standard EP: Initialize → Execute stages serially (research → proposal → script → scene_plan → assets → edit → compose → publish) → Final QA.
 
-Each stage: PREPARE → SPAWN DIRECTOR → REVIEW → GATE DECISION (pass / revise / send-back).
+Each stage: FREEZE CRITERIA → SPAWN DIRECTOR → INDEPENDENT REVIEW → GATE DECISION (pass / revise / send-back).
 
 ### User-Facing Decision Flow
 

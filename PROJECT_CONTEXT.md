@@ -12,7 +12,7 @@ The AI agent IS the intelligence. Python exists only for tools and persistence. 
 
 ```
 Agent reads pipeline manifest (YAML) → reads stage director skill (MD)
-→ uses tools (Python BaseTool) → self-reviews (meta skill)
+→ freezes acceptance tests → director uses tools → independent review
 → checkpoints (Python utility) → presents to human for approval
 ```
 

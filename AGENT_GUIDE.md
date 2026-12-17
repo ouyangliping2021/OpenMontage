@@ -4,6 +4,13 @@ Start here. This is the complete operating guide and agent contract for OpenMont
 
 For architecture, key files, and conventions see [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md).
 
+## Delegated production tasks
+
+If the host assigned an `om-*` role, act only on that role's packet and
+referenced skill. Never inherit or seek the producer's conversation. Leave
+intake, orchestration, checkpoint writes and approvals to the primary agent.
+If the task was forked with production history, report contamination and stop.
+
 ## First Interaction — Onboarding
 
 When the user's first message is vague, exploratory, or asks what you can do ("make me a video", "what can you do?", "help me create something", "I want to make content"), read the onboarding skill **before** doing anything else:
@@ -55,7 +62,9 @@ When the user asks to make, create, produce, or generate any video content — a
 1. **Identify the pipeline.** Match the request to one of the pipelines in `pipeline_defs/`. If unclear, ask the user.
 2. **Read the pipeline manifest.** `pipeline_defs/<pipeline>.yaml` — know the stages, tools, and quality gates.
 3. **Run preflight.** Discover available tools via the registry. Present the capability menu.
-4. **Execute stage by stage.** For EACH stage, read the stage director skill (`skills/pipelines/<pipeline>/<stage>-director.md`) BEFORE doing any work in that stage.
+   For `mode: multi-agent`, read [multi-agent orchestration](skills/meta/multi-agent-orchestration.md)
+   and verify native fresh-context delegation before production or spending.
+4. **Read `skills/meta/creative-strategy.md` and execute stage by stage.** For EACH stage, read the stage director skill (`skills/pipelines/<pipeline>/<stage>-director.md`) BEFORE doing any work in that stage.
 5. **Read Layer 3 skills before calling tools.** Before using any tool with an `agent_skills` field, read the referenced skill in `.agents/skills/`. These contain provider-specific prompting guidance, parameter optimization, and quality techniques that dramatically improve output.
 
 **Do NOT:**
@@ -72,8 +81,8 @@ The intelligence is in the skills, not in improvised code. An agent that reads t
 OpenMontage is an instruction-driven video production system. The AI agent IS the intelligence — it reads instructions (pipeline manifests + stage director skills + meta skills) and drives the pipeline using tools.
 
 ```
-Agent reads pipeline manifest (YAML) -> reads stage director skill (MD)
--> uses tools (Python BaseTool subclasses) -> self-reviews (meta skill)
+EP reads manifest -> criteria designer freezes project-specific tests
+-> director executes stage -> blind viewer at compose -> independent reviewer
 -> checkpoints (Python utility) -> presents to human for approval
 ```
 
@@ -178,25 +187,44 @@ This applies especially to:
 - prompt-only substitutes for reference-driven generation,
 - still-image animatics in place of true motion.
 
+## Creative strategy and the finished work
+
+**Read [Creative strategy and review](skills/meta/creative-strategy.md) for every production.**
+Start from the intended change for the audience. Find the subject's potential,
+compare treatments and pick one core strength with an observable test. Choose
+the strategy before planning tools. Save `creative_strategy` at the existing
+proposal or idea gate and use it to guide every subsequent director.
+
+Watch each actual export. Add timecoded evidence to
+`final_review.checks.creative_strength`. If execution falls short, keep the
+strategy and re-plan the affected production steps. If the strategy falls
+short, reopen the alternatives at proposal or idea. Only deliver when the
+strength holds and the technical and approval gates pass. This overrides
+any director or executive producer instruction to pass unresolved creative
+or delivery failures with warnings.
+
 ## Orchestrator
 
-The agent itself orchestrates the production state machine:
+Follow [multi-agent orchestration](skills/meta/multi-agent-orchestration.md)
+for the 12 production pipelines. The host session is the executive producer.
+Use the manifest's stage order and named roles. For each stage:
 
-`research -> proposal -> script -> scene_plan -> assets -> edit -> compose`
+1. Resume with `get_next_stage()` and write an in-progress checkpoint.
+2. Dispatch a fresh criteria designer using the brief, approved inputs and stage challenge.
+3. Freeze tests before assigning a fresh director the stage skill and approved tools.
+4. At compose, first collect blind responses to each anonymous export.
+5. Ask a fresh independent reviewer to check actual work and counterevidence.
+6. Checkpoint the sealed verdict. Route failures to the earliest affected stage.
+7. Pause for every required human approval. No agent can grant it.
 
-The agent:
-
-1. Reads the pipeline manifest (`pipeline_defs/*.yaml`) to know the process
-2. Calls `checkpoint.get_next_stage()` to find where to resume
-3. Reads the stage's director skill (`skills/pipelines/<pipeline>/<stage>-director.md`) to know HOW
-4. Uses tools (`tools/`) for concrete capabilities
-5. Self-reviews using the reviewer meta skill (`skills/meta/reviewer.md`)
-6. Checkpoints via the checkpoint protocol (`skills/meta/checkpoint-protocol.md`)
-7. Presents to human for approval when `human_approval_default: true`
+Use [context isolation](skills/meta/context-isolation.md). If the host cannot
+delegate in fresh contexts, disclose the limitation and pause. Never self-certify
+a stage or enable simulation for a real production.
 
 Infrastructure files:
 
 - `lib/checkpoint.py` — read/write checkpoints, stage validation
+- `lib/independent_review.py` — handoff packets, frozen tests, review records and file hashes
 - `tools/cost_tracker.py` — budget governance
 - `lib/pipeline_loader.py` — manifest loading and helpers
 
@@ -575,17 +603,21 @@ Each stage produces one canonical artifact that becomes the contract for the nex
 Stage contract rules:
 
 - A completed or awaiting-human checkpoint must include the stage's canonical artifact.
+- Supplementary artifacts include `creative_strategy` at proposal/idea and `final_review` at compose.
 - Canonical artifacts must validate against the JSON schema in `schemas/artifacts/`.
 - Non-canonical outputs such as media files belong in stage-specific directories.
 - Tools should record seeds/model versions for reproducibility.
 
 ## Reviewer Protocol
 
-The reviewer is a meta skill (`skills/meta/reviewer.md`) — advisory, never directly blocks progression.
+Use `skills/meta/reviewer.md` for stage critique. The creative strategy and final delivery gates are binding.
 
-- Self-review after every stage execution, before checkpointing.
+- Only a fresh [independent reviewer](skills/meta/independent-reviewer.md) can pass a production stage.
+- Freeze [acceptance criteria](skills/meta/acceptance-criteria.md) before work begins.
+- Collect [blind viewing](skills/meta/audience-blind-review.md) before revealing the approved test.
+- Use [arbitration](skills/meta/review-arbitration.md) for disputed evidence or criteria.
 - Load `review_focus` items from the pipeline manifest for the current stage.
-- Maximum two review rounds. After that, pass with warnings and move on.
+- Maximum two review rounds. After that, escalate all unresolved failures. Only non-blocking issues may pass with warnings.
 - Findings categorized: critical (must fix), suggestion (should fix), nitpick (nice-to-have).
 - Critical findings -> fix and re-review. Suggestions -> note and proceed.
 - Check playbook `quality_rules` as constraints, not suggestions.
@@ -630,7 +662,7 @@ Checkpoint rules:
 Pipeline manifest rules:
 
 - Pipelines are declarative YAML manifests in `pipeline_defs/`.
-- Stages declare: `skill` (director skill path), `produces`, `tools_available`, `review_focus`, `success_criteria`, `human_approval_default`.
+- Stages declare: `skill` (director skill path), `produces`, `tools_available`, `review_focus`, `success_criteria`, `acceptance_challenge`, `human_approval_default`.
 - Adding a new pipeline requires a manifest + stage director skills.
 
 Tool rules:

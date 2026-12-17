@@ -73,7 +73,7 @@ def main() -> int:
         shutil.rmtree(pdir)
 
     print(f"[sim] init_project {pid}")
-    init_project(pid, title="The Last Lighthouse", pipeline_type="cinematic",
+    init_project(pid, simulation=True, title="The Last Lighthouse", pipeline_type="cinematic",
                  style_playbook="clean-professional")
     art = artifacts_for(pid)
 
@@ -97,15 +97,16 @@ def main() -> int:
 
     # Proposal must be approved before the script can advance.
     proposal = sample_artifact("proposal_packet")
+    strategy = sample_artifact("creative_strategy")
     proposal["production_plan"]["pipeline"] = "cinematic"
     proposal["approval"]["status"] = "pending"
     cp("proposal", "in_progress", {})
     save_artifact("proposal_packet", proposal)
-    cp("proposal", "awaiting_human", {"proposal_packet": proposal})
+    cp("proposal", "awaiting_human", {"proposal_packet": proposal, "creative_strategy": strategy})
     time.sleep(wait)
     proposal["approval"]["status"] = "approved"
     save_artifact("proposal_packet", proposal)
-    cp("proposal", "completed", {"proposal_packet": proposal}, human_approved=True)
+    cp("proposal", "completed", {"proposal_packet": proposal, "creative_strategy": strategy}, human_approved=True)
 
     # script gates: awaiting_human -> approved
     cp("script", "in_progress", {})
