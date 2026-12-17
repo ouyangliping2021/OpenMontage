@@ -38,12 +38,27 @@ required_skills:
   - pipelines/character-animation/edit-director
   - pipelines/character-animation/compose-director
   - pipelines/character-animation/publish-director
+  - meta/creative-strategy
+  - meta/multi-agent-orchestration
+  - meta/context-isolation
+  - meta/acceptance-criteria
+  - meta/independent-reviewer
+  - meta/audience-blind-review
+  - meta/review-arbitration
   - meta/reviewer
   - meta/checkpoint-protocol
   - meta/animation-runtime-selector
 
 orchestration:
-  mode: executive-producer
+  mode: multi-agent
+  coordinator: executive-producer
+  context: fresh
+  criteria_designer: om-criteria
+  director: om-director
+  reviewer: om-reviewer
+  blind_reviewer: om-viewer
+  arbiter: om-arbiter
+  on_unavailable: block
   skill: pipelines/character-animation/executive-producer
   budget_default_usd: 2.00
   max_revisions_per_stage: 3
@@ -60,11 +75,12 @@ compatible_playbooks:
 
 stages:
   - name: research
+    acceptance_challenge: "Reopen decisive sources independently. Find contradictory evidence and gaps in relevance. Can a viewer read the character’s intention from pose, silhouette and timing?"
     skill: pipelines/character-animation/research-director
     produces:
       - research_brief
     tools_available: []
-    checkpoint_required: false
+    checkpoint_required: true
     human_approval_default: false
     review_focus:
       - Reference style and character-animation technique are researched when a reference exists
@@ -75,12 +91,14 @@ stages:
       - Technique notes identify reusable rigs, pose libraries, and effects needs
 
   - name: proposal
+    acceptance_challenge: "Challenge the chosen treatment against the strongest feasible alternative and cost."
     skill: pipelines/character-animation/proposal-director
     required_artifacts_in:
       - research_brief
     produces:
       - proposal_packet
       - decision_log
+      - creative_strategy
     tools_available: []
     checkpoint_required: true
     human_approval_default: true
@@ -91,6 +109,7 @@ stages:
       - Motion requirement is preserved; FFmpeg-only fallback is not proposed for character acting
       - Sample-first plan is included before full production
     success_criteria:
+      - Creative strategy compares treatments and defines an observable test of the core strength
       - Schema-valid proposal_packet
       - Selected concept includes character_count, rig_complexity, reuse_strategy, and render_runtime
       - User approval is recorded before character assets are generated
@@ -111,8 +130,10 @@ stages:
           - Sample proves character style, rig integrity, pose readability, and motion timing
 
   - name: script
+    acceptance_challenge: "Identify the exact line or beat where the intended audience could lose the thread."
     skill: pipelines/character-animation/script-director
     required_artifacts_in:
+      - creative_strategy
       - proposal_packet
     optional_artifacts_in:
       - research_brief
@@ -132,8 +153,10 @@ stages:
       - Character beats and audio architecture are explicit
 
   - name: character_design
+    acceptance_challenge: "Test readability at delivery size, including similar silhouettes and expressions."
     skill: pipelines/character-animation/character-design-director
     required_artifacts_in:
+      - creative_strategy
       - script
       - proposal_packet
     produces:
@@ -152,8 +175,10 @@ stages:
       - Every main character has required emotions, actions, and views
 
   - name: rig_plan
+    acceptance_challenge: "Check extreme poses for joint limits, continuity and missing controls."
     skill: pipelines/character-animation/rig-plan-director
     required_artifacts_in:
+      - creative_strategy
       - character_design
     produces:
       - rig_plan
@@ -173,8 +198,10 @@ stages:
       - Every required action has at least one pose or action strategy
 
   - name: scene_plan
+    acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/character-animation/scene-director
     required_artifacts_in:
+      - creative_strategy
       - script
       - character_design
       - rig_plan
@@ -195,8 +222,10 @@ stages:
       - Every scene maps to rigged characters and required assets
 
   - name: assets
+    acceptance_challenge: "Inspect the actual media for continuity, provenance and fitness at delivery size."
     skill: pipelines/character-animation/asset-director
     required_artifacts_in:
+      - creative_strategy
       - character_design
       - rig_plan
       - pose_library
@@ -224,8 +253,10 @@ stages:
       - Character assets are organized under projects/<name>/assets/characters
 
   - name: edit
+    acceptance_challenge: "Test the timing of the key beat against actual media lengths and audio cues."
     skill: pipelines/character-animation/edit-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
       - asset_manifest
       - pose_library
@@ -249,8 +280,10 @@ stages:
       - Every scene has timed actions
 
   - name: compose
+    acceptance_challenge: "Compare the unprompted viewing observations with the approved success test for every export. Can a viewer read the character’s intention from pose, silhouette and timing?"
     skill: pipelines/character-animation/compose-director
     required_artifacts_in:
+      - creative_strategy
       - edit_decisions
       - action_timeline
       - asset_manifest
@@ -275,12 +308,14 @@ stages:
       - Final MP4 passes ffprobe, frame sampling, character QA, and visual self-review
       - No silent downgrade to still-image motion
     success_criteria:
+      - Passing final_review with timecoded evidence of the approved core strength in each output
       - Schema-valid render_report
       - Schema-valid final_review
       - Schema-valid character_qa_report
       - Output exists and passes technical validation
 
   - name: publish
+    acceptance_challenge: "Verify the exact reviewed files, destination, metadata and release permissions before distribution."
     skill: pipelines/character-animation/publish-director
     required_artifacts_in:
       - render_report

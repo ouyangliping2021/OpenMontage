@@ -118,6 +118,43 @@ def sample_artifact(name: str) -> dict:
             },
             "approval": {"status": "approved"},
         }
+    if name == "creative_strategy":
+        return {
+            "version": "1.0",
+            "intent": "Let viewers discover who keeps the light alive.",
+            "audience": "Coastal visitors who assume lighthouses are automatic.",
+            "creative_potential": "An empty horizon hides the keeper's work.",
+            "approaches": ["Explain the machinery for clarity", "Interrupt the beam to create suspense"],
+            "core_strength": "Viewers feel the cost of one missed sweep.",
+            "strategy": "Establish the rhythm, break it, then reveal the keeper.",
+            "success_test": "A missing sweep is perceptible before the keeper enters.",
+            "production_method": "Match two sweeps, hold the dark horizon, cut to footsteps.",
+        }
+    if name == "final_review":
+        strategy = sample_artifact("creative_strategy")
+        return {
+            "version": "1.0",
+            "output_path": "renders/output.mp4",
+            "status": "pass",
+            "checks": {
+                "technical_probe": {"valid_container": True, "duration_seconds": 60},
+                "visual_spotcheck": {"frames_sampled": 4},
+                "audio_spotcheck": {"narration_present": True, "music_present": False},
+                "promise_preservation": {"delivery_promise_honored": True},
+                "subtitle_check": {"subtitles_expected": False, "subtitles_present": False},
+                "creative_strength": {
+                    "core_strength": strategy["core_strength"],
+                    "success_test": strategy["success_test"],
+                    "verdict": "holds",
+                    "evidence": [{
+                        "output_path": "renders/output.mp4",
+                        "at_seconds": 12,
+                        "observation": "The third sweep goes dark, then footsteps enter.",
+                    }],
+                    "reason": "The broken cadence signals danger before narration explains it.",
+                },
+            },
+        }
     if name == "brief":
         return {
             "version": "1.0",

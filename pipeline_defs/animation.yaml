@@ -37,13 +37,28 @@ required_skills:
   - pipelines/animation/edit-director
   - pipelines/animation/compose-director
   - pipelines/animation/publish-director
+  - meta/creative-strategy
+  - meta/multi-agent-orchestration
+  - meta/context-isolation
+  - meta/acceptance-criteria
+  - meta/independent-reviewer
+  - meta/audience-blind-review
+  - meta/review-arbitration
   - meta/reviewer
   - meta/checkpoint-protocol
   - meta/animation-runtime-selector
   - meta/voice-performance-director
 
 orchestration:
-  mode: executive-producer
+  mode: multi-agent
+  coordinator: executive-producer
+  context: fresh
+  criteria_designer: om-criteria
+  director: om-director
+  reviewer: om-reviewer
+  blind_reviewer: om-viewer
+  arbiter: om-arbiter
+  on_unavailable: block
   skill: pipelines/animation/executive-producer
   budget_default_usd: 2.00
   max_revisions_per_stage: 3
@@ -63,11 +78,12 @@ stages:
   # ── Pre-Production ──────────────────────────────────────────────
 
   - name: research
+    acceptance_challenge: "Reopen decisive sources independently. Find contradictory evidence and gaps in relevance. Do movement and timing communicate a change the key poses alone would miss?"
     skill: pipelines/animation/research-director
     produces:
       - research_brief
     tools_available: []
-    checkpoint_required: false
+    checkpoint_required: true
     human_approval_default: false
     review_focus:
       - Content landscape mapped with at least 3 existing pieces
@@ -81,12 +97,14 @@ stages:
       - At least 5 sources cited with URLs
 
   - name: proposal
+    acceptance_challenge: "Challenge the chosen treatment against the strongest feasible alternative and cost."
     skill: pipelines/animation/proposal-director
     required_artifacts_in:
       - research_brief
     produces:
       - proposal_packet
       - decision_log
+      - creative_strategy
     tools_available: []
     checkpoint_required: true
     human_approval_default: true
@@ -101,6 +119,7 @@ stages:
       - "Provider choice presented as comparison table with costs — agent recommends but user decides"
       - "render_runtime chosen explicitly — remotion for React scene stack, hyperframes for HTML/GSAP motion graphics, ffmpeg for simple concat. See skills/core/hyperframes.md and skills/meta/animation-runtime-selector.md for the decision matrix. Record in decision_log with category render_runtime_selection."
     success_criteria:
+      - Creative strategy compares treatments and defines an observable test of the core strength
       - Schema-valid proposal_packet with at least 3 concept_options
       - selected_concept includes animation_mode and reuse_strategy
       - selected_concept includes audio_architecture (single_narrator | character_dialogue | narrator_plus_characters)
@@ -121,8 +140,10 @@ stages:
   # ── Production ──────────────────────────────────────────────────
 
   - name: script
+    acceptance_challenge: "Identify the exact line or beat where the intended audience could lose the thread."
     skill: pipelines/animation/script-director
     required_artifacts_in:
+      - creative_strategy
       - proposal_packet
     optional_artifacts_in:
       - research_brief
@@ -147,8 +168,10 @@ stages:
       - Total duration matches selected concept target within 10%
 
   - name: scene_plan
+    acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/animation/scene-director
     required_artifacts_in:
+      - creative_strategy
       - script
     optional_artifacts_in:
       - proposal_packet
@@ -167,8 +190,10 @@ stages:
       - Every scene includes animation mode and visual treatment
 
   - name: assets
+    acceptance_challenge: "Inspect the actual media for continuity, provenance and fitness at delivery size."
     skill: pipelines/animation/asset-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
       - script
     optional_artifacts_in:
@@ -222,8 +247,10 @@ stages:
       - Real 3D-world briefs include semantic or wireframe diagnostic review before compose
 
   - name: edit
+    acceptance_challenge: "Test the timing of the key beat against actual media lengths and audio cues."
     skill: pipelines/animation/edit-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
       - asset_manifest
     optional_artifacts_in:
@@ -243,8 +270,10 @@ stages:
       - Edit decisions cover all planned animation beats
 
   - name: compose
+    acceptance_challenge: "Compare the unprompted viewing observations with the approved success test for every export. Do movement and timing communicate a change the key poses alone would miss?"
     skill: pipelines/animation/compose-director
     required_artifacts_in:
+      - creative_strategy
       - edit_decisions
       - asset_manifest
     optional_artifacts_in:
@@ -271,13 +300,15 @@ stages:
       - Duration within +/-5% of target
       - "render_runtime in edit_decisions matches render_runtime locked in proposal_packet — any swap requires a render_runtime_selection decision in decision_log"
       - "HyperFrames renders MUST pass `hyperframes lint` and `hyperframes validate` before the render step — never skip validation"
-      - "Post-render self-review MANDATORY: extract keyframes, visually inspect each scene, flag weak frames before presenting to user"
+      - "Director precheck before independent review: extract keyframes, visually inspect each scene, flag weak frames before presenting to user"
     success_criteria:
+      - Passing final_review with timecoded evidence of the approved core strength in each output
       - Schema-valid render_report artifact
       - Output file exists and passes ffprobe validation
       - self_review_completed is true with per-scene quality notes
 
   - name: publish
+    acceptance_challenge: "Verify the exact reviewed files, destination, metadata and release permissions before distribution."
     skill: pipelines/animation/publish-director
     required_artifacts_in:
       - render_report

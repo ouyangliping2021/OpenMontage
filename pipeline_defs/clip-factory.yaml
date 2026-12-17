@@ -10,7 +10,15 @@ stability: beta
 default_checkpoint_policy: guided
 
 orchestration:
-  mode: executive-producer
+  mode: multi-agent
+  coordinator: executive-producer
+  context: fresh
+  criteria_designer: om-criteria
+  director: om-director
+  reviewer: om-reviewer
+  blind_reviewer: om-viewer
+  arbiter: om-arbiter
+  on_unavailable: block
   skill: pipelines/clip-factory/executive-producer
   budget_default_usd: 1.00
   max_revisions_per_stage: 3
@@ -32,6 +40,13 @@ required_skills:
   - pipelines/clip-factory/edit-director
   - pipelines/clip-factory/compose-director
   - pipelines/clip-factory/publish-director
+  - meta/creative-strategy
+  - meta/multi-agent-orchestration
+  - meta/context-isolation
+  - meta/acceptance-criteria
+  - meta/independent-reviewer
+  - meta/audience-blind-review
+  - meta/review-arbitration
   - meta/reviewer
   - meta/checkpoint-protocol
 
@@ -44,12 +59,14 @@ compatible_playbooks:
 
 stages:
   - name: idea
+    acceptance_challenge: "Compare alternative angles against the viewer goal and identify any unsupported premise. Does each clip stand alone without distorting the source or losing its payoff?"
     skill: pipelines/clip-factory/idea-director
     optional_artifacts_in:
       - source_media_review
     produces:
       - brief
       - decision_log
+      - creative_strategy
     tools_available: []
     checkpoint_required: true
     human_approval_default: true
@@ -58,12 +75,15 @@ stages:
       - Target platforms and clip count are realistic
       - Clip selection criteria are clear (hook, coherence, value, energy, platform fit)
     success_criteria:
+      - Creative strategy compares treatments and defines an observable test of the core strength
       - Schema-valid brief artifact
       - Brief specifies clip count target and platform mix
 
   - name: script
+    acceptance_challenge: "Identify the exact line or beat where the intended audience could lose the thread."
     skill: pipelines/clip-factory/script-director
     required_artifacts_in:
+      - creative_strategy
       - brief
     produces:
       - script
@@ -85,8 +105,10 @@ stages:
       - At least N candidate clips identified (where N >= brief target)
 
   - name: scene_plan
+    acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/clip-factory/scene-director
     required_artifacts_in:
+      - creative_strategy
       - script
     optional_artifacts_in:
       - brief
@@ -108,8 +130,10 @@ stages:
       - Each clip scene has platform, aspect ratio, and duration specified
 
   - name: assets
+    acceptance_challenge: "Inspect the actual media for continuity, provenance and fitness at delivery size."
     skill: pipelines/clip-factory/asset-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
     optional_artifacts_in:
       - script
@@ -133,8 +157,10 @@ stages:
       - Assets exist for every planned clip
 
   - name: edit
+    acceptance_challenge: "Test the timing of the key beat against actual media lengths and audio cues."
     skill: pipelines/clip-factory/edit-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
       - asset_manifest
     optional_artifacts_in:
@@ -153,8 +179,10 @@ stages:
       - Edit decisions exist for every planned clip
 
   - name: compose
+    acceptance_challenge: "Compare the unprompted viewing observations with the approved success test for every export. Does each clip stand alone without distorting the source or losing its payoff?"
     skill: pipelines/clip-factory/compose-director
     required_artifacts_in:
+      - creative_strategy
       - edit_decisions
       - asset_manifest
     optional_artifacts_in:
@@ -182,10 +210,12 @@ stages:
       - Each clip meets its target platform specs (resolution, aspect ratio)
       - Audio levels consistent across clips
     success_criteria:
+      - Passing final_review with timecoded evidence of the approved core strength in each output
       - Schema-valid render_report artifact
       - All clip output files exist and pass ffprobe validation
 
   - name: publish
+    acceptance_challenge: "Verify the exact reviewed files, destination, metadata and release permissions before distribution."
     skill: pipelines/clip-factory/publish-director
     required_artifacts_in:
       - render_report

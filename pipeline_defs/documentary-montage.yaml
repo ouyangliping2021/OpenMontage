@@ -16,7 +16,15 @@ reference_input:
   supported: false
 
 orchestration:
-  mode: executive-producer
+  mode: multi-agent
+  coordinator: executive-producer
+  context: fresh
+  criteria_designer: om-criteria
+  director: om-director
+  reviewer: om-reviewer
+  blind_reviewer: om-viewer
+  arbiter: om-arbiter
+  on_unavailable: block
   skill: pipelines/documentary-montage/executive-producer
   budget_default_usd: 1.00
   max_revisions_per_stage: 3
@@ -36,6 +44,13 @@ required_skills:
   - pipelines/documentary-montage/asset-director
   - pipelines/documentary-montage/edit-director
   - pipelines/documentary-montage/compose-director
+  - meta/creative-strategy
+  - meta/multi-agent-orchestration
+  - meta/context-isolation
+  - meta/acceptance-criteria
+  - meta/independent-reviewer
+  - meta/audience-blind-review
+  - meta/review-arbitration
   - meta/reviewer
   - meta/checkpoint-protocol
 
@@ -44,9 +59,11 @@ compatible_playbooks:
 
 stages:
   - name: idea
+    acceptance_challenge: "Compare alternative angles against the viewer goal and identify any unsupported premise. Can each implied factual or causal connection be traced back to the source footage?"
     skill: pipelines/documentary-montage/idea-director
     produces:
       - brief
+      - creative_strategy
     tools_available: []
     checkpoint_required: true
     human_approval_default: true
@@ -58,14 +75,17 @@ stages:
       - End-tag plan is present (MANDATORY — one philosophical closing line, rendered as Remotion end-card, default mode "overlay" on final scenes, unless user explicitly opted out)
       - Narration plan is present (narration itself is OPTIONAL — absence is fine if music + visuals + end-tag carry the register)
     success_criteria:
+      - Creative strategy compares treatments and defines an observable test of the core strength
       - Schema-valid brief artifact
       - thematic_question present in metadata
       - music_plan present in metadata (source may be `none` ONLY with explicit user opt-out note)
       - end_tag_plan present in metadata (text, palette, duration, mode — may be `null` ONLY with explicit user opt-out note)
 
   - name: scene_plan
+    acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/documentary-montage/scene-director
     required_artifacts_in:
+      - creative_strategy
       - brief
     produces:
       - scene_plan
@@ -84,8 +104,10 @@ stages:
       - Sum of target_hold_seconds within 10% of brief.duration_seconds
 
   - name: assets
+    acceptance_challenge: "Inspect the actual media for continuity, provenance and fitness at delivery size."
     skill: pipelines/documentary-montage/asset-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
       - brief
     produces:
@@ -116,8 +138,10 @@ stages:
       - metadata.corpus_stats present (standard path) OR metadata.search_stats present (fast path)
 
   - name: edit
+    acceptance_challenge: "Test the timing of the key beat against actual media lengths and audio cues."
     skill: pipelines/documentary-montage/edit-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
       - asset_manifest
     produces:
@@ -139,13 +163,16 @@ stages:
       - Timeline duration within 10% of brief.duration_seconds
 
   - name: compose
+    acceptance_challenge: "Compare the unprompted viewing observations with the approved success test for every export. Can each implied factual or causal connection be traced back to the source footage?"
     skill: pipelines/documentary-montage/compose-director
     required_artifacts_in:
+      - creative_strategy
       - edit_decisions
       - asset_manifest
       - brief
     produces:
       - render_report
+      - final_review
     required_tools:
       - video_compose
     optional_tools:
@@ -171,6 +198,7 @@ stages:
       - "Overlay mode: extract a frame from the overlay region and verify text is visible over footage, not over black. Concat mode: last frame must be the end-tag card."
       - No silent fallback from a motion-led promise
     success_criteria:
+      - Passing final_review with timecoded evidence of the approved core strength in each output
       - Schema-valid render_report artifact
       - Output file exists and passes ffprobe validation
       - render_report.end_tag_rendered = true (or explicit opt-out)

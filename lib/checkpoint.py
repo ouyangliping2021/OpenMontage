@@ -42,6 +42,7 @@ CANONICAL_STAGE_ARTIFACTS = {
 # Additional artifacts that may be produced alongside canonical ones.
 # These are not stage-defining but are required by governance contracts.
 SUPPLEMENTARY_ARTIFACTS = {
+    "creative_strategy",    # Approved alongside the brief or proposal
     "source_media_review",  # Required before first planning stage when user media exists
     "final_review",         # Required by compose stage before presenting to user
     "video_analysis_brief", # Reference-video grounding artifact carried alongside stages
@@ -209,6 +210,14 @@ def _checkpoint_path(pipeline_dir: Path, project_id: str, stage: str) -> Path:
     return pipeline_dir / project_id / f"checkpoint_{stage}.json"
 
 
+def _read_json_object(path: Path) -> dict[str, Any]:
+    try:
+        marker = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return marker if isinstance(marker, dict) else {}
+
+
 def init_project(
     project_id: str,
     *,
@@ -217,6 +226,7 @@ def init_project(
     pipeline_dir: Optional[Path] = None,
     style_playbook: Optional[str] = None,
     series: Optional[str] = None,
+    simulation: bool = False,
 ) -> Path:
     """Initialize a project workspace with the canonical layout + marker file.
 
@@ -226,6 +236,9 @@ def init_project(
 
     ``series`` optionally groups several projects (episodes of one show) into
     a single section of the Backlot library. Projects stay flat on disk.
+
+    simulation labels synthetic Backlot demos and test fixtures at creation.
+    It never changes the review contract of a project on resume.
 
     Idempotent: re-running preserves the original created_at and merges fields.
     Returns the project directory.
@@ -244,13 +257,19 @@ def init_project(
         (project_dir / sub).mkdir(parents=True, exist_ok=True)
 
     marker_path = project_dir / PROJECT_MARKER_FILENAME
-    marker: dict[str, Any] = {}
-    if marker_path.exists():
-        try:
-            with open(marker_path, encoding="utf-8") as f:
-                marker = json.load(f)
-        except (json.JSONDecodeError, OSError):
-            marker = {}
+    marker = _read_json_object(marker_path)
+
+    # Keep existing and partially completed projects resumable under their
+    # original contract. New production runs use the creative review gate.
+    if not marker_path.exists() and not any(project_dir.glob("checkpoint_*.json")):
+        from lib.pipeline_loader import get_stage_order, load_pipeline_readonly
+
+        manifest = load_pipeline_readonly(pipeline_type)
+        marker["creative_review_required"] = "compose" in get_stage_order(manifest)
+        if manifest.get("orchestration", {}).get("mode") == "multi-agent":
+            marker["review_mode"] = "simulation" if simulation else "multi-agent"
+    elif marker.get("review_mode") == "multi-agent" and marker.get("pipeline_type") != pipeline_type:
+        raise CheckpointValidationError("Choose a new project ID when switching a multi-agent pipeline")
 
     marker.setdefault("version", "1.0")
     marker.setdefault("created_at", datetime.now(timezone.utc).isoformat())
@@ -307,23 +326,27 @@ def _enforce_stage_prerequisites(
     pipeline_type: str | None,
     stage: str,
     status: str,
-) -> None:
-    """Require completed, approved predecessors before advancing a stage.
+    *,
+    reviewing_failure: bool = False,
+    independent: bool = False,
+) -> dict[str, dict]:
+    """Return validated predecessor artifacts for advancing or reviewing a stage.
 
     ``in_progress`` and failure heartbeats remain writable so an operator can
-    inspect or resume a broken run. Only lifecycle advancement
-    (``awaiting_human``/``completed``) is gated.
+    inspect or resume a broken run. A creative send-back also changes
+    stage state, so it requires the same approved inputs as a completion.
     """
 
-    if status not in {"awaiting_human", "completed"}:
-        return
+    if status not in {"awaiting_human", "completed"} and not reviewing_failure:
+        return {}
     if not pipeline_type or pipeline_type == "unknown":
-        return
+        return {}
 
     stages = get_pipeline_stages(pipeline_type)
     if stage not in stages:
-        return
+        return {}
 
+    inputs = {}
     incomplete: list[str] = []
     unapproved: list[str] = []
     for predecessor in stages[: stages.index(stage)]:
@@ -352,6 +375,11 @@ def _enforce_stage_prerequisites(
             "human_approved"
         ):
             unapproved.append(predecessor)
+        if independent:
+            from lib.independent_review import StageReview
+
+            StageReview(pipeline_dir / project_id, predecessor).verify(checkpoint, inputs)
+        inputs[predecessor] = checkpoint["artifacts"]
 
     if incomplete or unapproved:
         details = []
@@ -364,6 +392,88 @@ def _enforce_stage_prerequisites(
             + "; ".join(details)
             + f". Pipeline order: {stages}."
         )
+    return inputs
+
+
+def _check_creative_review(
+    strategy: dict, artifacts: dict, *, advancing: bool, stages: list[str]
+) -> str | None:
+    """Verify the agent's verdict and evidence. Never infer quality from a probe."""
+    review = artifacts.get("final_review", {})
+    check = review.get("checks", {}).get("creative_strength")
+    if not check:
+        raise CheckpointValidationError("Missing final_review.checks.creative_strength")
+    if any(check[key] != strategy[key] for key in ("core_strength", "success_test")):
+        raise CheckpointValidationError("Review must use the approved core_strength and success_test")
+
+    outputs = artifacts.get("render_report", {}).get("outputs", [])
+    durations = {item["path"]: item["duration_seconds"] for item in outputs}
+    if review["output_path"] not in durations:
+        raise CheckpointValidationError("Review output_path must match the render_report")
+    observed = set()
+    for item in check["evidence"]:
+        path = item["output_path"]
+        if path not in durations or not 0 <= item["at_seconds"] < durations[path]:
+            raise CheckpointValidationError("Creative evidence must point inside a reported output")
+        observed.add(path)
+
+    verdict = check["verdict"]
+    if advancing:
+        if review["status"] != "pass" or verdict != "holds":
+            raise CheckpointValidationError("Delivery requires a passing review and a core strength that holds")
+        checks = review["checks"]
+        promise = checks["promise_preservation"]
+        if (
+            not checks["technical_probe"].get("valid_container")
+            or not checks["visual_spotcheck"].get("frames_sampled")
+            or not promise.get("delivery_promise_honored")
+            or promise.get("silent_downgrade_detected")
+        ):
+            raise CheckpointValidationError("Creative success cannot override failed or missing render checks")
+        if observed != durations.keys():
+            raise CheckpointValidationError("Creative evidence is required for every output")
+        if review.get("recommended_action", "present_to_user") != "present_to_user":
+            raise CheckpointValidationError("Resolve the recommended revision before delivery")
+        return None
+
+    if review["status"] == "pass" or review.get("recommended_action") == "present_to_user":
+        raise CheckpointValidationError("A failed compose review cannot recommend delivery")
+    if verdict == "holds":  # A technical failure may still block a strong treatment.
+        return None
+
+    target = check["return_to"]
+    plan = "proposal" if "proposal" in stages else "idea"
+    execution = stages[stages.index(plan) + 1 : stages.index("compose") + 1]
+    allowed = [plan] if verdict == "strategy_gap" else execution
+    if target not in allowed:
+        raise CheckpointValidationError(f"{verdict} requires return_to in {allowed}")
+    return target
+
+
+def _archive_revision_stages(
+    project_dir: Path, stages: list[str], target: str, *, keep: str
+) -> None:
+    """Retire stale approvals, keeping the current review active as feedback.
+
+    Move downstream first, so reopening a stage cannot leave later approvals
+    in force. Unlike best-effort version copies these moves must succeed.
+    """
+    history = project_dir / HISTORY_DIRNAME
+    history.mkdir(exist_ok=True)
+    for name in reversed(stages[stages.index(target):]):
+        if name == keep:
+            continue
+        path = project_dir / f"checkpoint_{name}.json"
+        if path.exists():
+            # A send-back invalidates the previous verdict too. Otherwise an
+            # unchanged upstream file could replay its old independent pass.
+            review = _read_json_object(path).get("review") or {}
+            if review.get("packet_id") and isinstance(review.get("round"), int):
+                attempt = project_dir / "reviews" / name / str(review["round"])
+                if attempt.is_dir():
+                    (attempt / "retired").touch()
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            path.rename(history / f"checkpoint_{name}_{stamp}.json")
 
 
 def _archive_superseded_checkpoint(path: Path, stage: str) -> None:
@@ -456,22 +566,26 @@ def write_checkpoint(
     error: Optional[str] = None,
     metadata: Optional[dict] = None,
 ) -> Path:
-    """Write a checkpoint file for a pipeline stage."""
+    """Write a stage checkpoint.
+
+    A failed review carrying a send-back archives affected stages so resume
+    and approval checks use the same active stages.
+    """
     # Backfill identity fields from the project marker so omitted kwargs
     # cannot bypass either gate enforcement or style validation.
-    marker = None
-    marker_path = pipeline_dir / project_id / PROJECT_MARKER_FILENAME
-    if marker_path.exists() and (not pipeline_type or not style_playbook):
-        try:
-            with open(marker_path, encoding="utf-8") as f:
-                marker = json.load(f)
-        except (json.JSONDecodeError, OSError):
-            marker = None
-    if isinstance(marker, dict):
-        if not pipeline_type and marker.get("pipeline_type"):
-            pipeline_type = marker["pipeline_type"]
-        if not style_playbook and marker.get("style_playbook"):
-            style_playbook = marker["style_playbook"]
+    marker = _read_json_object(pipeline_dir / project_id / PROJECT_MARKER_FILENAME)
+    independent = marker.get("review_mode") == "multi-agent"
+    if (pipeline_dir / project_id / "reviews").is_dir() and not independent:
+        raise CheckpointValidationError("The independent review project marker is missing or inconsistent")
+    if independent and pipeline_type and pipeline_type != marker["pipeline_type"]:
+        raise CheckpointValidationError("Pipeline does not match multi-agent project")
+    if (not marker and pipeline_dir.resolve() == PROJECTS_DIR.resolve()
+            and not any((pipeline_dir / project_id).glob("checkpoint_*.json"))):
+        raise CheckpointValidationError("Missing project marker. Initialize production with init_project first")
+    if not pipeline_type and marker.get("pipeline_type"):
+        pipeline_type = marker["pipeline_type"]
+    if not style_playbook and marker.get("style_playbook"):
+        style_playbook = marker["style_playbook"]
     _validate_style_playbook(style_playbook)
 
     valid_stages = (
@@ -512,14 +626,6 @@ def write_checkpoint(
                 f"user, END YOUR TURN, and only after the user approves "
                 f"re-write with status='completed', human_approved=True."
             )
-
-    _enforce_stage_prerequisites(
-        pipeline_dir,
-        project_id,
-        pipeline_type,
-        stage,
-        status,
-    )
 
     checkpoint = {
         "version": "1.0",
@@ -565,12 +671,48 @@ def write_checkpoint(
 
     validate_checkpoint(checkpoint)
 
+    advancing = status in {"completed", "awaiting_human"}
+    reviewing_render = (
+        stage == "compose" and status == "failed"
+        and "creative_strength" in artifacts.get("final_review", {}).get("checks", {})
+    )
+    reviewing_failure = reviewing_render or (independent and status == "failed" and review is not None)
+    inputs = _enforce_stage_prerequisites(
+        pipeline_dir, project_id, pipeline_type, stage, status,
+        reviewing_failure=reviewing_failure, independent=independent,
+    )
+    required = marker.get("creative_review_required", False)
+    if required and advancing and stage in {"proposal", "idea"}:
+        if "creative_strategy" not in artifacts:
+            raise CheckpointValidationError(f"{stage} requires a creative_strategy alongside its primary artifact")
+
+    target = None
+    planning_inputs = inputs.get("proposal", inputs.get("idea"))
+    strategy = (planning_inputs or {}).get("creative_strategy")
+    if not strategy and (reviewing_render or (required and planning_inputs is not None)):
+        raise CheckpointValidationError("Missing approved creative_strategy")
+    if strategy and stage in {"compose", "publish"}:
+        target = _check_creative_review(
+            strategy, artifacts if stage == "compose" else inputs["compose"],
+            # A release rejection still relies on a previously accepted export.
+            advancing=advancing or stage == "publish", stages=get_pipeline_stages(pipeline_type),
+        )
+
+    if independent and (advancing or reviewing_failure):
+        from lib.independent_review import StageReview
+
+        target = StageReview(pipeline_dir / project_id, stage).verify(checkpoint, inputs)
+
     # Reject invalid stage/artifact payloads before persisting their decisions.
     if "decision_log" in artifacts and isinstance(artifacts["decision_log"], dict):
         _merge_decision_log(pipeline_dir, project_id, artifacts["decision_log"])
 
     path = _checkpoint_path(pipeline_dir, project_id, stage)
     path.parent.mkdir(parents=True, exist_ok=True)
+    previous = _read_json_object(path) if independent and path.exists() else {}
+    if previous.get("status") == "completed" and (status != "completed" or previous.get("review") != review):
+        # Reopening a completed stage also invalidates any downstream approvals.
+        target = target or stage
     # Serialize to a temp file first so a mid-write failure (disk full,
     # unserializable metadata) can never leave the stage with a truncated
     # current checkpoint; then archive the superseded file and swap in the
@@ -583,6 +725,8 @@ def write_checkpoint(
     _archive_superseded_checkpoint(path, stage)
     import os
     os.replace(tmp_path, path)
+    if target:
+        _archive_revision_stages(path.parent, get_pipeline_stages(pipeline_type), target, keep=stage)
 
     return path
 
@@ -631,8 +775,14 @@ def get_completed_stages(
     pipeline's manifest and requires their recorded pipeline_type to match —
     preventing false positives from a previous pipeline's shared stages.
     """
+    project = pipeline_dir / project_id
+    marker = _read_json_object(project / PROJECT_MARKER_FILENAME)
+    independent = marker.get("review_mode") == "multi-agent"
+    if independent:
+        pipeline_type = pipeline_type or marker["pipeline_type"]
     stages_to_check = get_pipeline_stages(pipeline_type)
     completed = []
+    inputs = {}
     for stage in stages_to_check:
         cp = read_checkpoint(pipeline_dir, project_id, stage)
         if (
@@ -640,7 +790,19 @@ def get_completed_stages(
             and cp.get("status") == "completed"
             and (pipeline_type is None or cp.get("pipeline_type") == pipeline_type)
         ):
+            if independent:
+                from lib.independent_review import StageReview
+
+                if _stage_requires_approval(pipeline_type, stage) and not cp.get("human_approved"):
+                    break
+                try:
+                    StageReview(project, stage).verify(cp, inputs)
+                except CheckpointValidationError:
+                    break
+                inputs[stage] = cp["artifacts"]
             completed.append(stage)
+        elif independent:
+            break
     return completed
 
 
@@ -652,6 +814,9 @@ def get_next_stage(
     Uses pipeline-specific stage order so that pipelines with different
     stage sequences (e.g. cinematic vs explainer) progress correctly.
     """
+    if pipeline_type is None:
+        marker = pipeline_dir / project_id / PROJECT_MARKER_FILENAME
+        pipeline_type = _read_json_object(marker).get("pipeline_type")
     stages = get_pipeline_stages(pipeline_type) if pipeline_type else STAGES
     completed = set(get_completed_stages(pipeline_dir, project_id, pipeline_type))
     for stage in stages:

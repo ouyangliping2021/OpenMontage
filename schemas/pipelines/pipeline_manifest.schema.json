@@ -5,6 +5,22 @@
   "description": "Declarative pipeline definition specifying stages, artifacts, tools, and policies.",
   "type": "object",
   "required": ["name", "version", "stages"],
+  "if": {
+    "required": ["orchestration"],
+    "properties": {
+      "orchestration": { "required": ["mode"], "properties": { "mode": { "const": "multi-agent" } } }
+    }
+  },
+  "then": {
+    "properties": {
+      "stages": {
+        "items": {
+          "required": ["skill", "produces", "acceptance_challenge", "review_focus", "success_criteria"],
+          "properties": { "checkpoint_required": { "const": true } }
+        }
+      }
+    }
+  },
   "properties": {
     "name": { "type": "string" },
     "version": { "type": "string" },
@@ -120,6 +136,7 @@
             "items": { "type": "string" },
             "description": "All tools the agent can use in this stage (union of required + optional)"
           },
+          "acceptance_challenge": { "type": "string", "pattern": "\\S" },
           "review_focus": {
             "type": "array",
             "items": { "type": "string" },
@@ -170,8 +187,18 @@
     "orchestration": {
       "type": "object",
       "description": "Executive Producer orchestration config",
+      "if": { "properties": { "mode": { "const": "multi-agent" } }, "required": ["mode"] },
+      "then": { "required": ["coordinator", "context", "criteria_designer", "director", "reviewer", "blind_reviewer", "arbiter", "on_unavailable"] },
       "properties": {
         "mode": { "type": "string" },
+        "coordinator": { "const": "executive-producer" },
+        "context": { "const": "fresh" },
+        "criteria_designer": { "const": "om-criteria" },
+        "director": { "const": "om-director" },
+        "reviewer": { "const": "om-reviewer" },
+        "blind_reviewer": { "const": "om-viewer" },
+        "arbiter": { "const": "om-arbiter" },
+        "on_unavailable": { "const": "block" },
         "skill": { "type": "string" },
         "budget_default_usd": { "type": "number" },
         "max_revisions_per_stage": { "type": "integer" },

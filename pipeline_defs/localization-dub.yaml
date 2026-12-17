@@ -9,7 +9,15 @@ stability: beta
 default_checkpoint_policy: guided
 
 orchestration:
-  mode: executive-producer
+  mode: multi-agent
+  coordinator: executive-producer
+  context: fresh
+  criteria_designer: om-criteria
+  director: om-director
+  reviewer: om-reviewer
+  blind_reviewer: om-viewer
+  arbiter: om-arbiter
+  on_unavailable: block
   skill: pipelines/localization-dub/executive-producer
   budget_default_usd: 3.00
   max_revisions_per_stage: 3
@@ -31,6 +39,13 @@ required_skills:
   - pipelines/localization-dub/edit-director
   - pipelines/localization-dub/compose-director
   - pipelines/localization-dub/publish-director
+  - meta/creative-strategy
+  - meta/multi-agent-orchestration
+  - meta/context-isolation
+  - meta/acceptance-criteria
+  - meta/independent-reviewer
+  - meta/audience-blind-review
+  - meta/review-arbitration
   - meta/reviewer
   - meta/checkpoint-protocol
 
@@ -43,10 +58,12 @@ compatible_playbooks:
 
 stages:
   - name: idea
+    acceptance_challenge: "Compare alternative angles against the viewer goal and identify any unsupported premise. Does the target-language performance preserve meaning, register and timing?"
     skill: pipelines/localization-dub/idea-director
     produces:
       - brief
       - decision_log
+      - creative_strategy
     tools_available: []
     checkpoint_required: true
     human_approval_default: true
@@ -55,12 +72,15 @@ stages:
       - Deliverable mode is clear per language
       - Review and glossary requirements are captured
     success_criteria:
+      - Creative strategy compares treatments and defines an observable test of the core strength
       - Schema-valid brief artifact
       - Brief records localization scope and dub mode
 
   - name: script
+    acceptance_challenge: "Identify the exact line or beat where the intended audience could lose the thread."
     skill: pipelines/localization-dub/script-director
     required_artifacts_in:
+      - creative_strategy
       - brief
     optional_artifacts_in:
       - source_media_review
@@ -81,8 +101,10 @@ stages:
       - Script contains source transcript structure and translated sections
 
   - name: scene_plan
+    acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/localization-dub/scene-director
     required_artifacts_in:
+      - creative_strategy
       - script
     optional_artifacts_in:
       - brief
@@ -105,8 +127,10 @@ stages:
       - Every deliverable has a defined localization treatment
 
   - name: assets
+    acceptance_challenge: "Inspect the actual media for continuity, provenance and fitness at delivery size."
     skill: pipelines/localization-dub/asset-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
       - script
     optional_artifacts_in:
@@ -135,8 +159,10 @@ stages:
       - All referenced asset files exist on disk
 
   - name: edit
+    acceptance_challenge: "Test the timing of the key beat against actual media lengths and audio cues."
     skill: pipelines/localization-dub/edit-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
       - asset_manifest
     optional_artifacts_in:
@@ -155,8 +181,10 @@ stages:
       - Edit decisions cover all planned language outputs
 
   - name: compose
+    acceptance_challenge: "Compare the unprompted viewing observations with the approved success test for every export. Does the target-language performance preserve meaning, register and timing?"
     skill: pipelines/localization-dub/compose-director
     required_artifacts_in:
+      - creative_strategy
       - edit_decisions
       - asset_manifest
     optional_artifacts_in:
@@ -182,10 +210,12 @@ stages:
       - Subtitle and dub timing match the chosen treatment
       - Version labeling is unambiguous
     success_criteria:
+      - Passing final_review with timecoded evidence of the approved core strength in each output
       - Schema-valid render_report artifact
       - Output file exists and passes ffprobe validation
 
   - name: publish
+    acceptance_challenge: "Verify the exact reviewed files, destination, metadata and release permissions before distribution."
     skill: pipelines/localization-dub/publish-director
     required_artifacts_in:
       - render_report

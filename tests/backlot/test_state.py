@@ -93,7 +93,7 @@ class TestBoardState:
         assert script_stage["status"] == "completed"
         assert script_stage["produces"] == ["script"]
         proposal_stage = next(x for x in s["stages"] if x["name"] == "proposal")
-        assert proposal_stage["produces"] == ["proposal_packet", "decision_log"]
+        assert proposal_stage["produces"] == ["proposal_packet", "decision_log", "creative_strategy"]
 
     def test_gate_skip_detection(self, projects_root):
         p = _make_project(projects_root, "sneaky")

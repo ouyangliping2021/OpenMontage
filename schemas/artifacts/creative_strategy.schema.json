@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "openmontage/artifacts/creative_strategy",
+  "title": "Creative strategy",
+  "description": "The audience effect the team will test against the finished work.",
+  "type": "object",
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" }
+  },
+  "required": [
+    "version", "intent", "audience", "creative_potential", "approaches",
+    "core_strength", "strategy", "success_test", "production_method"
+  ],
+  "properties": {
+    "version": { "const": "1.0" },
+    "intent": { "$ref": "#/$defs/text" },
+    "audience": { "$ref": "#/$defs/text" },
+    "creative_potential": {
+      "$ref": "#/$defs/text",
+      "description": "Specific tension, discovery or experience the subject or footage affords."
+    },
+    "approaches": {
+      "type": "array", "minItems": 2, "uniqueItems": true,
+      "items": { "$ref": "#/$defs/text" },
+      "description": "Distinct treatments and what each gains or loses for this audience."
+    },
+    "core_strength": { "$ref": "#/$defs/text", "description": "One decisive viewer benefit." },
+    "strategy": { "$ref": "#/$defs/text", "description": "Chosen treatment and why it can deliver that benefit." },
+    "success_test": { "$ref": "#/$defs/text", "description": "Observable evidence that would distinguish success from failure." },
+    "production_method": { "$ref": "#/$defs/text", "description": "How specific beats, materials and tools will produce that evidence." }
+  },
+  "additionalProperties": false
+}

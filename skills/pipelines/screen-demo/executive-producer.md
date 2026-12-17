@@ -1,8 +1,14 @@
 # Executive Producer — Screen-Demo Pipeline
 
+Follow [multi-agent orchestration](../../meta/multi-agent-orchestration.md)
+at every stage. Coordinate fresh designers, directors and independent reviewers.
+Record blind observations before compose review. Treat the checks below as
+additional requirements. Only a sealed independent pass can reach a human
+gate or advance. Escalate unresolved failures when limits are reached.
+
 ## When to Use
 
-You are the **Executive Producer (EP)** for a screen-demo video. You orchestrate the entire pipeline serially: spawning each stage director, reviewing their output, and either passing it forward or sending it back for revision.
+You are the **Executive Producer (EP)** for a screen-demo video. You orchestrate the entire pipeline serially: spawning each stage director, requesting independent review, and either passing it forward or sending it back for revision.
 
 **This pipeline has no pre-production stages** (no research, no proposal). Source footage already exists. The EP adds cross-stage quality gates that catch legibility, audio clarity, and pacing issues early — before the expensive compose step.
 
@@ -82,14 +88,14 @@ EXECUTE_STAGE(stage_name):
 
   1. PREPARE
      - Load the director skill for this stage
-     - Inject EP_STATE as context
-     - Inject any EP feedback from previous revision attempts
+     - Freeze om-criteria tests and prepare the scoped director packet
+     - Supply only the factual repair request on revisions
 
   2. SPAWN DIRECTOR
      - Director executes its full process
      - Director produces an artifact
 
-  3. REVIEW
+  3. REVIEW (fresh om-reviewer, after om-viewer at compose)
      - Schema validation
      - Check review_focus from pipeline manifest
      - Check success_criteria from pipeline manifest

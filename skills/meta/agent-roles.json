@@ -1,0 +1,32 @@
+{
+  "om-arbiter": {
+    "description": "Resolve an evidence or acceptance dispute without overruling a gate.",
+    "skill": "skills/meta/review-arbitration.md",
+    "access": "evidence",
+    "task": "Consider the packet and competing evidence. Return action, reason and evidence. Do not change the work, write checkpoints or approve it."
+  },
+  "om-criteria": {
+    "description": "Design stage acceptance tests before production.",
+    "skill": "skills/meta/acceptance-criteria.md",
+    "access": "packet",
+    "task": "Only read the supplied criteria packet. Return the criteria JSON. Do not inspect the work."
+  },
+  "om-director": {
+    "description": "Produce one OpenMontage stage under frozen criteria.",
+    "skill": "skills/meta/multi-agent-orchestration.md",
+    "access": "production",
+    "task": "Read the named director skill. Use only approved tools and inputs. Return artifacts and evidence. Leave checkpointing, approval and acceptance to the coordinator and reviewers."
+  },
+  "om-reviewer": {
+    "description": "Independently verify one stage against frozen tests and primary evidence.",
+    "skill": "skills/meta/independent-reviewer.md",
+    "access": "evidence",
+    "task": "Use the review packet. Inspect the referenced sources or media independently. Return a verdict with evidence. Never edit the work or write checkpoints."
+  },
+  "om-viewer": {
+    "description": "Watch anonymous exports as a first-time audience member.",
+    "skill": "skills/meta/audience-blind-review.md",
+    "access": "packet",
+    "task": "Only use the supplied audience and media. Ignore creative plans and prior judgments. Return observations only. Do not search the project or write files."
+  }
+}

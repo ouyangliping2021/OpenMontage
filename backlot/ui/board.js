@@ -51,6 +51,8 @@ function renderSlate(s) {
   const board = s.storyboard;
   const chips = [
     el("span", { class: "chip" }, `${s.pipeline.pipeline_type} pipeline`),
+    s.review_mode === "multi-agent" ? el("span", { class: "chip" }, "Multi-agent") : null,
+    s.review_mode === "simulation" ? el("span", { class: "chip" }, "Simulation") : null,
     board && board.total_duration_seconds
       ? el("span", { class: "chip" }, `${board.scenes.length} scenes · ${fmtDuration(board.total_duration_seconds)}`)
       : null,
@@ -163,8 +165,8 @@ function toggleDrawer(stageName) {
 
 const STAGE_ARTIFACTS = {
   research: ["research_brief"],
-  proposal: ["proposal_packet"],
-  idea: ["brief"],
+  proposal: ["proposal_packet", "creative_strategy"],
+  idea: ["brief", "creative_strategy"],
   script: ["script"],
   scene_plan: ["scene_plan"],
   assets: ["asset_manifest"],
@@ -203,6 +205,27 @@ function reviewSummaryText(review) {
   ].filter(Boolean).join(" · ");
 }
 
+function independentEvidence(review) {
+  if (!review?.packet_id || !review.checks) return null;
+  const items = Object.entries(review.checks).map(([key, check]) => {
+    const test = review.criteria?.[key]?.test || humanize(key);
+    return el("li", {}, el("b", {}, `${check.result} · ${test} `), check.evidence);
+  });
+  for (const source of review.source_checks || []) {
+    items.push(el("li", {}, el("b", {}, `${source.locator} · `), source.finding));
+  }
+  for (const [name, entry] of Object.entries(review.observations || {})) {
+    items.push(el("li", {}, el("b", {}, `${name} · ${entry.at_seconds}s `),
+      `${entry.observation} ${entry.takeaway} ${review.comparison?.[name] || ""}`));
+  }
+  return el("details", { class: "approval-review-note" },
+    el("summary", {}, `Independent review · ${review.host} · round ${review.round}`),
+    el("ul", {}, items),
+    el("p", {}, el("b", {}, "Counterevidence · "), review.counterevidence),
+    review.return_to ? el("p", {}, el("b", {}, `Return to ${humanize(review.return_to)} · `), review.next_change) : null,
+  );
+}
+
 function renderDrawer(s) {
   if (!selectedStage) return null;
   const st = s.stages.find((x) => x.name === selectedStage);
@@ -220,6 +243,9 @@ function renderDrawer(s) {
       summary ? el("span", { style: "font-size:calc(11.5px * var(--fs-scale));color:var(--text-2);margin-left:8px" }, summary) : null,
     ));
   }
+
+  const evidence = independentEvidence(st.review);
+  if (evidence) body.append(evidence);
 
   const names = artifactNamesForStage(st);
   let shown = false;
@@ -355,7 +381,34 @@ function genericArtifactSummary(artifact) {
   return [reviewFacts(facts), ...items].filter(Boolean);
 }
 
+function creativeReviewContent(check) {
+  const evidence = Array.isArray(check.evidence) ? check.evidence : [];
+  return [
+    el("p", { class: "approval-lead" }, check.reason),
+    check.return_to ? el("p", { class: "approval-lead" },
+      el("b", {}, `Revisit ${humanize(check.return_to)}. `), check.next_change) : null,
+    titledItems(evidence.map((item) => ({
+      title: `${item.output_path} · ${item.at_seconds}s`,
+      description: item.observation,
+    }))),
+  ].filter(Boolean);
+}
+
 function artifactReviewContent(name, artifact) {
+  if (name === "creative_strategy") {
+    return [
+      el("p", { class: "approval-lead" }, artifact.strategy),
+      reviewFacts([
+        reviewFact("Audience", artifact.audience),
+        reviewFact("Success test", artifact.success_test),
+        reviewFact("Production method", artifact.production_method),
+      ]),
+      titledItems(artifact.approaches),
+    ];
+  }
+  if (name === "final_review" && artifact.checks?.creative_strength) {
+    return creativeReviewContent(artifact.checks.creative_strength);
+  }
   if (name === "brief") {
     return [
       artifact.hook ? el("p", { class: "approval-lead" }, artifact.hook) : null,
@@ -464,6 +517,10 @@ function artifactReviewContent(name, artifact) {
 }
 
 function artifactReviewTitle(name, artifact, s) {
+  if (name === "creative_strategy") return artifact.core_strength;
+  if (name === "final_review" && artifact.checks?.creative_strength) {
+    return humanize(artifact.checks.creative_strength.verdict);
+  }
   if (name === "proposal_packet") {
     const selected = (artifact.selected_concept || {}).concept_id;
     const concept = (artifact.concept_options || []).find((item) => item.id === selected);
@@ -520,7 +577,8 @@ function renderApprovalReview(s) {
       el("span", { class: "approval-status" }, "PENDING APPROVAL"),
     ),
     reviewSummary ? el("div", { class: "approval-review-note" },
-      el("b", {}, "SELF-REVIEW  "), shortText(reviewSummary, 260)) : null,
+      el("b", {}, review.packet_id ? "INDEPENDENT REVIEW  " : "REVIEW  "), shortText(reviewSummary, 260)) : null,
+    independentEvidence(review),
     el("div", { class: "approval-artifacts" }, artifacts),
     el("div", { class: "approval-review-foot" },
       el("span", {}, nextStage
@@ -1076,6 +1134,16 @@ function render() {
   const main = el("div", { class: "main-col" });
   const approvalReview = renderApprovalReview(s);
   if (approvalReview) main.append(approvalReview);
+  const compose = s.stages.find((stage) => stage.name === "compose");
+  const check = s.artifacts.final_review?.checks?.creative_strength;
+  const showVerdict = !replay && check && ["failed", "completed"].includes(compose?.status);
+  if (showVerdict) {
+    main.append(el("article", { class: "approval-artifact", "data-artifact": "creative-verdict" },
+      el("div", { class: "approval-artifact-kicker" }, `Creative review · ${humanize(check.verdict)}`),
+      el("h2", {}, check.core_strength),
+      ...creativeReviewContent(check),
+    ));
+  }
   const script = renderScriptCard(s);
   if (script) main.append(script);
   const aside = el("aside", {});
@@ -1090,7 +1158,7 @@ function render() {
   const found = renderFoundMedia(s);
   const renders = renderRenders(s);
 
-  if (approvalReview || script || decisions || activity) {
+  if (approvalReview || showVerdict || script || decisions || activity) {
     for (const section of [storyboard, found, renders]) {
       if (section) main.append(section);
     }

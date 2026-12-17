@@ -33,6 +33,15 @@ APPROVAL_CASES = [
 ]
 
 
+def _approval_artifacts(stage, name, artifact):
+    artifacts = {name: artifact}
+    if stage in {"proposal", "idea"}:
+        artifacts["creative_strategy"] = sample_artifact("creative_strategy")
+    if stage == "compose":
+        artifacts["final_review"] = sample_artifact("final_review")
+    return artifacts
+
+
 def _complete_predecessors(root, project_id: str, pipeline_type: str, stage: str) -> None:
     order = get_stage_order(load_pipeline(pipeline_type))
     for predecessor in order[: order.index(stage)]:
@@ -41,7 +50,7 @@ def _complete_predecessors(root, project_id: str, pipeline_type: str, stage: str
             artifact = sample_artifact(artifact_name)
             if artifact_name == "edit_decisions":
                 artifact["render_runtime"] = "ffmpeg"
-            artifacts = {artifact_name: artifact}
+            artifacts = _approval_artifacts(predecessor, artifact_name, artifact)
         else:
             artifacts = {}
         write_checkpoint(
@@ -74,6 +83,7 @@ def _build_approval_projects() -> None:
         )
         init_project(
             project_id,
+            simulation=True,
             title=f"Approval fixture: {stage}",
             pipeline_type=pipeline_type,
             pipeline_dir=root,
@@ -84,7 +94,7 @@ def _build_approval_projects() -> None:
             project_id,
             stage,
             "awaiting_human",
-            {artifact_name: artifact},
+            _approval_artifacts(stage, artifact_name, artifact),
             pipeline_type=pipeline_type,
             review={
                 "round": 1,
@@ -96,10 +106,40 @@ def _build_approval_projects() -> None:
             },
         )
 
+    from lib.independent_review import StageReview
+
+    project = init_project("gate-independent", title="Independent review", pipeline_type="hybrid", pipeline_dir=root)
+    stage = StageReview(project, "idea")
+    packet = stage.criteria_packet({"request": "Lighthouse short", "intent": "Create suspense", "audience": "Visitors"})
+    stage.freeze(packet, {"beat": {"test": "Hold the horizon", "failure": "Cut too early", "evidence": "Beat map"}},
+                 host={"name": "codex", "dispatch": "subagent", "fresh_context": True, "task_ids": True},
+                 coordinator="ep", designer={"id": "criteria", "context": "fresh"})
+    artifacts = _approval_artifacts("idea", "brief", sample_artifact("brief"))
+    stage.submit({"id": "maker", "context": "fresh"}, artifacts)
+    review = stage.record({"id": "critic", "context": "fresh"}, {
+        "decision": "pass", "packet_id": stage.review_packet()["packet_id"],
+        "counterevidence": "No cut hides the interruption.",
+        "checks": {"manifest": {"result": "pass", "evidence": "Distinct angles."},
+                   "beat": {"result": "pass", "evidence": "Two sweeps before the break."}},
+    })
+    write_checkpoint(root, "gate-independent", "idea", "awaiting_human", artifacts, review=review)
+
+    init_project("gate-rework", simulation=True, title="Missed sweep", pipeline_type="hybrid", pipeline_dir=root)
+    _complete_predecessors(root, "gate-rework", "hybrid", "compose")
+    review = sample_artifact("final_review")
+    review["status"] = "revise"
+    check = review["checks"]["creative_strength"]
+    check["evidence"][0]["observation"] = "The keeper appears before the missed sweep."
+    check.update(verdict="execution_gap", return_to="edit", reason="The shot ends too soon.",
+                 next_change="Hold the horizon for another beat.")
+    write_checkpoint(root, "gate-rework", "compose", "failed",
+                     {"render_report": sample_artifact("render_report"), "final_review": review})
+
     # A manifest-declared custom stage/artifact proves the fallback is driven
     # by the stage contract rather than a hardcoded canonical-stage list.
     init_project(
         "gate-character-design",
+        simulation=True,
         title="Approval fixture: character design",
         pipeline_type="character-animation",
         pipeline_dir=root,
@@ -174,6 +214,7 @@ def test_project_pages_fit_mobile_and_tablet_widths(staged_backlot_server):
         "/p/the-last-lighthouse?static=1",
         "/p/paper-boats?static=1",
         "/p/gate-proposal?static=1",
+        "/p/gate-independent?static=1",
         "/p/gate-character-design?static=1",
     ]
     viewports = [
@@ -255,6 +296,11 @@ def test_every_canonical_gate_promotes_its_artifact_before_approval(
             artifact = review.locator(f'[data-artifact="{artifact_name}"]')
             assert artifact.is_visible()
             assert visible_text in artifact.inner_text()
+            if stage in {"idea", "proposal"}:
+                strategy = review.locator('[data-artifact="creative_strategy"]')
+                assert sample_artifact("creative_strategy")["success_test"] in strategy.inner_text()
+            if stage == "compose":
+                assert "The third sweep goes dark" in review.inner_text()
 
             review.get_by_role("button", name="OPEN FULL ARTIFACT").click()
             assert page.locator(".drawer").is_visible()
@@ -290,5 +336,35 @@ def test_manifest_declared_custom_gate_uses_generic_review_fallback(staged_backl
             assert artifact.is_visible()
             assert "Ada" in artifact.inner_text()
             assert "Round explorer" in artifact.inner_text()
+        finally:
+            browser.close()
+
+
+def test_creative_verdict_shows_evidence_and_rework(staged_backlot_server):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.goto(staged_backlot_server + "/p/gate-rework?static=1")
+            card = page.locator('[data-artifact="creative-verdict"]')
+            assert "Revisit edit" in card.inner_text()
+            assert "Hold the horizon" in card.inner_text()
+            assert "12s" in card.inner_text()
+            assert "The keeper appears" in card.inner_text()
+        finally:
+            browser.close()
+
+def test_independent_gate_exposes_frozen_test_and_evidence(staged_backlot_server):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.goto(staged_backlot_server + "/p/gate-independent?static=1", wait_until="networkidle")
+            review = page.locator(".approval-review")
+            review.get_by_text("Independent review · codex · round 1").click()
+            assert "Hold the horizon" in review.inner_text()
+            assert "Two sweeps before the break." in review.inner_text()
+            assert "No cut hides the interruption." in review.inner_text()
+            assert "SELF-REVIEW" not in review.inner_text()
         finally:
             browser.close()

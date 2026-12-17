@@ -41,7 +41,15 @@ production_modes:
       - Reproducible renders (same input = identical pixels)
 
 orchestration:
-  mode: executive-producer
+  mode: multi-agent
+  coordinator: executive-producer
+  context: fresh
+  criteria_designer: om-criteria
+  director: om-director
+  reviewer: om-reviewer
+  blind_reviewer: om-viewer
+  arbiter: om-arbiter
+  on_unavailable: block
   skill: pipelines/screen-demo/executive-producer
   budget_default_usd: 1.00
   max_revisions_per_stage: 3
@@ -63,6 +71,13 @@ required_skills:
   - pipelines/screen-demo/edit-director
   - pipelines/screen-demo/compose-director
   - pipelines/screen-demo/publish-director
+  - meta/creative-strategy
+  - meta/multi-agent-orchestration
+  - meta/context-isolation
+  - meta/acceptance-criteria
+  - meta/independent-reviewer
+  - meta/audience-blind-review
+  - meta/review-arbitration
   - meta/reviewer
   - meta/checkpoint-protocol
   - meta/animation-runtime-selector
@@ -76,10 +91,12 @@ compatible_playbooks:
 
 stages:
   - name: idea
+    acceptance_challenge: "Compare alternative angles against the viewer goal and identify any unsupported premise. Can the intended user reproduce the action and recognize the resulting state?"
     skill: pipelines/screen-demo/idea-director
     produces:
       - brief
       - decision_log
+      - creative_strategy
     tools_available: []
     checkpoint_required: true
     human_approval_default: true
@@ -88,12 +105,15 @@ stages:
       - Target platform and duration are realistic
       - Callout strategy identified (what to highlight)
     success_criteria:
+      - Creative strategy compares treatments and defines an observable test of the core strength
       - Schema-valid brief artifact
       - Brief references the provided screen recording footage
 
   - name: script
+    acceptance_challenge: "Identify the exact line or beat where the intended audience could lose the thread."
     skill: pipelines/screen-demo/script-director
     required_artifacts_in:
+      - creative_strategy
       - brief
     optional_artifacts_in:
       - source_media_review
@@ -118,8 +138,10 @@ stages:
       - Script sections have timestamps from transcript or manual annotation
 
   - name: scene_plan
+    acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/screen-demo/scene-director
     required_artifacts_in:
+      - creative_strategy
       - script
     optional_artifacts_in:
       - brief
@@ -141,8 +163,10 @@ stages:
       - Every key workflow step has a corresponding scene
 
   - name: assets
+    acceptance_challenge: "Inspect the actual media for continuity, provenance and fitness at delivery size."
     skill: pipelines/screen-demo/asset-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
     optional_artifacts_in:
       - script
@@ -172,8 +196,10 @@ stages:
       - All referenced asset files exist on disk
 
   - name: edit
+    acceptance_challenge: "Test the timing of the key beat against actual media lengths and audio cues."
     skill: pipelines/screen-demo/edit-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
       - asset_manifest
     optional_artifacts_in:
@@ -192,8 +218,10 @@ stages:
       - All cuts reference valid source files and assets
 
   - name: compose
+    acceptance_challenge: "Compare the unprompted viewing observations with the approved success test for every export. Can the intended user reproduce the action and recognize the resulting state?"
     skill: pipelines/screen-demo/compose-director
     required_artifacts_in:
+      - creative_strategy
       - edit_decisions
       - asset_manifest
     optional_artifacts_in:
@@ -222,10 +250,12 @@ stages:
       - "render_runtime in edit_decisions matches proposal_packet — silent swap is a CRITICAL governance violation"
       - "For synthetic UI/terminal demos, render_runtime='remotion' (TerminalScene) is preferred; render_runtime='hyperframes' is valid for custom HTML UIs — in that case, lint+validate must pass before render"
     success_criteria:
+      - Passing final_review with timecoded evidence of the approved core strength in each output
       - Schema-valid render_report artifact
       - Output file exists and passes ffprobe validation
 
   - name: publish
+    acceptance_challenge: "Verify the exact reviewed files, destination, metadata and release permissions before distribution."
     skill: pipelines/screen-demo/publish-director
     required_artifacts_in:
       - render_report

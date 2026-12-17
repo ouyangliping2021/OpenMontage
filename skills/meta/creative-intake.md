@@ -1,9 +1,12 @@
 # Creative Intake
 
-Before the research stage, gather user intent through targeted questions.
-Do NOT start production on a vague brief.
+Before the first stage, use the request, supplied material and prior user
+decisions to identify intent and audience. Ask when an ambiguity would
+change the treatment, acceptance test, risk or spend. For low-impact gaps,
+state a reversible assumption, mark it as inferred and confirm it at the
+existing plan gate. Never infer consent, rights or permission to spend.
 
-## Required Questions (ask conversationally, not as a survey)
+## Intake topics
 
 1. **Purpose**: What is this video FOR? (educate, sell, inspire, document, entertain)
 2. **Audience**: Who will watch it? (age, expertise, context — "my team" vs "YouTube public")
@@ -29,7 +32,7 @@ platform (Instagram), and tone (cinematic). Ask what's missing.
 When the user says something like "make me a video about X":
 
 1. Acknowledge the topic — show you understood.
-2. Ask the single most important missing question first (usually purpose or audience).
+2. If the gap changes the direction, ask the single most important question first (usually purpose or audience).
 3. Based on their answer, ask the next most important gap.
 4. Stop asking when you have enough to start research. You don't need perfect answers — research will fill in details.
 

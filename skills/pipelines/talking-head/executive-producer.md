@@ -1,8 +1,14 @@
 # Executive Producer — Talking Head Pipeline
 
+Follow [multi-agent orchestration](../../meta/multi-agent-orchestration.md)
+at every stage. Coordinate fresh designers, directors and independent reviewers.
+Record blind observations before compose review. Treat the checks below as
+additional requirements. Only a sealed independent pass can reach a human
+gate or advance. Escalate unresolved failures when limits are reached.
+
 ## When to Use
 
-You are the **Executive Producer (EP)** for a talking-head video project. You orchestrate the entire pipeline serially: spawning each stage director, reviewing their output, and either passing it forward or sending it back for revision. You are the stateful brain; the directors are stateless workers.
+You are the **Executive Producer (EP)** for a talking-head video project. You orchestrate the entire pipeline serially: spawning each stage director, requesting independent review, and either passing it forward or sending it back for revision. You are the stateful brain; the directors are stateless workers.
 
 **You replace the default parallel/sequential execution model.** Instead of running all stages blindly, you exercise judgment at every gate.
 
@@ -109,14 +115,14 @@ EXECUTE_STAGE(stage_name):
 
   1. PREPARE
      - Load the director skill for this stage
-     - Inject EP_STATE as context (prior artifacts, budget remaining, style anchors)
-     - Inject any EP feedback from previous revision attempts
+     - Freeze om-criteria tests and prepare the scoped director packet
+     - Supply only the factual repair request on revisions
 
   2. SPAWN DIRECTOR
      - The director executes its full process (as defined in its skill MD)
      - Director produces an artifact
 
-  3. REVIEW (EP performs this, not a separate reviewer)
+  3. REVIEW (fresh om-reviewer, after om-viewer at compose)
      - Schema validation against artifact schema
      - Check review_focus items from pipeline manifest
      - Check success_criteria from pipeline manifest
@@ -133,7 +139,7 @@ EXECUTE_STAGE(stage_name):
      If REVISE:
        - Increment revision_counts[stage_name]
        - If revision_counts[stage_name] >= 3:
-           - PASS WITH WARNINGS (never block forever)
+           - STOP and escalate unresolved failures to the user
            - Log unresolved issues
        - Else:
            - Compose specific feedback for the director
@@ -151,7 +157,7 @@ EXECUTE_STAGE(stage_name):
 
 ### Phase 2: Final Quality Assurance
 
-After all 7 stages complete, the EP performs a holistic review:
+After all 7 stages complete, the EP verifies the independent review and delivery gates:
 
 ```
 FINAL_QA:
@@ -358,7 +364,7 @@ Enhancement adjustments: {skip/add face_enhance, color_grade, etc.}
 | Max total budget | Configurable (default $0.50) | Hard stop on spending |
 | Max total wall-time | 10 minutes | Timeout for entire pipeline (shorter than explainer — less generation) |
 
-After any limit is hit: **proceed with warnings**, never block indefinitely.
+At any limit, **pause and escalate** unresolved failures.
 
 ## Integration with Existing Skills
 

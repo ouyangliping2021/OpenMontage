@@ -22,7 +22,15 @@ reference_input:
     - frame_sampler
 
 orchestration:
-  mode: executive-producer
+  mode: multi-agent
+  coordinator: executive-producer
+  context: fresh
+  criteria_designer: om-criteria
+  director: om-director
+  reviewer: om-reviewer
+  blind_reviewer: om-viewer
+  arbiter: om-arbiter
+  on_unavailable: block
   skill: pipelines/cinematic/executive-producer
   budget_default_usd: 2.00
   max_revisions_per_stage: 3
@@ -45,6 +53,13 @@ required_skills:
   - pipelines/cinematic/edit-director
   - pipelines/cinematic/compose-director
   - pipelines/cinematic/publish-director
+  - meta/creative-strategy
+  - meta/multi-agent-orchestration
+  - meta/context-isolation
+  - meta/acceptance-criteria
+  - meta/independent-reviewer
+  - meta/audience-blind-review
+  - meta/review-arbitration
   - meta/reviewer
   - meta/checkpoint-protocol
   - meta/animation-runtime-selector
@@ -59,6 +74,7 @@ compatible_playbooks:
 
 stages:
   - name: research
+    acceptance_challenge: "Reopen decisive sources independently. Find contradictory evidence and gaps in relevance. Which visible or audible beat earns the intended emotional turn?"
     skill: pipelines/cinematic/research-director
     produces:
       - research_brief
@@ -77,6 +93,7 @@ stages:
       - Visual references include specific URLs and descriptions
 
   - name: proposal
+    acceptance_challenge: "Challenge the chosen treatment against the strongest feasible alternative and cost."
     skill: pipelines/cinematic/proposal-director
     required_artifacts_in:
       - research_brief
@@ -85,6 +102,7 @@ stages:
     produces:
       - proposal_packet
       - decision_log
+      - creative_strategy
     tools_available: []
     checkpoint_required: true
     human_approval_default: true
@@ -97,6 +115,7 @@ stages:
       - Renderer family is selected and locked
       - Music plan is resolved
     success_criteria:
+      - Creative strategy compares treatments and defines an observable test of the core strength
       - Schema-valid proposal_packet artifact
       - At least 3 concept options with different emotional arcs
       - Delivery promise present with motion_required flag
@@ -113,8 +132,10 @@ stages:
           - "Music mood matches approved cinematic treatment"
 
   - name: script
+    acceptance_challenge: "Identify the exact line or beat where the intended audience could lose the thread."
     skill: pipelines/cinematic/script-director
     required_artifacts_in:
+      - creative_strategy
       - proposal_packet
     produces:
       - script
@@ -135,8 +156,10 @@ stages:
       - Script sections map to identifiable cinematic beats
 
   - name: scene_plan
+    acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/cinematic/scene-director
     required_artifacts_in:
+      - creative_strategy
       - script
     optional_artifacts_in:
       - proposal_packet
@@ -159,8 +182,10 @@ stages:
       - Every beat has a scene treatment and asset path
 
   - name: assets
+    acceptance_challenge: "Inspect the actual media for continuity, provenance and fitness at delivery size."
     skill: pipelines/cinematic/asset-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
     optional_artifacts_in:
       - script
@@ -207,8 +232,10 @@ stages:
       - All referenced asset files exist on disk
 
   - name: edit
+    acceptance_challenge: "Test the timing of the key beat against actual media lengths and audio cues."
     skill: pipelines/cinematic/edit-director
     required_artifacts_in:
+      - creative_strategy
       - scene_plan
       - asset_manifest
     optional_artifacts_in:
@@ -227,8 +254,10 @@ stages:
       - Edit decisions cover the full planned runtime
 
   - name: compose
+    acceptance_challenge: "Compare the unprompted viewing observations with the approved success test for every export. Which visible or audible beat earns the intended emotional turn?"
     skill: pipelines/cinematic/compose-director
     required_artifacts_in:
+      - creative_strategy
       - edit_decisions
       - asset_manifest
     optional_artifacts_in:
@@ -264,10 +293,12 @@ stages:
       - "render_runtime in edit_decisions matches proposal_packet — silent swap is a CRITICAL governance violation"
       - "Cinematic work typically picks render_runtime='remotion' (CinematicRenderer) for video-led pieces; render_runtime='hyperframes' for kinetic title cards and HTML/GSAP-driven trailers"
     success_criteria:
+      - Passing final_review with timecoded evidence of the approved core strength in each output
       - Schema-valid render_report artifact
       - Output file exists and passes ffprobe validation
 
   - name: publish
+    acceptance_challenge: "Verify the exact reviewed files, destination, metadata and release permissions before distribution."
     skill: pipelines/cinematic/publish-director
     required_artifacts_in:
       - render_report
