@@ -63,7 +63,7 @@ When the user asks to make, create, produce, or generate any video content — a
 2. **Read the pipeline manifest.** `pipeline_defs/<pipeline>.yaml` — know the stages, tools, and quality gates.
 3. **Run preflight.** Discover available tools via the registry. Present the capability menu.
    For `mode: multi-agent`, read [multi-agent orchestration](skills/meta/multi-agent-orchestration.md)
-   and verify native fresh-context delegation before production or spending.
+   and verify independent tasks or isolated sessions with distinct IDs before production or spending.
 4. **Read `skills/meta/creative-strategy.md` and execute stage by stage.** For EACH stage, read the stage director skill (`skills/pipelines/<pipeline>/<stage>-director.md`) BEFORE doing any work in that stage.
 5. **Read Layer 3 skills before calling tools.** Before using any tool with an `agent_skills` field, read the referenced skill in `.agents/skills/`. These contain provider-specific prompting guidance, parameter optimization, and quality techniques that dramatically improve output.
 
@@ -207,7 +207,10 @@ or delivery failures with warnings.
 
 Follow [multi-agent orchestration](skills/meta/multi-agent-orchestration.md)
 for the 12 production pipelines. The host session is the executive producer.
-Use the manifest's stage order and named roles. For each stage:
+Use the manifest's stage order and named roles. Check host capabilities
+with `validate_host` first. When the client lacks project-level agent files,
+use `python scripts/agent_roles.py --role <role-id>` to export one role
+for a fresh task or isolated session. For each stage:
 
 1. Resume with `get_next_stage()` and write an in-progress checkpoint.
 2. Dispatch a fresh criteria designer using the brief, approved inputs and stage challenge.

@@ -109,7 +109,7 @@ OpenMontage 可以从 **YouTube 视频、Short、Reel、TikTok 或本地片段**
 - 在您的目标时长下，资产生成开始前**预估成本是多少**
 - 使用您当前可用的工具**实际渲染效果会是什么样**
 
-完美兼容 **Claude Code、Cursor、Copilot、Windsurf、Codex** — 任何能够读取文件并运行代码的 AI 编程助手。
+提供六种客户端的项目级角色配置，并支持通过[通用角色接口](#智能体兼容性)接入其他客户端。
 
 ---
 
@@ -120,7 +120,7 @@ OpenMontage 可以从 **YouTube 视频、Short、Reel、TikTok 或本地片段**
 - **Python 3.10+** — [python.org](https://www.python.org/downloads/)
 - **FFmpeg** — `brew install ffmpeg` / `sudo apt install ffmpeg` / [ffmpeg.org](https://ffmpeg.org/download.html)
 - **Node.js** — 使用已修复的 22.x（22.23.4+）、24.x（24.22.1+）或 26.x（26.12.1+）版本；`.node-version` 选择 22.23.4 — [nodejs.org](https://nodejs.org/)
-- **能创建独立上下文的 AI 编程助手**。本仓库提供 Codex 和 Claude Code 的项目级子智能体配置。
+- **能启动独立任务或全新会话的 AI 编程助手**。客户端还需提供可核对的任务或会话 ID。
 
 ### 安装与运行
 
@@ -130,7 +130,7 @@ cd OpenMontage
 make setup
 ```
 
-在信任的项目根目录启动 Codex 或 Claude Code，启用子智能体。若刚更新了角色文件，请重新启动会话。可以直接这样提出需求。
+在信任的项目根目录启动客户端，启用独立子任务或独立会话。若刚更新了角色文件，请重新启动会话。可以直接这样提出需求。
 
 ```
 "请用 OpenMontage 的多智能体流程制作一段 60 秒动画，向中学生解释神经网络如何学习。请启用独立子智能体进行制作和验收。"
@@ -343,7 +343,7 @@ OpenMontage 采用 **智能体优先 (agent-first) 的架构**。这里没有代
 
 ### 谁来制作，谁来验收
 
-12 条制作流水线的新项目默认使用[多智能体协作](skills/meta/multi-agent-orchestration.md)。主会话担任执行制片人，通过 Codex 或 Claude Code 的原生子任务协调以下角色。
+12 条制作流水线的新项目默认使用[多智能体协作](skills/meta/multi-agent-orchestration.md)。主会话担任执行制片人，通过独立子任务或全新会话协调以下角色。
 
 | 角色 | 职责 |
 | --- | --- |
@@ -617,17 +617,25 @@ OpenMontage 像对待真正的工程开发一样对待视频制作——在每�
 
 ## 智能体兼容性
 
-OpenMontage 兼容所有能够读取文件并执行 Python 的 AI 编程助手。项目中已包含专用的指令文件：
+各客户端共用[五个角色的定义](skills/meta/agent-roles.json)和同一套检查点。运行前先核对当前版本能否启动独立任务、隔离对话历史并返回任务 ID。项目级角色文件便于发现角色，不能保证客户端已开启所需能力。
 
-| 平台 | 配置文件 |
-|----------|------------|
-| **Claude Code** | `CLAUDE.md` |
-| **Cursor** | `CURSOR.md` + `.cursor/rules/` |
-| **GitHub Copilot** | `COPILOT.md` + `.github/copilot-instructions.md` |
-| **Codex** | `CODEX.md` |
-| **Windsurf** | `.windsurfrules` |
+| 客户端 | 入口 | 角色目录 |
+| --- | --- | --- |
+| **Codex** | `AGENTS.md` | `.codex/agents/` |
+| **Claude Code** | `CLAUDE.md` | `.claude/agents/` |
+| **Cursor** | `.cursor/rules/` | `.cursor/agents/` |
+| **GitHub Copilot** | `.github/copilot-instructions.md` | `.github/agents/` |
+| **Gemini CLI** | `GEMINI.md` | `.gemini/agents/` |
+| **OpenCode** | `AGENTS.md` | `.opencode/agents/` |
+| **Windsurf 等其他客户端** | `.windsurfrules` 或 `AGENT_GUIDE.md` | 通用角色接口 |
 
-所有平台的指令文件都指向共享的 `AGENT_GUIDE.md`（操作指南和智能体契约）与 `PROJECT_CONTEXT.md`（架构参考）。
+**没有专用配置的客户端也能接入。** 比如要做独立审查，主会话可运行以下命令导出单个角色。
+
+```bash
+python scripts/agent_roles.py --role om-reviewer
+```
+
+把该角色的指令、引用的技能和本轮审查包交给独立任务。支持启动全新会话的客户端也可以每次新建一个会话，返回真实会话 ID 和结构化结果。仅在同一个对话内切换角色无法满足隔离要求。主会话按[接入协议](skills/meta/multi-agent-orchestration.md)记录宿主能力，缺少必要能力时暂停验收。新增客户端无需修改 12 条流水线。
 
 > **即将推出：** 借助 **Ollama** 和 **LM Studio** 提供本地 LLM 支持 — 无需任何云端大模型即可运行整个生产流水线。
 

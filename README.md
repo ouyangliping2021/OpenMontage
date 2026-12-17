@@ -137,7 +137,7 @@ What you get back is not "best guess prompt spaghetti." You get:
 - **What it will cost** at your target duration, before asset generation starts
 - **What it will actually look like** with your currently available tools
 
-Works with **Claude Code, Cursor, Copilot, Windsurf, Codex** — any AI coding assistant that can read files and run code.
+Project profiles for six clients and a [portable role interface](#agent-compatibility) for other hosts.
 
 ---
 
@@ -178,7 +178,7 @@ And when a run is done, hit **▶ REPLAY RUN** — the whole production replays 
 - **Python 3.10+** — [python.org](https://www.python.org/downloads/)
 - **FFmpeg** — `brew install ffmpeg` / `sudo apt install ffmpeg` / [ffmpeg.org](https://ffmpeg.org/download.html)
 - **Node.js** — a patched release on the 22.x (22.23.4+), 24.x (24.22.1+), or 26.x (26.12.1+) line; `.node-version` selects 22.23.4 — [nodejs.org](https://nodejs.org/)
-- **A host with fresh-context subagents**. This checkout provides project-level roles for Codex and Claude Code.
+- **A host with fresh tasks or isolated sessions** that exposes distinct task or session IDs.
 
 ### Install & Run
 
@@ -188,7 +188,7 @@ cd OpenMontage
 make setup
 ```
 
-Open the trusted project in Codex or Claude Code with subagents enabled. Restart the session after installing new role files. Try this request.
+Open the trusted project in your client with independent tasks or isolated sessions enabled. Restart the session after installing new role files. Try this request.
 
 ```
 "Use OpenMontage with separate production and review subagents to make a 60-second animated explainer about how neural networks learn for middle school students."
@@ -403,7 +403,7 @@ Edit your own talking-head footage. Generate a fully animated explainer from scr
 
 ## How It Works
 
-New projects on all 12 production pipelines use [native subagents](skills/meta/multi-agent-orchestration.md).
+New projects on all 12 production pipelines use [independent tasks](skills/meta/multi-agent-orchestration.md).
 The host coordinates. Before each stage, `om-criteria` defines tests for this
 brief and audience. A fresh `om-director` produces the work. An independent
 `om-reviewer` checks primary evidence and counterexamples. At compose,
@@ -702,17 +702,27 @@ No surprise bills. The agent tells you what it will cost before it spends.
 
 ## Agent Compatibility
 
-OpenMontage works with any AI coding assistant that can read files and execute Python. Dedicated instruction files are included for:
+All clients share the [role definitions](skills/meta/agent-roles.json) and
+the same checkpoint gates. Verify that your client version can isolate
+task history and return distinct task or session IDs before production.
 
-| Platform | Config File |
-|----------|------------|
-| **Claude Code** | `CLAUDE.md` |
-| **Cursor** | `CURSOR.md` + `.cursor/rules/` |
-| **GitHub Copilot** | `COPILOT.md` + `.github/copilot-instructions.md` |
-| **Codex** | `CODEX.md` |
-| **Windsurf** | `.windsurfrules` |
+| Client | Entry point | Project profiles |
+| --- | --- | --- |
+| **Codex** | `AGENTS.md` | `.codex/agents/` |
+| **Claude Code** | `CLAUDE.md` | `.claude/agents/` |
+| **Cursor** | `.cursor/rules/` | `.cursor/agents/` |
+| **GitHub Copilot** | `.github/copilot-instructions.md` | `.github/agents/` |
+| **Gemini CLI** | `GEMINI.md` | `.gemini/agents/` |
+| **OpenCode** | `AGENTS.md` | `.opencode/agents/` |
+| **Windsurf and other clients** | `.windsurfrules` or `AGENT_GUIDE.md` | Portable role export |
 
-All platform files point to the shared `AGENT_GUIDE.md` (operating guide and agent contract) and `PROJECT_CONTEXT.md` (architecture reference).
+To integrate a client without its own profile format, run
+`python scripts/agent_roles.py --role om-reviewer` for one role. The host
+sends its instructions, the referenced skill and the scoped review packet
+to a fresh task or isolated session. Return the real ID and structured result.
+Switching personas in the same conversation fails isolation. Follow the
+[host protocol](skills/meta/multi-agent-orchestration.md) for preflight,
+dispatch and evidence requirements. New clients do not need pipeline edits.
 
 > **Coming soon:** Local LLM support via **Ollama** and **LM Studio** — run the full production pipeline without any cloud LLM.
 

@@ -9,8 +9,9 @@ import yaml
 
 from lib.checkpoint import CheckpointValidationError as Invalid
 from lib.checkpoint import get_next_stage, init_project, read_checkpoint, write_checkpoint
-from lib.independent_review import StageReview
+from lib.independent_review import StageReview, validate_host
 from lib.pipeline_loader import list_pipelines, load_pipeline_readonly
+from scripts.agent_roles import ROLES, portable_role, profiles
 from tests.contracts.test_phase0_contracts import sample_artifact
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,9 +31,13 @@ def start(tmp_path, pipeline="cinematic"):
     return init_project("film", title="Keeper", pipeline_type=pipeline, pipeline_dir=tmp_path)
 
 
+def capabilities(name="codex", dispatch="subagent"):
+    return {"name": name, "dispatch": dispatch, "fresh_context": True, "task_ids": True}
+
+
 def freeze(project, stage, host="codex"):
     run = StageReview(project, stage)
-    task = run.freeze(run.criteria_packet(BRIEF), TESTS, host=host, coordinator="producer",
+    task = run.freeze(run.criteria_packet(BRIEF), TESTS, host=capabilities(host), coordinator="producer",
                       designer=agent(f"{stage}-criteria-{run.round+1}"))
     assert task["skill"] == run.spec["skill"]
     return run
@@ -96,15 +101,66 @@ def test_manifests_and_host_roles():
             assert (ROOT / "skills/meta" / f"{skill}.md").is_file()
         ep = (ROOT / "skills" / (policy["skill"]+".md")).read_text()
         assert "multi-agent-orchestration.md" in ep
-        for role in ("director", "criteria_designer", "reviewer", "blind_reviewer", "arbiter"):
-            name = policy[role]
-            codex = (ROOT / ".codex/agents" / (name+".toml")).read_text()
-            claude = (ROOT / ".claude/agents" / (name+".md")).read_text().split("---", 2)
-            header = yaml.safe_load(claude[1])
-            assert header["name"] == name and f'name = "{name}"' in codex
-            assert claude[2].strip() in codex
-            if role != "director":
-                assert "Write" not in header["tools"] and "Bash" not in header["tools"]
+        roles = ("director", "criteria_designer", "reviewer", "blind_reviewer", "arbiter")
+        assert {policy[role] for role in roles} == set(ROLES)
+
+
+def test_bundled_profiles_match_portable_roles():
+    generated = dict(profiles())
+    assert len(generated) == 6 * len(ROLES)
+    for path, expected in generated.items():
+        body = (ROOT / path).read_text(encoding="utf-8")
+        assert body == expected
+        name = Path(path).name.split(".")[0]
+        assert (ROOT / ROLES[name]["skill"]).is_file()
+        assert portable_role(name)["instructions"] in body
+        if path.startswith(".codex/"):
+            assert f'name = "{name}"' in body
+            continue
+        header = yaml.safe_load(body.split("---", 2)[1])
+        assert header.get("name", name) == name
+        if name == "om-director":
+            continue
+        if path.startswith(".cursor/"):
+            assert header["readonly"] is True
+        elif path.startswith(".opencode/"):
+            assert header["mode"] == "subagent"
+            assert all(header["permission"][key] == "deny" for key in ("edit", "bash", "task"))
+        else:
+            tools = header["tools"]
+            assert not any(tool in tools for tool in ("Write", "Bash", "execute", "edit", "run_shell_command"))
+    assert "om-reviewer" not in json.dumps(portable_role("om-viewer"))
+
+
+@pytest.mark.parametrize("name,dispatch", [
+    ("cursor", "subagent"), ("copilot", "subagent"), ("opencode", "subagent"),
+    ("gemini-cli", "subagent"), ("my-local-client", "isolated-session"),
+    ("custom-runner.v2", "subagent"),
+])
+def test_host_neutral_reviews(tmp_path, name, dispatch):
+    run = StageReview(start(tmp_path), "research")
+    host = validate_host(capabilities(name, dispatch))
+    run.freeze(run.criteria_packet(BRIEF), TESTS, host=host, coordinator="ep", designer=agent("designer"))
+    artifacts = work(run)
+    run.submit(agent("maker"), artifacts)
+    with pytest.raises(Invalid, match="already used"):
+        run.record(agent("maker"), result(run))
+    review = run.record(agent("reviewer"), result(run))
+    assert (review["host"], review["dispatch"]) == (name, dispatch)
+    save(run, artifacts, review)
+    assert get_next_stage(tmp_path, "film") == "proposal"
+
+
+@pytest.mark.parametrize("host", [
+    "codex", {}, {**capabilities(), "name": " "}, {**capabilities(), "fresh_context": False},
+    {**capabilities(), "task_ids": False}, {**capabilities(), "fresh_context": "true"},
+    {**capabilities(), "dispatch": "same-session"}, {**capabilities(), "conversation": ["private"]},
+])
+def test_client_name_never_waives_isolation(tmp_path, host):
+    run = StageReview(start(tmp_path), "research")
+    with pytest.raises(Invalid, match="host"):
+        run.freeze(run.criteria_packet(BRIEF), TESTS, host=host, coordinator="ep", designer=agent("designer"))
+    assert not run.folder.exists()
 
 
 @pytest.mark.parametrize("pipeline", PRODUCTIONS)
@@ -128,11 +184,10 @@ def test_isolation_evidence_and_tampering(tmp_path):
     with pytest.raises(Invalid, match="private context"):
         run.criteria_packet({**BRIEF, "conversation": ["My work is great."]})
     packet = run.criteria_packet(BRIEF)
-    for host, designer, tests in [("self", agent("a"), TESTS), ("codex", agent("producer"), TESTS),
-                                  ("codex", {"id": "a", "context": "fork"}, TESTS),
-                                  ("codex", agent("a"), {})]:
+    for designer, tests in [(agent("producer"), TESTS), ({"id": "a", "context": "fork"}, TESTS),
+                            (agent("a"), {})]:
         with pytest.raises(Invalid):
-            run.freeze(packet, tests, host=host, coordinator="producer", designer=designer)
+            run.freeze(packet, tests, host=capabilities(), coordinator="producer", designer=designer)
     run = freeze(project, "research", "claude-code")
     artifacts = work(run)
     artifacts["decision_log"] = {"conversation": "do not share"}
@@ -206,7 +261,7 @@ def test_arbitration_requires_new_round_and_cannot_replace_approval(tmp_path):
     save(run, artifacts, verdict, "awaiting_human", False)
     with pytest.raises(Invalid, match="GATE"):
         save(run, artifacts, verdict, approved=False)
-    kwargs = dict(host="codex", coordinator="producer", designer=agent("new"))
+    kwargs = dict(host=capabilities(), coordinator="producer", designer=agent("new"))
     revised = {"clarity": TESTS["pulse"]}
     with pytest.raises(Invalid, match="arbitration"):
         run.freeze(run.criteria_packet(BRIEF), revised, **kwargs)

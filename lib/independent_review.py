@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 from copy import deepcopy
 from pathlib import Path
@@ -24,6 +25,18 @@ def _require(condition, message):
 
 def _text(value):
     return isinstance(value, str) and bool(value.strip())
+
+
+def validate_host(host: dict) -> dict:
+    """Check the EP's host attestation before dispatch, irrespective of client brand."""
+    _require(isinstance(host, dict) and set(host) == {"name", "dispatch", "fresh_context", "task_ids"},
+             "supply a host capability report, not just a client name")
+    _require(_text(host["name"]) and re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", host["name"]),
+             "host name must be a short client identifier")
+    _require(host["dispatch"] in ("subagent", "isolated-session")
+             and host["fresh_context"] is True and host["task_ids"] is True,
+             "host must support fresh contexts and distinct task or session IDs")
+    return dict(host)
 
 
 def _digest(value):
@@ -143,7 +156,8 @@ class StageReview:
 
     def freeze(self, packet, criteria, *, host, coordinator, designer):
         """Freeze the designer's falsifiable tests and return the director packet."""
-        _require(host in ("codex", "claude-code") and _text(coordinator), "missing native host or coordinator")
+        capabilities = validate_host(host)
+        _require(_text(coordinator) and coordinator == coordinator.strip(), "missing coordinator ID")
         self._actor(designer, coordinator)
         inputs = self._inputs()
         _require(isinstance(packet, dict) and packet == self._base(packet.get("brief"), inputs),
@@ -164,7 +178,8 @@ class StageReview:
         self.round += 1
         self.attempt.mkdir(parents=True, exist_ok=False)
         _save(self.attempt / "criteria.json", {
-            "actor": designer, "host": host, "coordinator": coordinator, "round": self.round,
+            "actor": designer, "host": capabilities["name"], "capabilities": capabilities,
+            "coordinator": coordinator, "round": self.round,
             "project_id": self.project.name,
             "packet": packet, "criteria": criteria, "parents": parents,
         })
@@ -240,6 +255,10 @@ class StageReview:
     def _bundle(self):
         contract = _read(self.attempt / "criteria.json")
         submission = _read(self.attempt / "submission.json")
+        # Records created before capability reports retain their original digest.
+        if "capabilities" in contract:
+            _require(validate_host(contract["capabilities"])["name"] == contract["host"],
+                     "host identity changed")
         _require(contract["project_id"] == self.project.name and contract["packet"]["stage"] == self.stage
                  and submission["contract"] == _digest(contract) and contract["round"] == self.round,
                  "frozen contract changed")
@@ -305,6 +324,8 @@ class StageReview:
                          "conflicting creative verdict or revision route")
         review = {**result, "actor": reviewer, "round": self.round, "critical": failed,
                   "host": contract["host"], "criteria": packet["criteria"]}
+        if "capabilities" in contract:
+            review["dispatch"] = contract["capabilities"]["dispatch"]
         if self.stage == "compose":
             review["observations"] = packet["blind"]
         _save(self.attempt / "verdict.json", review)

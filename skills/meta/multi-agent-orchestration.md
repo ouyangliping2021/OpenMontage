@@ -9,14 +9,51 @@ reviewer may accept the work.
 
 ## Host dispatch
 
-Use the roles in `orchestration` with the host's native delegation tool.
+Use the roles in `orchestration`. The host coordinates each task through
+its own tools. Check the actual session before dispatch. A profile file
+alone cannot establish that a task has a new context or a distinct ID.
 
-* **Codex** loads `.codex/agents/om-*.toml` in a trusted project. Explicitly
-  request the named custom agent, with no inherited conversation (use
-  `fork_turns="none"` where available). Verify fresh context is supported.
-* **Claude Code** loads `.claude/agents/om-*.md`. Use the Agent tool with
-  the named subagent type and the packet as its prompt. Use a new task,
-  never fork or resume. Restart the host after adding roles if needed.
+| Client | Project role location | Dispatch |
+| --- | --- | --- |
+| Codex | `.codex/agents/om-*.toml` | Request the named agent without inherited conversation. Use `fork_turns="none"` where available. |
+| Claude Code | `.claude/agents/om-*.md` | Use Agent with the named subagent type. Never fork or resume. |
+| Cursor | `.cursor/agents/om-*.md` | Select the named subagent in Agent mode. Check read-only permissions. |
+| GitHub Copilot | `.github/agents/om-*.agent.md` | Delegate by role or open a separate session. Switching agents in the same chat preserves history and is insufficient. |
+| Gemini CLI | `.gemini/agents/om-*.md` | Use a new invocation of the local subagent in a trusted project. |
+| OpenCode | `.opencode/agents/om-*.md` | Use a new subagent task. Inspect the effective permissions with `opencode agent list`. |
+
+### Other clients, including custom runners
+
+1. Read [AGENT_GUIDE.md](../../AGENT_GUIDE.md) as coordinator. Use the
+   manifest role ID to export one prompt. For example,
+   `python scripts/agent_roles.py --role om-reviewer` emits one JSON role.
+   If the client has no predefined roles, use its generic task tool or a
+   completely separate session for each call. Give that task only the exported
+   instructions, the referenced skill and its scoped packet. Never pass the
+   entire role catalog, previous chat, automatic memory or other results.
+2. Enforce the role's `access` through the host. `packet` permits only its
+   skill, packet and attached media. `evidence` adds read-only source
+   inspection. `production` permits the director's approved tools and output
+   writes. Do not authorize nested delegation or extra spending.
+3. Obtain the real task or session ID for every role. When using
+   `isolated-session`, use a fresh session for each invocation, including
+   retries, and return only its structured response to the EP. A fresh title,
+   an in-chat persona change or a fork sharing history fails this requirement.
+4. Before dispatch or paid work, call `validate_host` with observed values.
+   Record the same report with `freeze`. Use a short lowercase client ID
+   and choose `subagent` or `isolated-session`. Do not report capability
+   flags as true if unavailable or unknown.
+
+```python
+from lib.independent_review import validate_host
+
+host = validate_host({
+    "name": client_id,
+    "dispatch": dispatch_mode,
+    "fresh_context": verified_fresh_context,
+    "task_ids": exposes_task_or_session_ids,
+})
+```
 
 Follow [context isolation](context-isolation.md). Check permission to delegate
 and the availability of fresh tasks **before spending**. Tell the user if the
@@ -35,7 +72,7 @@ strategy's exact intent and audience. Show assumptions at the plan gate.
 
 Use `init_project` first. A new production has `review_mode: multi-agent`.
 Keep one EP writing records. Each delegated identity is a dictionary with
-`id` from the native task and `context` equal to `fresh` only when verified.
+`id` from the task or session and `context` equal to `fresh` only when verified.
 Use the host session identifier for `coordinator`. The following is the
 handoff sequence. Variables named for people and their responses come from
 actual host calls between Python operations. Python never invokes a model.
@@ -49,7 +86,7 @@ run = StageReview(project, stage)
 request = run.criteria_packet(brief)
 # Send request to om-criteria. Receive designer and criteria.
 assignment = run.freeze(request, criteria, host=host, coordinator=session_id,
-                        designer=designer)  # host is "codex" or "claude-code"
+                        designer=designer)  # host is the validated capability report
 # Send assignment to om-director. Receive director and artifacts.
 run.submit(director, artifacts)
 if stage == "compose":
@@ -116,3 +153,12 @@ Projects initialized before this protocol keep their existing checkpoint
 contract. Disclose legacy status on resume. Use a new project ID for a
 fully audited run. The framework smoke fixture and explicitly labelled
 simulations are for testing only.
+
+
+## Maintaining the profiles
+
+Edit [agent-roles.json](agent-roles.json) and the linked skills. Run
+`python scripts/agent_roles.py --sync` to regenerate project profiles and
+`python scripts/agent_roles.py --check` to verify them. Add a profile format
+only when the host benefits from native discovery. A new host using the
+portable role export needs no Python or pipeline changes.

@@ -112,7 +112,8 @@ def _build_approval_projects() -> None:
     stage = StageReview(project, "idea")
     packet = stage.criteria_packet({"request": "Lighthouse short", "intent": "Create suspense", "audience": "Visitors"})
     stage.freeze(packet, {"beat": {"test": "Hold the horizon", "failure": "Cut too early", "evidence": "Beat map"}},
-                 host="codex", coordinator="ep", designer={"id": "criteria", "context": "fresh"})
+                 host={"name": "codex", "dispatch": "subagent", "fresh_context": True, "task_ids": True},
+                 coordinator="ep", designer={"id": "criteria", "context": "fresh"})
     artifacts = _approval_artifacts("idea", "brief", sample_artifact("brief"))
     stage.submit({"id": "maker", "context": "fresh"}, artifacts)
     review = stage.record({"id": "critic", "context": "fresh"}, {
