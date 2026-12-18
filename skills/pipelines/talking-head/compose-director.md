@@ -153,7 +153,7 @@ Pass this dict to both `subtitle_gen` (if generating SRT) and `remotion_caption_
 
 ### Step 3: Burn Subtitles
 
-**ALWAYS use Remotion TikTok-style captions** (word-by-word highlighting). This is the default and preferred method. Do NOT fall back to FFmpeg ASS subtitles unless Remotion is completely unavailable.
+**ALWAYS use Remotion TikTok-style captions** (word-by-word highlighting). This is the default and preferred method. Require explicit approval before changing to plain subtitles.
 
 **Remotion caption requirements:**
 - **Auto-detect video dimensions** -- do NOT hardcode width/height. Use `visual_qa` probe or ffprobe to get actual dimensions, then pass them to the render.
@@ -163,6 +163,7 @@ Pass this dict to both `subtitle_gen` (if generating SRT) and `remotion_caption_
 
 ```
 remotion_caption_burn.execute({
+    "require_remotion": True,
     "input_path": "<reframed_or_enhanced_video>",
     "output_path": "<project>/assets/video/captioned.mp4",
     "segments": <transcript_segments_from_asset_manifest>,
@@ -173,7 +174,8 @@ remotion_caption_burn.execute({
 })
 ```
 
-**Fallback ONLY if Remotion is completely unavailable:** Use `video_compose` with `burn_subtitles` operation. This is a degraded experience -- warn the user that word-by-word highlighting won't be available.
+**If Remotion is unavailable:** Explain the loss of word highlighting and pause.
+After explicit approval of plain subtitles, `video_compose.burn_subtitles` can burn the subtitle file.
 
 **CRITICAL: Caption positioning for 9:16 vertical video (FFmpeg fallback only).**
 Captions MUST be in the lower 20% of the frame. On a 1920-high frame, that means `MarginV=160` or higher. The default FFmpeg subtitle position is center -- this WILL occlude the face. You MUST override it.
@@ -197,6 +199,7 @@ If the scene plan includes overlay scenes (text_cards, stat_cards, charts, compa
 **Combine Step 3 and 3b into one `remotion_caption_burn` call:**
 ```
 remotion_caption_burn.execute({
+    "require_remotion": True,
     "input_path": "<reframed_or_enhanced_video>",
     "output_path": "<project>/assets/video/captioned.mp4",
     "segments": <transcript_segments>,
@@ -270,7 +273,11 @@ remotion_caption_burn.execute({
 
 **Important:** After speed adjustment, recalculate overlay timestamps: `adjusted_time = original_time / speed_factor`.
 
-**Fallback (no Remotion):** If Remotion is unavailable, `remotion_caption_burn` falls back to FFmpeg for captions only. Overlays are NOT rendered in FFmpeg fallback mode — warn the user that overlays require Remotion.
+**If Remotion is unavailable:** Pause when word highlighting, caption styling
+or overlays are required. FFmpeg supports plain captions only. Explain which
+graphics and motion would be lost before changing the design. Only for an
+approved plain subtitle treatment, omit overlays and custom caption props and
+set `force_ffmpeg` to true instead of requiring Remotion.
 
 ### Step 3c: Green Screen Composite (if green screen footage)
 
@@ -308,6 +315,7 @@ If the footage has a green/blue screen (detected in scene-director Step 0), foll
 4. **Burn captions via Remotion TalkingHead composition** (NOT FFmpeg ASS subtitles):
    ```
    remotion_caption_burn.execute({
+       "require_remotion": True,
        "input_path": "<composited_video>",
        "output_path": "<project>/assets/video/captioned.mp4",
        "segments": <transcript_segments>,

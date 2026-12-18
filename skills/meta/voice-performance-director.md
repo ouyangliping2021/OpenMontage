@@ -2,7 +2,7 @@
 
 > Auto / Direct. Deliver direction for the assigned lines. Use only permitted voices and audio tools.
 
-Use this meta skill whenever a pipeline will generate narration with TTS.
+Use this meta skill when the assignment authorizes TTS narration.
 
 The goal is to make generated narration sound directed, not merely read. Do not
 leave expressiveness as "read naturally" in a prompt. Carry a concrete voice

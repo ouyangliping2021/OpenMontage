@@ -24,7 +24,7 @@ This pipeline currently REQUIRES `render_runtime="remotion"`. The end-tag stack 
 | Schema | `schemas/artifacts/render_report.schema.json` | Artifact validation |
 | Prior artifact | `state.artifacts["edit"]["edit_decisions"]` | Cuts, transitions, music, metadata hints |
 | Prior artifact | `state.artifacts["assets"]["asset_manifest"]` | File paths, durations, providers |
-| Tool | `video_compose` (Remotion-first + FFmpeg fallback) | Primary render engine |
+| Tool | `video_compose` (Remotion or explicitly approved FFmpeg) | Primary render engine |
 | Tool | `audio_mixer` | Music fade, silence window, L-cuts |
 | Tool (optional) | `color_grade` | Uniform LUT across mixed-era clips |
 | Tool (optional) | `video_trimmer`, `video_stitch` | Lower-level helpers if needed |

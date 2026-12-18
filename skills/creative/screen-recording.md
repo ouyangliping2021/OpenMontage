@@ -111,12 +111,12 @@ FONT SIZE (IDE):  18-22px minimum for readability at 1080p delivery
 
 ## Applying to OpenMontage
 
-When processing screen recordings in the talking-head pipeline:
+When preparing and editing screen recordings:
 
 1. **Record at 4K** if possible — enables quality zoom in post
 2. **Set IDE font to 20px+** before recording
 3. **Use `scene_detect`** with threshold 30, min_scene_length 2.0s to find natural segments
-4. **Apply zoom/pan** in compose stage — 1.5-2x on code, 0.8s transitions
+4. **Apply zoom/pan** in the edit — 1.5-2x on code, 0.8s transitions
 5. **Speed ramp navigation** to 1.5-2x, keep key moments at 1.0x
 6. **Remove dead air** > 1.5s with `video_trimmer`
 7. **Add cursor highlight** in post if not captured in recording

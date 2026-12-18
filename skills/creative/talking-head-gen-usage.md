@@ -22,7 +22,7 @@ KEY RULE:         Generate audio FIRST, then pass to talking_head
 | Personalized message — animate a headshot with custom narration | Yes |
 | No video footage exists but a photo is available | Yes |
 | Multi-language avatar — same face, different audio tracks | Yes |
-| Existing video footage needs processing | No — use the talking-head pipeline |
+| Existing video footage needs processing | Use existing footage editing, captioning or audio repair as needed |
 | Lip-syncing existing video to new audio | No — use the `lip_sync` tool |
 
 ## Input Requirements

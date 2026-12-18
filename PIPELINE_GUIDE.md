@@ -720,3 +720,53 @@ The `.agents/skills/` directory is large. When you're not coming in through a to
 - Do not present a single unavailable tool in isolation. Always show the full capability picture: "X of Y providers configured for this capability."
 - Do not skip the Provider Menu at preflight. The user must see what they have AND what they could unlock.
 - Do not change provider, model, or render path without telling the user first and getting approval when the change is material.
+
+## Fixed handoffs for shared production techniques
+
+- For reference-led work, follow [reference analysis](skills/meta/video-reference-analyst.md).
+  Carry the primary VideoAnalysisBrief, the five shot aspects, original treatment,
+  audio architecture and sample feedback into the relevant brief or proposal.
+  For an open proposal compare 2–3 distinct treatments unless the manifest sets
+  another count. For a costly style choice show a representative sample before
+  scaling. Keep assigned research, artifact, review and human gates even after
+  approval of a sample. Resume the selected manifest at its current stage.
+- For a continuous 3D world, animation supports explanatory, abstract and
+  music-led treatments. Cinematic supports dramatic reveals and footage with
+  3D environments. Keep the selected workflow. In the proposal or idea record
+  the spatial promise, fidelity, explicit versus inferred details and runtime.
+  Preserve the camera, seed and layout through assets, edit and compose.
+- For bespoke compositions follow the required script, scene, asset and first
+  render approvals. Show representative stills for the assets gate before
+  composing. For physical products carry the agreed SKU references through the
+  director assignments and canonical brief, scene plan and asset manifest.
+- For the selected visual grammar preserve the approved `renderer_family` in
+  `edit_decisions`, including when using FFmpeg. Supply the approved
+  `proposal_packet` to `video_compose.render` when present for comparison.
+
+## Fixed pipelines only — check the stage director
+
+Every pipeline's asset-director has animation-specific guidance. If you're in:
+- **animated-explainer** → read `skills/pipelines/explainer/asset-director.md` — it references the text/SVG options for kinetic typography
+- **animation** → read `skills/pipelines/animation/asset-director.md` — it references MorphSVG and MotionPath for logo/motion-graphics work
+- **cinematic** → read `skills/pipelines/cinematic/asset-director.md` — it references MotionPath for cinematic camera moves
+
+The asset-director tells you *what* to build in the context of this pipeline. This selector tells you *how*.
+
+## Pipelines adopting HyperFrames
+
+| Pipeline | Status |
+|----------|--------|
+| `animation` | Wave 1 — HyperFrames is a first-class option for motion-graphics-heavy briefs |
+| `animated-explainer` | Wave 1 — HyperFrames viable when the concept is HTML/GSAP-native; Remotion remains default for data-chart-heavy explainers |
+| `screen-demo` | Wave 1 — HyperFrames viable for synthetic product UI; `TerminalScene` (Remotion) remains preferred for terminal-specific demos |
+| `cinematic` | Wave 2 |
+| `hybrid` | Wave 2 |
+| `documentary-montage` | Wave 2 |
+| `talking-head` | Deferred — depends on TalkingHead parity |
+| `avatar-spokesperson` | Deferred — depends on TalkingHead parity |
+| `clip-factory`, `podcast-repurpose`, `localization-dub` | Deferred — current compose paths rely on Remotion caption burn |
+| `framework-smoke` | N/A (test pipeline) |
+
+Proposal and compose directors for adopted pipelines describe runtime choice
+explicitly — see each pipeline's `proposal-director.md` and
+`compose-director.md`.

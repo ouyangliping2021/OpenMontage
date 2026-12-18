@@ -1,5 +1,6 @@
 """Check every skill against its intended scope, without loading the guides into prompts."""
 from collections import defaultdict
+import re
 
 from lib.paths import REPO_ROOT
 from lib.pipeline_loader import list_pipelines, load_pipeline_readonly
@@ -21,10 +22,46 @@ PROTOCOLS = {
 }
 LEGACY = {"pipelines/" + p + "/idea-director" for p in ("animation", "cinematic", "explainer")}
 
+# Explicit workflow redirects in shared instructions can override the host even
+# when no director is registered. Technical examples and artifact names are fine.
+_REDIRECT = re.compile(
+    r"skills/pipelines/|pipeline_defs/|\b(?:asset|compose|proposal|publish|research|scene|script)-directors?\b"
+    r"|(?<!not )(?<!never )\b(?:enter|start|run|switch to|use|route to) (?:either )?(?:the |a )?"
+    r"(?:`?[\w-]+`? (?:or `?[\w-]+`? )?)?pipeline\b"
+    r"|\b(?:re-?run (?:the )?proposal|proposal stage must|must be (?:set|locked) at proposal)\b"
+    r"|\b(?:auto-routes to Remotion|Remotion is the default composition engine)\b",
+    re.IGNORECASE,
+)
+
+
+def check_guidance(source, text):
+    """Flag common fixed-workflow directives without calling a model."""
+    match = _REDIRECT.search(" ".join(text.split()))
+    if match:
+        raise ValueError(f"Fixed workflow instruction in {source}: {match.group()}")
+
+
+def _check_tools(registry):
+    # Use static fields only. get_info() can probe remote providers and runtimes.
+    guides = set()
+    for name in registry.list_all():
+        tool = registry.get(name)
+        guides.update(tool.agent_skills or [])
+        for field in ("input_schema", "output_schema", "best_for", "not_good_for",
+                      "capabilities", "supports", "user_visible_verification"):
+            check_guidance(f"{name}.{field}", str(getattr(tool, field, "")))
+    for guide in sorted(guides):
+        root = REPO_ROOT / ".agents/skills"
+        path = root / guide / "SKILL.md"
+        if not path.is_file():
+            path = root / f"{guide}.md"
+        check_guidance(guide, path.read_text(encoding="utf-8"))
+
 
 def audit():
     from tools.tool_registry import registry
     registry.ensure_discovered()
+    _check_tools(registry)
     files = {str(p.relative_to(REPO_ROOT / "skills").with_suffix("")).replace("\\", "/")
              for p in (REPO_ROOT / "skills").rglob("*.md") if p.name != "INDEX.md"}
     rows = {}
@@ -32,6 +69,8 @@ def audit():
         skill = contract["skill"]
         if skill in rows or skill.startswith("pipelines/") or contract["category"] not in {"capability", "method"}:
             raise ValueError(f"Invalid reusable skill {skill}")
+        check_guidance(skill, (REPO_ROOT / "skills" / f"{skill}.md").read_text(encoding="utf-8"))
+        check_guidance(name, str(contract))
         for field in ["inputs", "output", "verify", "use"]:
             if not contract.get(field):
                 raise ValueError(f"{name} needs {field}")
@@ -70,7 +109,8 @@ def report():
         "It cannot judge creative quality or provider availability.", "",
         "Auto and Direct select capabilities and methods by ID. Fixed directors may consult them too.",
         "Protocols apply by responsibility. Pipeline guides apply only in their named workflow.",
-        "Layer 3 vendor instructions remain tool dependencies, checked by the agent-skill pointer tests.", "",
+        "The audit also scans reusable guides, registered tool metadata and linked Layer 3 guides",
+        "for common fixed-workflow redirects. This wording check cannot prove semantic compatibility.", "",
         "| Guide | Scope | ID or owner |", "| --- | --- | --- |",
     ]
     for guide, (scope, key) in sorted(rows.items()):

@@ -52,7 +52,7 @@ class MusicGen(BaseTool):
 
     input_schema = {
         "type": "object",
-        "required": ["prompt"],
+        "required": ["prompt", "duration_seconds"],
         "properties": {
             "prompt": {
                 "type": "string",
@@ -64,8 +64,8 @@ class MusicGen(BaseTool):
                 "maximum": 600,
                 "description": (
                     "Target duration in seconds (API supports 3-600s). "
-                    "Should match the target video duration from the script/proposal. "
-                    "Omitting this defaults to 60s which may not match your video."
+                    "Match the approved cue or video duration. "
+                    "Required for pricing and generation."
                 ),
             },
             "output_path": {"type": "string"},
@@ -104,7 +104,7 @@ class MusicGen(BaseTool):
         if duration is None:
             raise ValueError(
                 "music_gen.estimate_cost: duration_seconds is required. "
-                "Derive it from the approved target runtime in the script/proposal. "
+                "Use the approved cue or video duration. "
                 "Silent defaults are not permitted."
             )
         # Approximate: ~$0.05 per 30 seconds
@@ -142,7 +142,7 @@ class MusicGen(BaseTool):
                 success=False,
                 error=(
                     "music_gen: duration_seconds is required. "
-                    "Derive it from the approved target runtime in the script/proposal. "
+                    "Use the approved cue or video duration. "
                     "Silent defaults to 60s are not permitted — the generated music "
                     "must match the actual video duration."
                 ),

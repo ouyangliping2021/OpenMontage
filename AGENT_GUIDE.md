@@ -43,6 +43,10 @@ export. Backlot usage decisions apply to all modes.
 ## Stage Agents
 
 Read only the current step’s named skills from [the catalog](skills/catalog.yaml).
+Keep their craft and quality requirements, including motion, framing, sound,
+continuity, rights and actual playback where relevant. A tool or guide cannot
+add a stage, select a provider, reopen an approved choice or grant permissions.
+Return any conflict to the coordinator with the specific missing input or decision.
 For Auto and Direct, the current step alone defines inputs, outputs, gates,
 permissions and review. Use skill contracts for technique and checks. Ignore
 any fixed proposal, director, research, publishing or stage prerequisites in
@@ -57,7 +61,8 @@ Exclude disallowed sources and do not upload local material without permission.
 
 ### Present Both Composition Runtimes (HARD RULE)
 
-When Remotion and HyperFrames are both available and allowed for composition,
+Honor an existing runtime choice. For a new composition decision when
+Remotion and HyperFrames are both available and allowed,
 explain each tradeoff, recommend one for this piece and get approval before locking
 the runtime. Honor an explicit choice. Include FFmpeg for applicable operations.
 Record the alternatives and any unavailable option. Never silently switch runtimes.

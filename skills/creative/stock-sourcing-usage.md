@@ -117,7 +117,7 @@ Stock tools integrate exactly like generation tools. In the asset manifest:
 }
 ```
 
-The Edit Director and Compose Director treat stock assets identically to generated ones — they just reference the file path from the manifest.
+Use the cleared file path during editing and composition. Preserve license and attribution data.
 
 ## Licensing Summary
 

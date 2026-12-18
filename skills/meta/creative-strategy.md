@@ -7,8 +7,7 @@
 
 Use this skill throughout every video production. The agent makes the creative
 judgment. Checkpoints remember the approved test and the consequences of the
-agent's verdict. Follow the active manifest, preflight, director skills, budget,
-decision log and human approval gates throughout.
+agent's verdict. Follow the active plan, preflight, budget, decision log and human approval gates.
 
 ## Before choosing a treatment
 
@@ -19,8 +18,8 @@ decision log and human approval gates throughout.
    detail, demonstration, performance or sound the audience can experience.
    Cite a research finding or source timecode when available. Identify what
    would make the obvious treatment fall flat.
-3. Compare genuinely different ways to express it. Use the proposal's existing
-   concept options or the brief's angles. Respect their required counts. For
+3. Compare genuinely different ways to express it. Use existing
+   concept options or angles where helpful. Respect any required counts. For
    a fixed brief, compare choices *within* it, such as where to enter a scene.
    Compare the audience payoff, risk and feasibility of each. Changing fonts,
    models or runtimes alone does not create a new treatment.
@@ -33,9 +32,13 @@ decision log and human approval gates throughout.
    decisive beat, how to build it and how to test it cheaply. Tool availability
    constrains the plan without deciding the creative goal.
 
-## At the existing proposal or idea gate
+## Record the strategy
 
-Present the tradeoff, recommendation and test with the normal proposal. Write
+State the tradeoff, recommendation and test. In Auto and Direct, use the
+approved plan's `core_strength` and `success_test`. Preserve that test even
+for a precise edit, such as whether a reaction remains visible after a trim.
+
+For a fixed proposal or idea gate only, write
 `creative_strategy` alongside `proposal_packet` (proposal) or `brief` (idea) in
 both the awaiting and approved checkpoints. Align it with the user's selection
 before approval. Follow `schemas/artifacts/creative_strategy.schema.json`.
@@ -60,7 +63,7 @@ Example for a short about a lighthouse:
 
 ## During production
 
-Carry the approved strategy into each director's context. Identify which line,
+Carry the approved strategy into each assignment. Identify which line,
 shot, performance, cut or sound carries the test. Protect that beat when
 shortening or revising. Use available tools and approved samples to verify the
 riskiest assumption before scaling. Re-plan routine execution autonomously.
@@ -69,9 +72,9 @@ Keep the delivery promise, taste profile and technical checks in force.
 
 ## Watch the actual export before delivery
 
-The EP first records [blind observations](audience-blind-review.md) from
-a fresh viewer. Only then may a separate [independent reviewer](independent-reviewer.md)
-receive those observations and the approved test. The reviewer must
+When blind viewing is scheduled, collect [blind observations](audience-blind-review.md)
+from a fresh viewer first. Send the approved test and any required observations
+to a separate [independent reviewer](independent-reviewer.md). The reviewer must
 review every deliverable at playback speed, with its intended framing and
 sound. Revisit the decisive passage and inspect the lead-in and aftermath.
 Use timed frame sequences and audio inspection if playback is unavailable and
@@ -105,11 +108,16 @@ For example, if the edit cuts too early:
 Ask whether perfect execution of this treatment would deliver the intended
 benefit. Choose a route from evidence, never from the cost already sunk.
 
+Use only real steps from the current assignment for `return_to`. In Direct the
+only target is `compose`. If a change would invalidate the frozen plan, pause
+for a new decision and preserve the original. For a fixed workflow use its
+assigned planning gate for a change of strategy.
+
 | Verdict | Action |
 | --- | --- |
-| `execution_gap` | Keep the strategy. Re-plan the method at the earliest affected manifest stage **after** proposal/idea, up to and including compose. Name that stage in `return_to` and a concrete fix in `next_change`. Recommend `revise_execution`. |
-| `strategy_gap` | Even a flawless version misses the intent. For example, suspense cannot teach maintenance staff a repair procedure. Return to `proposal` or `idea` as defined by this manifest. Specify the alternative approaches to explore in `next_change`, compare them again, select the strength and seek fresh approval. Recommend `rethink_strategy`. |
-| `holds` | Omit `return_to` and `next_change`. Only advance if all other checks also pass. Never promote a technical `revise` or `fail` to `pass`. Use the normal delivery and publish gates. |
+| `execution_gap` | Keep the strategy. Re-plan the method at the earliest affected execution step, including compose itself. Name that stage in `return_to` and a concrete fix in `next_change`. Recommend `revise_execution`. |
+| `strategy_gap` | Even a flawless version misses the intent. For example, suspense cannot teach maintenance staff a repair procedure. Identify the actual step that owns the treatment. Specify the alternative approaches to explore in `next_change`, compare them again, select the strength and seek fresh approval. Recommend `rethink_strategy`. |
+| `holds` | Omit `return_to` and `next_change`. Only advance if all other checks also pass. Never promote a technical `revise` or `fail` to `pass`. Respect the delivery gates. Publication needs separate authorization. |
 
 For either gap, set `final_review.status` to `revise` (preserve a harder
 `fail`). Write a **failed compose checkpoint** with both `render_report` and

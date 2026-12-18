@@ -157,13 +157,13 @@ optimized for image/video generation providers.
 
 ## Applying to OpenMontage
 
-When using the `image_selector` tool in the asset stage:
+When authorized to use `image_selector`, stay within the approved budget, provider and reference rights:
 
-1. **Design the visual system first** from the proposal or custom playbook: mood, palette, texture, motion energy
+1. **Design the visual system first** from the brief or custom playbook: mood, palette, texture, motion energy
 2. **Generate a hero image first** at highest quality, use as reference for all others
 3. **Use `1920x1088`** for 16:9 video frames (FLUX multiple-of-16 requirement)
-4. **Never request text in images** — add text overlays in the compose stage
-5. **Budget check** — estimate total image cost before generating; switch to local diffusers if over budget
+4. **Never request text in images** — composite readable text separately
+5. **Budget check** — estimate total image cost before generating; if over budget, propose a permitted alternative such as local diffusion
 6. **Iterate with klein** during planning, finalize with pro
 7. **Keep prompts to 2-3 sentences** — scene-specific camera/lighting + adapted visual anchor + concrete subject
-8. **Match the scene plan** — each image maps to a specific scene in the script
+8. **Check purpose** — each image supports a specific shot, beat or message

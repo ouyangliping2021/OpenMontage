@@ -106,5 +106,5 @@ per-call `cost_usd` for the cost tracker. See
 - Text is XML-escaped automatically; do not pre-escape or wrap in SSML — pass
   plain text plus the `rate`/`pitch`/`style` params.
 - Verify quality: listen to the first generated segment before batch-running a
-  full script (voice/style fit is a creative decision — surface it at the
-  proposal stage per the Decision Communication Contract).
+  full script (voice/style fit is a creative decision — confirm consequential choices
+  before scaling to the full recording).

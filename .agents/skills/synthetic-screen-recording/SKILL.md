@@ -175,7 +175,7 @@ The pattern generalizes. When you need to fake another UI surface (Claude Code c
 - `.agents/skills/playwright-recording` — real browser-flow capture for web apps
 - `tools/capture/screen_recorder` — ffmpeg-based desktop capture
 - `tools/capture/cap_recorder` — Cap.so polished desktop capture
-- `skills/pipelines/screen-demo/asset-director.md` — chooses between synthetic and real for a screen-demo project
+- `skills/creative/screen-recording.md` — compare real capture requirements with the proposed reconstruction. Preserve genuine footage when the task requires proof of an interaction.
 
 ## Provenance
 

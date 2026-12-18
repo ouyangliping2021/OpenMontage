@@ -55,7 +55,7 @@ class AudioMixer(BaseTool):
                     "duck: lower music volume when speech is present. "
                     "extract: extract audio from video file. "
                     "full_mix: combine narration tracks + music with ducking + normalize "
-                    "in a single call (preferred for compose-director). "
+                    "in a single call. "
                     "segmented_music: mix music into a video only during specified "
                     "time segments (e.g. music during talking head, silence during "
                     "showcase clips)."
@@ -141,7 +141,7 @@ class AudioMixer(BaseTool):
                     "Integrated loudness target (LUFS) for the loudnorm filter when "
                     "normalize=true. Default -16 (Apple Podcasts). Pass -14 for "
                     "YouTube/TikTok/IG per sound-design.md. Matches the "
-                    "edit_decisions.metadata.loudnorm_target convention — directors "
+                    "edit_decisions.metadata.loudnorm_target convention. Callers "
                     "should forward that field here so the executed loudness matches "
                     "the platform the asset targets."
                 ),
@@ -517,7 +517,7 @@ class AudioMixer(BaseTool):
     def _full_mix(self, inputs: dict[str, Any]) -> ToolResult:
         """One-call mix: layer narration tracks, add music with ducking, normalize.
 
-        This is the preferred operation for the compose-director skill.
+        Use this operation to mix the full sound bed in one pass.
         It combines mix + duck + normalize in a single FFmpeg filter graph.
 
         Input format:

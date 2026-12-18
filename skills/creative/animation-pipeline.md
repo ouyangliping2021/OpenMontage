@@ -20,7 +20,7 @@ are first-class; the choice is creative, not a fallback:
   `remotion-composer/` doesn't already cover the look.
 
 See `skills/core/hyperframes.md` and `skills/meta/animation-runtime-selector.md`
-for the full decision matrix. Whichever runtime is chosen at proposal must
+for the full decision matrix. The approved runtime must
 be locked in `edit_decisions.render_runtime` and preserved through compose.
 
 ## Quick Reference Card

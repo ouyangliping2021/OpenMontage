@@ -1,14 +1,13 @@
 """Video composition tool — FFmpeg + Remotion + HyperFrames (runtime-aware).
 
-Pipeline-facing orchestration surface for composition. Takes `edit_decisions`,
-`asset_manifest`, and audio, and delegates to the technical runtime chosen
-at proposal stage.
+Resolve timeline sources and render using the approved technical engine.
+File operations such as encoding process existing media independently.
 
-Routing is driven by `edit_decisions.render_runtime` (locked at proposal):
+Routing is driven by `edit_decisions.render_runtime`:
 
 - `remotion`   → React-based frame-accurate render via `npx remotion render`.
                  Handles the existing scene-component stack, word-level captions,
-                 TalkingHead/CinematicRenderer. Current default.
+                 TalkingHead/CinematicRenderer.
 - `hyperframes` → HTML/CSS/GSAP render via `hyperframes_compose`.
                  Handles kinetic typography, product promos, website-to-video,
                  registry blocks. Added in the parallel-runtime initiative.
@@ -87,8 +86,8 @@ class VideoCompose(BaseTool):
                 "enum": ["compose", "render", "remotion_render", "burn_subtitles", "overlay", "encode"],
                 "description": (
                     "compose: low-level concat cuts + audio + subtitles. "
-                    "render: high-level — resolves asset IDs, auto-routes to Remotion "
-                    "for images/animations or FFmpeg for video-only. Preferred for compose-director. "
+                    "render: resolve cuts and use the approved edit_decisions.render_runtime. "
+                    "Use a renderer_family for template-based compositions. "
                     "remotion_render: render via Remotion (Node.js). "
                     "burn_subtitles: burn subtitle file into existing video. "
                     "overlay: composite overlays onto base video. "
@@ -99,20 +98,20 @@ class VideoCompose(BaseTool):
             "output_path": {"type": "string"},
             "edit_decisions": {
                 "type": "object",
-                "description": "Full edit_decisions artifact (required for compose/render)",
+                "description": "Timeline for compose/render. For render, supply render_runtime unless locked by the project.",
             },
             "asset_manifest": {
                 "type": "object",
                 "description": (
-                    "Full asset_manifest artifact (required for render). "
+                    "Required when cuts use asset IDs. Optional for direct file paths. "
                     "Used to resolve asset IDs in cuts[].source to file paths."
                 ),
             },
             "proposal_packet": {
                 "type": "object",
                 "description": (
-                    "Full proposal_packet artifact. Optional but STRONGLY "
-                    "recommended — when present, final_review compares "
+                    "Optional approved contract. "
+                    "When present, final_review compares "
                     "proposal_packet.production_plan.render_runtime against "
                     "edit_decisions.render_runtime and flags runtime_swap_detected. "
                     "Without it, runtime-swap detection falls back to checking "
@@ -236,7 +235,7 @@ class VideoCompose(BaseTool):
     ]
 
     best_for = [
-        "Final render for explainer and animation pipelines",
+        "Final render for explainers and animations",
         "Image-to-video with spring animations (Remotion)",
         "Animated text cards, stat cards, charts (Remotion)",
         "Complex transitions between scenes (Remotion)",
@@ -299,7 +298,7 @@ class VideoCompose(BaseTool):
         """Extend base get_info to surface all available render runtimes.
 
         Preflight reports each runtime's availability separately so the agent
-        can choose an appropriate `render_runtime` at proposal stage. Silent
+        can choose an appropriate `render_runtime` before rendering. Silent
         fallback between runtimes is forbidden.
         """
         info = super().get_info()
@@ -321,7 +320,7 @@ class VideoCompose(BaseTool):
                 "image-to-video with spring animations, animated text/stat cards, "
                 "charts, callouts, comparisons, and word-level caption burn. "
                 "Prefer Remotion over Ken Burns pan-and-zoom for explainer "
-                "and motion-graphics pipelines that already use the scene-component stack."
+                "and motion graphics using the scene-component stack."
             )
         else:
             composer_dir = Path(__file__).resolve().parent.parent.parent / "remotion-composer"
@@ -341,7 +340,7 @@ class VideoCompose(BaseTool):
                 "for kinetic typography, product promos, launch reels, "
                 "website-to-video, and registry-block-driven scenes. Consumed via "
                 "'npx hyperframes' (npm package: 'hyperframes'). "
-                "Before locking render_runtime='hyperframes' at the proposal stage, "
+                "Before locking render_runtime='hyperframes', "
                 "verify the runtime with `hyperframes_compose` operation='doctor' "
                 "or `make hyperframes-doctor`. An 'available' flag from the runtime "
                 "check means node + ffmpeg + the npm package all resolve; it does "
@@ -358,7 +357,7 @@ class VideoCompose(BaseTool):
 
         # Governance note — agents and reviewers consume this.
         info["runtime_governance"] = (
-            "render_runtime is locked at proposal stage and carried unchanged "
+            "Carry the approved render_runtime unchanged "
             "through edit_decisions. Silent swaps are forbidden. If the "
             "chosen runtime fails, surface a structured blocker and wait for "
             "user approval before switching."
@@ -469,9 +468,7 @@ class VideoCompose(BaseTool):
     def _compose(self, inputs: dict[str, Any]) -> ToolResult:
         """FFmpeg composition: concat video cuts, add audio, burn subtitles.
 
-        Handles video sources only. Still images and animated scene types
-        are routed to Remotion via the render operation — call compose
-        directly only for pure video pipelines (e.g. talking-head).
+        Handles video sources only. Still images and animated scenes need a compatible renderer.
         """
         edit_decisions = inputs.get("edit_decisions")
         if not edit_decisions:
@@ -556,9 +553,8 @@ class VideoCompose(BaseTool):
                         success=False,
                         error=(
                             f"Still image '{source.name}' in cuts. "
-                            "Use operation='render' (auto-routes to Remotion) "
-                            "or operation='remotion_render' for compositions "
-                            "with images, animations, or component scenes."
+                            "FFmpeg compose requires video clips. Use a rendered clip "
+                            "or an approved composition engine that supports still images."
                         ),
                     )
                 else:
@@ -757,12 +753,6 @@ class VideoCompose(BaseTool):
                 except OSError:
                     pass
 
-    _REMOTION_SCENE_TYPES = {
-        "text_card", "stat_card", "callout", "comparison", "progress", "chart",
-    }
-
-    # Maps renderer_family (set at proposal stage) to Remotion composition ID.
-    # Each family MUST map to a distinct composition — collapsing defeats visual grammar.
     # Maps renderer_family → Remotion composition ID.
     # Only compositions registered in remotion-composer/src/Root.tsx are valid.
     # Current compositions: Explainer, CinematicRenderer, TalkingHead
@@ -782,14 +772,14 @@ class VideoCompose(BaseTool):
         """Resolve renderer_family to Remotion composition ID.
 
         Raises ValueError if renderer_family is not recognized — the caller
-        must set it at proposal stage.
+        must supply a supported composition family.
         """
         comp = cls.RENDERER_FAMILY_MAP.get(renderer_family)
         if comp is None:
             raise ValueError(
                 f"Unknown renderer_family {renderer_family!r}. "
                 f"Valid families: {sorted(cls.RENDERER_FAMILY_MAP)}. "
-                f"Set renderer_family at proposal stage."
+                f"Set edit_decisions.renderer_family to the approved composition family."
             )
         return comp
 
@@ -1430,44 +1420,8 @@ class VideoCompose(BaseTool):
         return theme if theme else None
 
     def _needs_remotion(self, cuts: list[dict]) -> bool:
-        """Determine whether Remotion should handle this composition.
-
-        Remotion is the DEFAULT composition engine when available.  It handles
-        video clips (via <OffthreadVideo>), still images, animated scene types,
-        component types, transitions, and mixed content — all in a single
-        React-based render pass.
-
-        Returns False (i.e. use FFmpeg) only when Remotion is not
-        available. For `operation="render"` the governance default is
-        Remotion-first: the renderer family was chosen earlier, and the
-        tool should preserve that decision instead of silently
-        downgrading to FFmpeg.
-
-        This "Remotion-first" policy means mixed content (video clips +
-        animated stills + text cards) is always composed in Remotion, which
-        can embed <OffthreadVideo> alongside React components natively.
-        """
-        # If Remotion isn't installed, fall back to FFmpeg
-        if not self._remotion_available():
-            return False
-
-        # Any rich content → Remotion (fast path, catches the obvious cases)
-        for cut in cuts:
-            source = cut.get("source", "")
-            if source and Path(source).suffix.lower() in self._IMAGE_EXTENSIONS:
-                return True
-            if cut.get("type") in self._REMOTION_SCENE_TYPES:
-                return True
-            if cut.get("animation") or cut.get("transition_in") or cut.get("transition_out"):
-                return True
-            transform = cut.get("transform", {})
-            if transform and transform.get("animation"):
-                return True
-
-        # Even for pure-video cuts, default to Remotion — it handles video
-        # clips natively via <OffthreadVideo> and gives us transitions,
-        # overlays, and profile scaling for free.
-        return True
+        """The engine was already selected. Check availability even for plain cuts."""
+        return self._remotion_available()
 
     def _pre_compose_validation(
         self,
@@ -1478,9 +1432,9 @@ class VideoCompose(BaseTool):
         """Pre-compose quality gate — blocks render on critical violations.
 
         Checks:
-        1. Delivery promise violation: motion-required brief with >70% still cuts → BLOCK
+        1. Delivery promise violations, including insufficient motion for the brief
         2. Slideshow risk score "fail" (average ≥ 4.0) → BLOCK
-        3. Missing renderer_family → WARN (log only, don't block)
+        3. Template compositions require a renderer_family.
 
         Returns a failed ToolResult if render should be blocked, None if OK to proceed.
         """
@@ -1491,7 +1445,7 @@ class VideoCompose(BaseTool):
         # --- 1. Delivery promise check ---
         delivery_data = edit_decisions.get("metadata", {}).get("delivery_promise")
         if not delivery_data:
-            # Also check top-level (proposal_packet nests it at top level)
+            # Accept standalone timelines with an explicit top-level promise.
             delivery_data = edit_decisions.get("delivery_promise")
 
         if delivery_data:
@@ -1503,7 +1457,7 @@ class VideoCompose(BaseTool):
                     for v in result["violations"]:
                         blocks.append(f"Delivery promise violation: {v}")
             except Exception as e:
-                log.warning("Could not validate delivery promise: %s", e)
+                blocks.append(f"Could not validate delivery promise: {e}")
         else:
             warnings.append("No delivery_promise in edit_decisions — skipping promise validation")
 
@@ -1546,12 +1500,12 @@ class VideoCompose(BaseTool):
             except Exception as e:
                 log.warning("Could not compute slideshow risk: %s", e)
 
-        # --- 3. Missing renderer_family (BLOCK — must be set at proposal) ---
-        if not renderer_family:
+        # Plain FFmpeg edits have no template to select. Their motion,
+        # delivery promise and slideshow checks above remain mandatory.
+        if not renderer_family and edit_decisions.get("render_runtime") != "ffmpeg":
             blocks.append(
-                "No renderer_family in edit_decisions. "
-                "renderer_family must be set at proposal stage and locked before compose. "
-                "Re-run the proposal stage with a renderer_family selection."
+                "No renderer_family in edit_decisions. Supply the approved "
+                "visual family for this template before rendering."
             )
 
         # Log warnings
@@ -1572,28 +1526,17 @@ class VideoCompose(BaseTool):
         return None
 
     def _render(self, inputs: dict[str, Any]) -> ToolResult:
-        """High-level render: assemble edit decisions + asset manifest into final video.
-
-        This is the primary entry point for the compose-director skill.
-        It resolves asset IDs and routes to the composition engine:
-
-        - **Remotion (default):** Used for all compositions when available —
-          video clips, images, animated scenes, component types, mixed content.
-          Remotion embeds video via <OffthreadVideo> and handles transitions,
-          overlays, and profile scaling natively.
-        - **FFmpeg (fallback):** Used only when Remotion is unavailable, or
-          when the agent explicitly calls operation='compose' for simple
-          trim/concat operations.
-
-        The agent should pass edit_decisions, asset_manifest, and optionally
-        profile, subtitle_path, audio_path, and options.
-        """
+        """Resolve paths or asset IDs and honor the approved engine and visual grammar."""
         edit_decisions = inputs.get("edit_decisions")
         asset_manifest = inputs.get("asset_manifest")
         if not edit_decisions:
             return ToolResult(success=False, error="edit_decisions required for render")
 
-        # --- Runtime routing: honor render_runtime locked at proposal ---
+        approved = (inputs.get("proposal_packet") or {}).get("production_plan") or {}
+        family = approved.get("renderer_family")
+        if family and edit_decisions.get("renderer_family") != family:
+            return ToolResult(success=False, error=f"Preserve the approved renderer_family {family!r}.")
+
         # Silent swaps are forbidden by governance. Resolve this before any
         # composition-mode branching so `composition_mode="atelier"` cannot
         # accidentally force the Remotion atelier path when HyperFrames or
@@ -1604,12 +1547,8 @@ class VideoCompose(BaseTool):
             return ToolResult(
                 success=False,
                 error=(
-                    "render_runtime is not set in edit_decisions. Per governance, "
-                    "it MUST be locked at proposal stage (proposal_packet."
-                    "production_plan.render_runtime) and carried forward through "
-                    "edit_decisions.render_runtime. Valid values: 'remotion', "
-                    "'hyperframes', 'ffmpeg'. Re-run the proposal stage with an "
-                    "explicit runtime choice — do NOT default this field."
+                    "render_runtime is not set in edit_decisions. Supply the approved "
+                    "engine ('remotion', 'hyperframes' or 'ffmpeg'). Never guess a default."
                 ),
             )
 
@@ -1619,9 +1558,12 @@ class VideoCompose(BaseTool):
                 error=(
                     f"Unknown render_runtime {render_runtime!r}. "
                     f"Valid values: remotion, hyperframes, ffmpeg. "
-                    f"render_runtime must be set at proposal stage."
+                    f"Use the approved engine."
                 ),
             )
+
+        if approved.get("render_runtime") and render_runtime != approved["render_runtime"]:
+            return ToolResult(success=False, error="Preserve the approved render_runtime or obtain a new decision.")
 
         # --- Atelier (bespoke) mode -------------------------------------
         # Hand-authored, project-local Remotion composition. Deliberately
@@ -1664,7 +1606,13 @@ class VideoCompose(BaseTool):
             )
 
         if not asset_manifest:
-            return ToolResult(success=False, error="asset_manifest required for render")
+            for cut in edit_decisions.get("cuts", []):
+                source = cut.get("source")
+                if source and not Path(source).is_file():
+                    return ToolResult(success=False, error=(
+                        f"Unresolved cut source {source!r}. Supply a local file or an asset_manifest for IDs."
+                    ))
+            asset_manifest = {"assets": []}
 
         output_path = Path(inputs.get("output_path", "renders/output.mp4"))
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1684,6 +1632,16 @@ class VideoCompose(BaseTool):
             if source_id in asset_lookup:
                 resolved_cut["source"] = asset_lookup[source_id]["path"]
             resolved_cuts.append(resolved_cut)
+
+        # Validate and review the same resolved media. A clip ID alone cannot
+        # distinguish motion footage from a still. Preserve the approved promise
+        # even when a compact timeline omits it, without editing caller data.
+        edit_decisions = dict(edit_decisions, cuts=resolved_cuts)
+        if approved.get("delivery_promise"):
+            edit_decisions["metadata"] = {
+                **(edit_decisions.get("metadata") or {}),
+                "delivery_promise": approved["delivery_promise"],
+            }
 
         # --- Pre-compose validation gate ---
         scene_plan = inputs.get("scene_plan")
@@ -1756,27 +1714,10 @@ class VideoCompose(BaseTool):
                     return mux_result
                 render_result.data["has_mixed_audio"] = True
         else:
-            # --- FFmpeg fallback: only when Remotion is unavailable ---
-            options = inputs.get("options", {})
-            subtitle_burn = options.get("subtitle_burn", True)
-
-            # Resolve subtitle_path from edit_decisions if not provided
-            subtitle_path = inputs.get("subtitle_path")
-            if subtitle_burn and not subtitle_path:
-                ed_subs = edit_decisions.get("subtitles", {})
-                if ed_subs.get("enabled") and ed_subs.get("source"):
-                    subtitle_path = ed_subs["source"]
-
-            # Build compose inputs
-            compose_inputs = dict(inputs)
-            compose_inputs["edit_decisions"] = dict(edit_decisions, cuts=resolved_cuts)
-            compose_inputs["output_path"] = str(output_path)
-            if subtitle_path:
-                compose_inputs["subtitle_path"] = subtitle_path
-            if profile:
-                compose_inputs["profile"] = profile
-
-            render_result = self._compose(compose_inputs)
+            return ToolResult(
+                success=False,
+                error="Approved Remotion runtime is unavailable. Restore it or obtain approval to change it.",
+            )
 
         # --- Post-render: mandatory final self-review ---
         if render_result.success and output_path.exists():
@@ -1790,7 +1731,7 @@ class VideoCompose(BaseTool):
                 ),
             )
 
-            # Attach final_review to the ToolResult data so the compose-director
+            # Attach final_review to the ToolResult data so the caller
             # skill can include it in the checkpoint alongside the render_report.
             if render_result.data is None:
                 render_result.data = {}
@@ -1830,7 +1771,7 @@ class VideoCompose(BaseTool):
             return ToolResult(
                 success=False,
                 error=(
-                    "render_runtime='hyperframes' was locked at proposal, but "
+                    "render_runtime='hyperframes' was selected, but "
                     "the HyperFrames runtime is not available on this machine. "
                     "Per governance this is a BLOCKER — surface it to the user "
                     "per AGENT_GUIDE.md > 'Escalate Blockers Explicitly' and wait "
@@ -1953,7 +1894,7 @@ class VideoCompose(BaseTool):
     ) -> ToolResult:
         """Explicit FFmpeg-only render path.
 
-        Use when the proposal locked `render_runtime="ffmpeg"` — e.g. simple
+        Use when the approved engine is `render_runtime="ffmpeg"` — e.g. simple
         source-footage concat/trim jobs that don't benefit from composition.
         Still runs the mandatory final self-review.
         """
@@ -2667,7 +2608,7 @@ class VideoCompose(BaseTool):
                             promise_preservation["issues"].append(v)
 
                     # Detect silent downgrade: motion-led promise but <50% motion
-                    if (delivery_data.get("type") == "motion_led"
+                    if (delivery_data.get("promise_type") == "motion_led"
                             and motion_ratio < 0.5):
                         promise_preservation["silent_downgrade_detected"] = True
                         promise_preservation["issues"].append(

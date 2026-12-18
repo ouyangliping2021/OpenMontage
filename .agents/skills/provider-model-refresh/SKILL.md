@@ -104,7 +104,7 @@ Lyria duration is a prompt target, not guaranteed exact timing.
 
 ## Avatar V
 
-Use `heygen_avatar` in the avatar-spokesperson pipeline. First `list_looks` or
+For authorized presenter generation with `heygen_avatar`, first `list_looks` or
 `inspect_look`; generation checks `avatar_type=digital_twin` and
 `supported_api_engines` before POST. Avatar V is explicitly requested with
 `engine=avatar_v`; it never falls back to IV. Provide exactly one of

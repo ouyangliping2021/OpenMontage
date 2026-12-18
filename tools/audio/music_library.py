@@ -1,15 +1,7 @@
 """User music library — local royalty-free track discovery.
 
-Surfaces the tracks a user has dropped into ``music_library/`` so the agent can
-present them at the *proposal* stage, before creative direction is approved.
-
-AGENT_GUIDE.md requires the music decision to be made at the proposal stage, but
-the only check for ``music_library/`` historically lived in the asset-director
-skills, which run later. That meant a user could approve a creative direction
-without ever being told a free, intentional music option was sitting on disk.
-This read-only tool makes the library a first-class, auto-discovered provider so
-it shows up in the preflight provider menu alongside ``music_gen`` and the stock
-music sources.
+Discover local tracks in ``music_library/`` before committing to a score.
+Check suitability, usage rights and timing alongside any permitted providers.
 """
 
 from __future__ import annotations
@@ -80,7 +72,7 @@ class MusicLibrary(BaseTool):
     best_for = [
         "user-provided, intentional background music",
         "free music with no API key or generation cost",
-        "knowing music options at the proposal stage",
+        "checking available local tracks before selecting a score",
     ]
     not_good_for = [
         "generating new music (use music_gen / suno_music)",

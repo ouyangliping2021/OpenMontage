@@ -164,8 +164,8 @@ class HyperFramesCompose(BaseTool):
             "asset_manifest": {
                 "type": "object",
                 "description": (
-                    "Full asset_manifest artifact — required for render and "
-                    "scaffold_workspace. Used to resolve asset IDs to file paths."
+                    "Provide an asset_manifest to resolve asset IDs during render or "
+                    "scaffold_workspace. Direct file paths need no manifest."
                 ),
             },
             "playbook": {

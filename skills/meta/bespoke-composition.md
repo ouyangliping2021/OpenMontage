@@ -14,9 +14,9 @@ need so that what you build is correct, and distinct.
 > components.** How Remotion resolves an asset is engine knowledge — reuse it freely. How a
 > previous video looked is a creative decision — never reuse it.
 
-## When to use this skill (authoring mode is a proposal decision)
+## When to use this skill
 
-OpenMontage separates three orthogonal axes, all locked at proposal:
+OpenMontage separates three orthogonal axes, chosen before authoring:
 
 - `renderer_family` — creative grammar
 - `render_runtime` — technical engine (remotion / hyperframes / ffmpeg)
@@ -25,7 +25,7 @@ OpenMontage separates three orthogonal axes, all locked at proposal:
 Pick **atelier** by default for: marketing, launches, explainers that must impress, brand
 pieces, anything single-deliverable where quality is the point. Pick **templated** for: batch
 output, localization variants, quick drafts, low-stakes internal clips — places where reliable
-sameness is fine and bespoke cost is unjustified. Present the choice to the user at proposal and
+sameness is fine and bespoke cost is unjustified. Present any unresolved choice before authoring and
 log it in `decision_log` (`category: "composition_mode"`), the same way you present runtime.
 
 ### Atelier and the two runtimes
@@ -225,15 +225,14 @@ registry (`src/components`, `src/Explainer`, etc.), and warns if `art_direction`
 - **No silent fallback to stock.** "Keep it simple" applies to *mechanics* (a 10-line spring is
   fine), never to *design* (simple ≠ reaching for `text_card`). If you catch yourself adding a
   stock `cut.type` to a hero piece, stop.
-- **Cost honesty.** Atelier costs more agent tokens and iteration than templated. Say so at proposal
+- **Cost honesty.** Atelier costs more agent tokens and iteration than templated. Disclose this before commitment
   so the user opts in knowingly. Quality varies more without a stock baseline — mitigate with strong
   principle skills (above) and the distinctness review, not by reintroducing reuse.
-- **Fixed pipeline checkpoint cadence only.** Follow `skills/meta/checkpoint-protocol.md`: present script + scene plan
-  for approval BEFORE generating assets, then the **assets gate**, then a first-render checkpoint.
-  Do not batch-generate ahead of sign-off, and **do not render a draft to earn the assets review** —
-  the assets gate is held *before* compose (see below).
+- **Respect the active approvals.** Never batch-generate or render ahead of
+  sign-off. When an asset review is required, supply representative stills
+  before rendering a draft.
 
-- **Populate the filmstrip with per-scene stills at the assets gate.** A bespoke scene's "asset" is
+- **Populate the filmstrip with per-scene stills for review.** A bespoke scene's "asset" is
   a `.tsx` composition — not thumbnailable — so the board can't show it until a still exists. Once
   the composition compiles, render one still per scene at a representative frame into
   `projects/<slug>/snapshots/<scene_id>.png`, so the assets-gate filmstrip shows real frames instead
@@ -248,8 +247,8 @@ registry (`src/components`, `src/Explainer`, etc.), and warns if `art_direction`
   ```
 
   A helper that reads the scene_plan and renders all stills is at
-  `scripts/atelier_snapshots.py` (`python scripts/atelier_snapshots.py <slug>`). Then STOP at the
-  assets gate. The full/draft render is the **compose** stage, after approval.
+  `scripts/atelier_snapshots.py` (`python scripts/atelier_snapshots.py <slug>`). Stop at any
+  required gate and obtain approval before proceeding.
 
 ## Worked precedents (for the *workflow*, not the look)
 

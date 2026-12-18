@@ -6,16 +6,16 @@
 
 Use when a physical-product commercial, launch film, or promo needs generated shots of a specific SKU. Translate the supplied brief into a visual treatment, reference-controlled motion, and an editable sequence that preserves the product through the final cut.
 
-This is cross-stage guidance for the selected pipeline. Start from the supplied message and approved product information; consumer research, media buying, and conversion testing are not prerequisites. For software demonstrations, use the screen-demo guidance instead. For general camera vocabulary, use `skills/creative/video-gen-prompting.md`.
+Start from the supplied message and approved product information; consumer research, media buying, and conversion testing are not prerequisites. For software demonstrations, use the screen recording guidance. For general camera vocabulary, use `skills/creative/video-gen-prompting.md`.
 
 ## Prerequisites
 
 | Input | What to establish |
 |---|---|
 | Brief and product assets | Deliverable duration/aspect ratio, intended message, actual SKU/colorway, supplied product angles, exact logo/label artwork, and any demonstrated operation. Flag missing views before promising them. |
-| Selected pipeline and proposal | Read its stage directors. Resolve the available image/video controls through the registry and the selected tools' `agent_skills`; carry the approved motion promise, provider/model, runtime, and budget forward. |
+| Approved treatment | Resolve the available image/video controls through the registry and the selected tools' `agent_skills`; carry the approved motion promise, provider/model, runtime, and budget forward. |
 | Art direction | For hero work, read `skills/meta/taste-direction.md`. Set material, environment, lighting, and motion rules that make this product's treatment distinctive. |
-| Existing contracts | Use `schemas/artifacts/brief.schema.json`, `proposal_packet.schema.json`, `scene_plan.schema.json`, and `asset_manifest.schema.json` under the same directory. Product-specific notes can live in existing top-level `metadata`. |
+| Existing contracts | When the assignment uses these artifacts follow `schemas/artifacts/brief.schema.json`, `proposal_packet.schema.json`, `scene_plan.schema.json`, and `asset_manifest.schema.json` under the same directory. Product-specific notes can live in existing top-level `metadata`. |
 
 ## Process
 
@@ -55,7 +55,7 @@ Reuse `skills/creative/image-gen-usage.md`, `image-provider-usage.md`, and `vide
 
 ### 4. Hand Off a Shot Contract Through Existing Artifacts
 
-At proposal, describe the visual treatment, source/generation split, motion promise, and cost. At scene planning, use ordinary scene fields for timing, intent, camera, and required assets. Keep supplementary product controls in **top-level** `scene_plan.metadata`, keyed by scene ID; the scene schema does not accept arbitrary per-scene fields. These notes guide the agent, not a new parser or artifact type.
+Before committing, describe the visual treatment, source/generation split, motion promise, and cost. At scene planning, use ordinary scene fields for timing, intent, camera, and required assets. Keep supplementary product controls in **top-level** `scene_plan.metadata`, keyed by scene ID; the scene schema does not accept arbitrary per-scene fields. These notes guide the agent, not a new parser or artifact type.
 
 The following is a minimal scene-plan example for one shot within a longer film. The reference files must actually be supplied and registered before generation.
 
@@ -128,7 +128,7 @@ Let sound reinforce the physical event: a clasp click belongs at visible closure
 | Art direction | Generic effects overwhelm product | Attractive shots without a shared treatment | Material, light, environment, and motion express one treatment |
 | Edit / landing | Key product detail or final copy unreadable | Inconsistent joins or rushed landing | Sequence, crop, sound, and copy support the intended reveal |
 
-Treat identity and literal-operation failures as blocking defects; high style scores do not offset them. Use the existing reviewer to assess the full piece and retain its revision limits. Persist outputs through the selected pipeline's canonical artifacts and project assets, with schema validation and approved runtime unchanged.
+Treat identity and literal-operation failures as blocking defects; high style scores do not offset them. Use the existing reviewer to assess the full piece and retain its revision limits. Persist outputs through the assignment's declared outputs and project assets, with schema validation and approved runtime unchanged.
 
 ## Good / Bad Examples
 

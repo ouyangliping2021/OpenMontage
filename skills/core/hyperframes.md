@@ -3,7 +3,7 @@
 > Auto / Direct. Honor plan.runtime and network permissions. Fixed proposal and edit handoffs apply only to named pipelines.
 
 This is the **OpenMontage-specific** guide to HyperFrames. It explains when
-OpenMontage pipelines should choose HyperFrames over Remotion, how OpenMontage
+a production benefits from HyperFrames or Remotion, how OpenMontage
 artifacts map to HyperFrames project files, and how the compose stage drives
 the HyperFrames CLI.
 
@@ -33,11 +33,11 @@ This file teaches the bridge between the two.
 OpenMontage separates two concepts:
 
 - **`renderer_family`** — the creative grammar (`explainer-data`,
-  `cinematic-trailer`, `product-reveal`, etc.). Chosen at proposal.
+  `cinematic-trailer`, `product-reveal`, etc.). Choose for the intended visual treatment.
 - **`render_runtime`** — the technical engine that realizes that grammar
-  (`remotion`, `hyperframes`, `ffmpeg`). Also chosen at proposal.
+  (`remotion`, `hyperframes`, `ffmpeg`). Choose for the intended delivery format.
 
-Both are locked in `proposal_packet.schema.json` and carried through
+Carry approved choices through
 `edit_decisions` unchanged unless a `render_runtime_selection` decision is
 logged in `decision_log`. Silent runtime swaps are a contract violation.
 
@@ -58,9 +58,8 @@ logged in `decision_log`. Silent runtime swaps are a contract violation.
 
 ### Hard rule: present both runtimes when both are available
 
-The decision matrix above is input for the conversation with the user, NOT
-a license to silently pick a "default." When both Remotion and HyperFrames
-are available on the machine, the proposal stage MUST:
+Respect the existing runtime and permissions. Only for an open composition
+choice where both engines are available and allowed, use this protocol:
 
 1. Present both to the user with brief-specific pros/cons.
 2. Recommend one with rationale tied to `delivery_promise` and
@@ -77,7 +76,7 @@ enforcement.
 
 If the brief's `delivery_promise.motion_required` is `true` (sci-fi trailer,
 cinematic teaser, hype edit, any brief whose promise depends on real motion),
-then the runtime chosen at proposal is a **commitment**, not a hint. Compose
+then the approved runtime is a **commitment**, not a hint. Compose
 MUST NOT downgrade to FFmpeg Ken Burns. If the chosen runtime fails (Remotion
 not installed, `npx hyperframes doctor` reports a blocker), surface the blocker
 per `AGENT_GUIDE.md` > "Escalate Blockers Explicitly" and wait for user
@@ -189,19 +188,19 @@ artifact wins.
 
 ## Runtime selection rules
 
-1. **Proposal stage** chooses `render_runtime` and logs the decision in
+1. **Planning** chooses `render_runtime` and logs the decision in
    `decision_log` with category `render_runtime_selection`. It must consider
    the decision matrix above and the actual availability of each runtime.
 2. **Preflight** reports which runtimes are available (see below). A
-   runtime that is not available is not a valid proposal choice unless the
+   runtime that is not available is unavailable for use unless the
    user explicitly approves installing it.
-3. **Edit stage** carries `render_runtime` forward unchanged.
-4. **Compose stage** reads `edit_decisions.render_runtime` and routes via
+3. **Editing** carries `render_runtime` forward unchanged.
+4. **Rendering** reads `edit_decisions.render_runtime` and routes via
    `video_compose` → `hyperframes_compose` (for HyperFrames) or the existing
    Remotion path (for Remotion). Compose may not swap runtime without a new
    `render_runtime_selection` decision.
 5. **Final review** records `render_runtime_used` and sets
-   `runtime_swap_detected = true` if it differs from proposal.
+   `runtime_swap_detected = true` if it differs from the approved choice.
 
 ---
 
@@ -365,7 +364,7 @@ you go footage-forward (brightness > 0.5, lower-third typography). If
 you're planning footage-forward from the start, probe your source
 resolutions in the asset stage.
 
-When you truly can't source HD clips, switch pipelines: use FFmpeg
+When HD clips are unavailable, consider authorized FFmpeg
 hybrid-compositing (scale-to-cover + crop + unsharp in an external
 b-roll reel, then overlay HyperFrames typography via chromakey). That's
 the pattern `projects/quantum-willow-multiverse/` settled on after six
@@ -439,21 +438,4 @@ the `deterministicFonts.ts` mapping table. Safe bets: `Outfit`,
 
 ---
 
-## Pipelines adopting HyperFrames
-
-| Pipeline | Status |
-|----------|--------|
-| `animation` | Wave 1 — HyperFrames is a first-class option for motion-graphics-heavy briefs |
-| `animated-explainer` | Wave 1 — HyperFrames viable when the concept is HTML/GSAP-native; Remotion remains default for data-chart-heavy explainers |
-| `screen-demo` | Wave 1 — HyperFrames viable for synthetic product UI; `TerminalScene` (Remotion) remains preferred for terminal-specific demos |
-| `cinematic` | Wave 2 |
-| `hybrid` | Wave 2 |
-| `documentary-montage` | Wave 2 |
-| `talking-head` | Deferred — depends on TalkingHead parity |
-| `avatar-spokesperson` | Deferred — depends on TalkingHead parity |
-| `clip-factory`, `podcast-repurpose`, `localization-dub` | Deferred — current compose paths rely on Remotion caption burn |
-| `framework-smoke` | N/A (test pipeline) |
-
-Proposal and compose directors for adopted pipelines describe runtime choice
-explicitly — see each pipeline's `proposal-director.md` and
-`compose-director.md`.
+For an existing workflow follow its runtime support constraints.

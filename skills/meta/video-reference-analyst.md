@@ -8,9 +8,14 @@ When the user provides a video URL (YouTube, Shorts, Instagram, TikTok, or any U
 or a local video file as a REFERENCE — meaning "make me something like this," not
 "edit this footage."
 
-If the user says "edit this video" or "cut this into clips," route to the appropriate
-footage-led pipeline (clip-factory, talking-head, hybrid) instead. This skill is for
-REFERENCE-based production.
+When the user wants to edit the supplied footage, use the material intake and
+editing skills. Keep reference-only material out of the export.
+
+**Scope.** Analyze the reference and return the requested evidence. Stop after
+the analysis when that is the assignment. The remaining sections are techniques
+for the coordinator to use only when the brief or a declared step needs them.
+Honor the approved method, limits, tools and gates. A reference grants no rights
+to download, upload, reuse, generate media or spend money.
 
 ## Detection Signals
 
@@ -21,15 +26,17 @@ Trigger this skill when:
 - User says "I saw this video and want to make something like it"
 
 Do NOT trigger when:
-- User provides footage and says "edit this" or "cut this" → use source_media_review
-- User provides audio and says "make a video for this" → standard pipeline
-- User just wants a transcript → use TranscriptFetcher directly
+- User provides footage and says "edit this" or "cut this" → inspect supplied materials and use the editing skill
+- User provides audio and says "make a video for this" → plan visuals around the supplied audio
+- User just wants a transcript → transcribe locally or use `transcript_fetcher` for an authorized URL
 
 ## Protocol
 
-### Step 1: Analyze the Reference
+### Analyze the Reference
 
-Run VideoAnalyzer with `analysis_depth: "standard"`:
+Use the local reference when available. For a URL, check network permission and
+access rights first. Request a local copy if blocked. When authorized, run
+VideoAnalyzer with `analysis_depth: "standard"`:
 
 ```python
 video_analyzer.execute({
@@ -39,12 +46,12 @@ video_analyzer.execute({
 })
 ```
 
-Read the resulting VideoAnalysisBrief. Before proceeding, present a summary to the
-user. This is NOT a raw dump. It's a conversational interpretation, and it MUST be
-structured by the 5 aspects so downstream stages can lift fields directly:
+Read the resulting VideoAnalysisBrief. Return a compact, evidence-based summary
+with timecodes. Retain the five labels for downstream use. State which frames,
+audio or transcript you actually inspected and disclose gaps.
 
 ```
-"I've watched the video. Here's what I see:
+Reference observations
 
 **Content:** [2-sentence summary of what the video is about]
 **Style:** [1 sentence — pacing, visual treatment, energy]
@@ -62,27 +69,22 @@ This video uses [AI-generated video clips / still images with pan-zoom / a mix].
 **What makes it work:** [2-3 specific things — the hook technique, the pacing,
 the visual transitions, the narration style]
 
-Now let me check what I can do with your current setup..."
 ```
 
-The 5-aspect block above is the **canonical form** that `proposal-director`, `script-director`, and `scene-director` will read. Do not collapse it back into prose — keep the labels.
+**Motion classification is critical.** Use each shot's `motion_type` and
+`flow_variance` to identify visible motion. Verify it against adjacent frames.
+Camera motion, subject movement, cuts and overlays need different treatments.
+Motion alone cannot identify a model or prove how the original was made.
 
-**Motion classification is critical.** The VideoAnalysisBrief now includes per-scene
-`motion_type` ("motion_clip", "animated_still", "static_image") and `flow_variance`.
-Use this to determine the production approach:
+- `motion_clip` — identify the action and timing to preserve. Consider supplied
+  footage, a new recording, code animation, or licensed or generated footage
+  when permitted. Check continuity at the decisive beat.
+- `animated_still` — check the actual parallax and framing. Controlled motion
+  on a supplied image can suffice. Verify text legibility and crop boundaries.
+- `static_image` or mixed shots — identify which beats need movement and why.
 
-- If most scenes are `motion_clip` → the reference uses **video generation** (Kling,
-  MiniMax, etc.) → plan around video gen tools, not image gen
-- If most scenes are `animated_still` → the reference uses **still images with
-  Ken Burns / pan-zoom** → image gen + Remotion/FFmpeg composition is appropriate
-- If mixed → note which sections use motion and which use stills
-
-**Never guess** whether a reference uses images or video. Read the `motion_type` field.
-Getting this wrong leads to proposing the wrong pipeline and wrong tool path.
-
-**Vision analysis:** After presenting the structural data, examine the extracted
-keyframes yourself. You ARE a multimodal model — look at the keyframe images and
-enrich the VideoAnalysisBrief with:
+**Vision analysis:** After presenting the structural data, inspect the extracted
+keyframes when you have vision support. Enrich the VideoAnalysisBrief with:
 - Per-frame descriptions (subjects, text, composition, color)
 - Cross-frame visual continuity and style consistency
 - Genre classification and production quality assessment
@@ -96,7 +98,7 @@ comprehensive — the tools provide structure; your vision provides understandin
 
 ### 5-Aspect Structured Output (MANDATORY)
 
-The analyst's report MUST break down the reference video into the **five aspects** from the CMU/Harvard CHAI study (also the canonical structure used in `skills/creative/video-gen-prompting.md`). A narrative-only summary is no longer sufficient — downstream stages (proposal, script, scene-director) ingest the 5-aspect form directly without re-parsing prose.
+The analyst's report MUST break down the reference video into the **five aspects** from the CMU/Harvard CHAI study (also the canonical structure used in `skills/creative/video-gen-prompting.md`). Keep these labels so later work can reuse the analysis without reparsing prose.
 
 **Decision-tree captioning policy.** For each detected shot, walk all five aspects in order:
 
@@ -110,57 +112,34 @@ The analyst's report MUST break down the reference video into the **five aspects
 
 See `skills/creative/video-gen-prompting.md` for primitive definitions and the canonical vocabulary used at every aspect.
 
-### Step 2: Capability Audit
+### When planning production
 
-Run standard preflight:
+Use the smallest relevant capability check. Inspect the approved assets and
+code options first. Look up eligible tools and their requirements selectively.
+Avoid probing providers outside the allowed method or network scope.
 
-```bash
-python -c "from tools.tool_registry import registry; import json; registry.discover(); print(json.dumps(registry.support_envelope(), indent=2))"
-python -c "from tools.tool_registry import registry; import json; registry.discover(); print(json.dumps(registry.provider_menu(), indent=2))"
-python -c "from tools.tool_registry import registry; import json; registry.discover(); print(json.dumps(registry.capability_catalog(), indent=2))"
-```
-
-Map the reference video's requirements against available capabilities:
+Map the required effects against verified capabilities. Example for a local project:
 
 ```
-REFERENCE NEEDS          YOUR CAPABILITIES          GAP
-─────────────────────    ─────────────────────      ──────────
-Video clips (sci-fi)     Video gen: 0/12 configured BLOCKED without key
-Narration (deep male)    TTS: ElevenLabs available  READY
-Background music         Music: MusicGen available  READY
-Composition engine       Remotion: available        READY
-                         HyperFrames: available     READY
-                         FFmpeg: available          READY (standalone ops)
+REFERENCE NEED             AVAILABLE METHOD          CHECK
+Camera pushes toward map   Code and supplied map      Inspect label clarity at full zoom
+Spoken introduction        Supplied narration        Verify sync and usage rights
+Music bed                  No cleared track          Keep silence or request a licensed cue
+Action in one shot         Only stills available     Resolve the motion gap before committing
 ```
 
-**Composition engine selection:** Remotion and HyperFrames are parallel, non-ranked
-composition runtimes — do NOT pre-lock either one here. When both are available, the
-"Present Both Composition Runtimes (HARD RULE)" gate in `AGENT_GUIDE.md` governs the
-choice: present both options to the user with tradeoffs at the proposal stage and wait
-for explicit approval before locking `render_runtime`. Silently picking a default is
-forbidden. FFmpeg is not a composition runtime in this flow — it is reserved for
-standalone operations (trim, transcode, subtitle burn) outside the composition pipeline.
-
-Be honest about gaps. If video generation is needed but unavailable, say so clearly:
-
-```
-"This reference uses generated sci-fi footage. Right now you don't have any video
-generation providers configured. Here are your options:
-
-• Add the gateway or provider key recommended by `provider_menu()` for video generation
-• If multiple provider options are available, summarize the tradeoffs and recommend one based on the user's brief
-• Proceed without video gen → I'll use stock footage + Remotion animations instead
-  (different feel, but still works)
-
-Which would you prefer?"
-```
+**Composition engine selection.** Carry forward any approved runtime. For an
+open choice compare eligible engines with the user as described in AGENT_GUIDE.md.
+FFmpeg can trim, transcode, burn subtitles or assemble simple cuts. A missing
+capability calls for a clear explanation of the gap and permitted alternatives.
+Ask before changing the intended motion, budget, method or runtime.
 
 Read install_instructions from the registry for each unavailable tool — do NOT
 hardcode key names, provider names, or setup URLs.
 
-### Step 3: Ask Critical Questions
+### Questions for unresolved creative choices
 
-Before proposing, gather what the VideoAnalysisBrief doesn't tell you:
+Use creative intake for material gaps. Check the brief and references first.
 
 1. "Do you want narration in your version, or visuals-only with music?"
 2. **If narration: lock the audio architecture now.** Ask:
@@ -170,28 +149,27 @@ Before proposing, gather what the VideoAnalysisBrief doesn't tell you:
    • **Narrator + character voices** — narrator drives the story, characters
      have occasional dialogue lines"
    This decision shapes the script, voice casting, and budget. It MUST be
-   resolved before proposals — do not defer it to the script or compose stage.
+   resolved before committing to dialogue timing, voice casting or cost.
 3. "How long should your video be? The reference is [X] seconds."
 4. "Is there a specific topic/subject you want, or should I riff on the
    same theme as the reference?"
 5. "Any elements from the reference you specifically love or hate?"
 
-Do NOT ask all at once. Lead with the most important gap. If the user's initial
-message already answers some of these, skip those.
+Ask only for answers that change the result. Group related questions in one
+host questionnaire when available.
 
-### Step 3b: Lightweight Research
+### Evidence gaps
 
-**This step is mandatory.** Even with a clear reference video and user direction,
-the agent must do targeted research before proposing concepts. Do NOT skip this
-and rely solely on the reference analysis + your own knowledge.
+Use the declared research policy. With `none`, skip research. With `local_only`,
+stay within supplied sources. For an unresolved factual or creative gap, choose
+only the relevant checks below. Web search requires explicit permission, an
+eligible research policy and an authorized tool. Cite sources and flag any
+unresolved claims.
 
-Research scope (keep it focused — this is not the full research-director stage):
-
-1. **Content landscape:** Search for 3-5 existing videos similar to what the user
-   wants. What works? What's been overdone? What angles are fresh? This grounds
+1. **Content landscape:** Compare relevant examples from allowed sources. What works? What's been overdone? What angles are fresh? This grounds
    your proposals in what's actually out there, not just what you imagine.
 
-2. **Style/technique research:** Search for best practices relevant to the
+2. **Style/technique research:** Check available evidence about the
    production approach:
    - If AI video gen: which models handle this subject best? Known prompting
      patterns? Character consistency techniques?
@@ -199,8 +177,7 @@ Research scope (keep it focused — this is not the full research-director stage
    - If the reference has a distinctive technique: how is it achieved?
 
 3. **Subject-matter research:** If the user's topic has factual content (science,
-   history, how-things-work), gather 3-5 specific data points or facts that could
-   make the video more interesting. Even for entertainment/comedy videos, research
+   history, how-things-work), verify the claims that matter to the audience. Even for entertainment/comedy videos, research
    what makes similar content engaging (tropes, hooks, payoff patterns).
 
 **How to present:** Don't dump raw research. Weave findings into your proposals:
@@ -210,11 +187,13 @@ Research scope (keep it focused — this is not the full research-director stage
 - "The top-performing 60-second comedy shorts all use a 3-beat structure: setup,
   escalation, unexpected payoff"
 
-**Time budget:** 2-3 minutes of web search. This is a lightweight pass, not a
-deep investigation. The full research-director stage runs later inside the
-pipeline if needed.
+For a lightweight search, cap the pass at 2–3 minutes or the remaining budget,
+whichever is smaller. Stop once the gap is resolved.
 
-### Step 4: Creative Proposals (2-3 variants)
+### Creative options when requested
+
+Compare 2–3 variants for an open direction, or follow the assigned count. An
+approved treatment only needs the differentiation and feasibility checks below.
 
 MANDATORY: The agent must NEVER propose a carbon copy. The reference is inspiration,
 not a template. Each proposal must have clear creative differentiation.
@@ -230,42 +209,34 @@ Use this structure for each variant:
 **Visual plan:**
 - Playbook: [closest match + customizations]
 - Visual treatment: [how visuals will be created — which tools, which providers]
-- Composition: [Remotion (default when available) / FFmpeg (fallback only)]
-- Motion: [video gen clips / Remotion spring animations on stills / etc.]
-- Clip duration strategy: [maximize clip duration to minimize API calls and cost.
-  Most providers support 5s and 10s clips. Prefer 10s clips and consolidate
-  adjacent scenes into single clips where narratively coherent. A 60s video
-  needs 6×10s clips, not 12×5s — half the cost, fewer cuts, smoother motion.]
+- Composition: [approved engine and why it suits the desired motion]
+- Motion: [source action / code animation / generated clips if authorized]
+- Clip duration strategy: [preserve the rhythm and continuity. For authorized
+  generation compare model duration limits, usable seconds and retry cost.
+  A continuous 10s shot may save a cut over two 5s calls if the action holds.]
 
 **Audio plan:**
 - Audio architecture: [single narrator / character dialogue / narrator + characters]
 - Voice casting: [voice name + ID for each role — narrator, character A, etc.]
-- TTS provider: [selected from available providers via tts_selector preflight —
-  Google Chirp3-HD (best value: near-free, expressive, 24kHz),
-  ElevenLabs (voice cloning only), OpenAI gpt-4o-mini-tts (good with
-  instructions param), Piper (offline/free). Do NOT hardcode a provider —
-  run preflight to check what's configured and recommend the best available.
-  **Default recommendation: Google Chirp3-HD** unless voice cloning is needed.]
+- Speech: [original audio, recorded voice, silence, or authorized TTS.
+  Compare pronunciation, vocal performance, consistency, offline options
+  and actual cost before choosing a voice. Verify a representative line.]
 - Music: [library track / generated / none]
 - Sound design: [any special audio needs]
 
 **Duration:** [X seconds]
 **Estimated cost per provider option:**
-Present a provider comparison table so the user can choose:
-```
+For a real provider choice, show only eligible options using current quotes:
 Provider        Quality    Speed      Cost (N clips)    Total
 ─────────      ────────   ─────      ──────────────    ─────
-VEO 3.1        Highest    Slow       $X.XX             $X.XX
-Kling Pro      High       Medium     $X.XX             $X.XX
-Sora V2        High       Medium     $X.XX             $X.XX
-LTX Distilled  Lower      Fastest    $X.XX             $X.XX
-```
+[eligible A]   [evidence]  [estimate]  [unit cost]      [total]
+[eligible B]   [evidence]  [estimate]  [unit cost]      [total]
 + Image generation: $X.XX (N images × $X.XX each via [provider])
 + TTS narration: $X.XX (N words via [provider])
 + Music: $X.XX ([source])
 
-**Do NOT pick the provider for the user.** Present the options with
-costs, recommend one with a brief reason, and let them decide.
+Honor an existing provider choice. For a material open choice, present eligible
+options with costs, recommend one with a brief reason, and let the user decide.
 
 **Honest assessment:** [What this will look like realistically — don't oversell]
 
@@ -296,7 +267,7 @@ costs, recommend one with a brief reason, and let them decide.
 **Recommendation:** Always recommend one option with a brief reason why. Don't leave
 the user paralyzed with equal choices.
 
-### Step 4b: Layer 3 Skill Gate (MANDATORY)
+### Before authorized generation
 
 **Before ANY asset generation** (sample or full production), the agent MUST:
 
@@ -309,9 +280,8 @@ the user paralyzed with equal choices.
 Skills exist precisely so the agent doesn't need to read implementation code.
 Layer 2 skills describe *what* and *when*. Layer 3 skills describe *how*.
 
-This is NOT optional. The AGENT_GUIDE says: *"Layer 3 is not optional.
-Every generation tool has an agent_skills field. Read them before writing
-prompts."*
+Respect the authorized method. Tool instructions describe technique and do
+not grant permission to change providers, upload inputs or generate media.
 
 Example checklist before generating:
 ```
@@ -323,95 +293,53 @@ elevenlabs_tts    elevenlabs, text-to-speech [ ]
 video_compose     remotion-best-practices   [ ]
 ```
 
-Do NOT proceed to Step 5 until all relevant Layer 3 skills are read.
-The difference between a generic prompt and a skill-informed prompt is
-the difference between "usable" and "cinematic."
+Read only the chosen tools' guides and apply their technical and quality
+instructions within the assignment.
 
-### Step 5: Sample-First Production (MANDATORY)
+### Representative sample
 
-After the user picks a variant, ALWAYS say:
-
-```
-"Great choice. Before I commit to the full [X]-second video, I'll produce a
-10-15 second sample first — the opening hook + one middle scene. This lets you
-hear the voice, see the visual style, and feel the pacing before we go all-in.
-
-Estimated sample cost: $[X.XX]
-Shall I proceed with the sample?"
-```
-
-The sample is NOT optional. Even if the user says "just do the whole thing," push
-back gently:
-
-```
-"I'd really recommend the sample first — it's a tiny fraction of the cost and
-lets us catch any style mismatches early. If you love it, I'll proceed to the
-full video immediately."
-```
-
-Only skip the sample if the user insists after being advised.
+For an uncertain or high-cost direction, recommend a 10–15 second proof of
+the opening hook and one contrasting beat. Estimate cost before committing.
+Use the approved method, rights and existing gates. For a short edit, targeted
+frames or a short playback may be sufficient. If a sample is required by
+the assignment, obtain the scheduled approval before scaling production.
 
 **Sample contents:**
 - 1-2 representative scenes (the hook + one middle scene)
-- Actual TTS narration with chosen voice
-- Actual generated/stock visuals
-- Music bed snippet
-- Subtitle style preview
+- Chosen performance or original audio when applicable
+- Representative footage, code-rendered frames or permitted generated visuals
+- Music bed and subtitle style when relevant
 
 **Sample checkpoint:**
 Present the sample with: "Here's a preview. Does this feel right? Things I can
 adjust: voice, visual style, pacing, music, colors."
 
-Iterate on sample feedback until approved. Store samples at:
-`projects/<name>/assets/sample/sample_v{N}.mp4`
+Version any samples at `projects/<name>/assets/sample/sample_v{N}.mp4`.
+Respect revision limits and stop at a required human gate.
 
-### Step 6: Enter Pipeline (HARD REDIRECT)
+### Return to the coordinator
 
-After sample approval, the agent MUST enter the pipeline. This is not optional.
-
-**Mandatory steps:**
-1. Read the pipeline manifest: `pipeline_defs/animation.yaml` (or whichever
-   pipeline matches the production type)
-2. Execute **stage by stage** in order — research → proposal → script →
-   scene_plan → assets → edit → compose → publish
-3. Before EACH stage, read its director skill from
-   `skills/pipelines/<pipeline>/<stage>-director.md`
-4. Produce the required artifacts at each stage
-5. Hit every checkpoint where `checkpoint_required: true`
-6. Get user approval where `human_approval_default: true`
-
-**Do NOT collapse stages.** Do not jump from "user approved proposal" to
-"generate all assets." The pipeline stages exist to enforce quality gates,
-artifact dependencies, and review checkpoints. Skipping them is a governance
-violation.
-
-**Context to carry into the pipeline:**
-- VideoAnalysisBrief as grounding context in the research/proposal stage
-- User's chosen variant as the approved direction
-- Sample feedback incorporated into the brief
-- All creative differentiation decisions recorded in the decision_log
-- Audio architecture and voice casting decisions from Step 3
-- Layer 3 skills already read from Step 4b
-
-The pipeline takes over from here. The VideoAnalysisBrief travels alongside the
-standard artifacts, providing reference grounding at every stage.
+Return the VideoAnalysisBrief, selected timecodes, uncertainties and relevant
+differences from the reference. If established, include the chosen treatment,
+sample feedback, voice decisions, cost and tool guides consulted. Preserve
+creative decisions in the decision log. Resume the current assignment without
+adding work or changing modes.
 
 ## Multiple Reference Videos
 
-When the user provides multiple reference URLs:
+When the user provides multiple references:
 
-1. Analyze each video separately (run VideoAnalyzer on each)
+1. Analyze each permitted video separately and reuse prior observations when the source is unchanged
 2. Present a comparative summary: "Video A does X well, Video B does Y well"
-3. In proposals, note which elements are inspired by which reference
-4. The VideoAnalysisBrief for the primary reference travels with the pipeline;
-   secondary references are noted in the research_brief
+3. Attribute each creative influence to its source
+4. Keep one primary VideoAnalysisBrief with concise pointers to secondary evidence
 
 ## Error Handling
 
 | Failure | Action |
 |---------|--------|
 | URL download fails | Report error, suggest: try another URL, provide local file, or proceed without reference |
-| No captions available | Download video, transcribe with Whisper locally |
+| No captions available | Use an approved local copy and transcribe locally when allowed |
 | Scene detection fails | Fall back to uniform frame sampling |
 | All analysis fails | Ask user to describe the reference video verbally, proceed with standard creative intake |
 

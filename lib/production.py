@@ -42,6 +42,8 @@ def next_action(project: Path) -> dict:
         result["usage"] = status(project, stage)
     if pipeline in DYNAMIC:
         plan = load_plan(project)
+        result["mode"] = plan.mode
+        result["core_strength"] = plan.core_strength
         result["permissions"] = plan.permissions.model_dump()
         result["skill_contracts"] = spec["skill_contracts"]
         result["research"] = plan.research

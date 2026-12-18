@@ -2,7 +2,7 @@
 
 ## When to Use
 
-Use Remotion for advanced video composition from Phase 3 onward — anywhere that requires
+Use Remotion for advanced video composition — anywhere that requires
 React-based scene assembly, parametric templates, animated overlays, transitions, or
 data-driven batch rendering. For simple cuts, burns, and encodes, prefer FFmpeg directly.
 
@@ -10,22 +10,17 @@ data-driven batch rendering. For simple cuts, burns, and encodes, prefer FFmpeg 
 
 The **installed agent skills** (`.agents/skills/remotion-best-practices/`) teach correct
 Remotion API usage — imports, timing, animation constraints, code patterns.
-**This file** teaches how OpenMontage uses Remotion — which compositions map to pipeline
-stages, how artifacts flow in, and how renders are triggered.
+**This file** teaches how OpenMontage uses Remotion — how compositions map to visual treatments, how artifacts flow in, and how renders are triggered.
 
-## Remotion-First Routing
+## When Remotion fits the work
 
-**Remotion is the DEFAULT composition engine for ALL final renders when available.**
-It handles video clips (via `<OffthreadVideo>`), still images, animated scenes,
-component types, transitions, and mixed content — all in a single React-based
-render pass.
-
-FFmpeg is the **fallback** — used only when Remotion is unavailable, or for
-simple standalone operations that don't benefit from React rendering.
+Honor the approved runtime. When the choice is open, compare eligible engines
+using `skills/meta/animation-runtime-selector.md`. Remotion handles video clips
+(via `<OffthreadVideo>`), stills, animated scenes, transitions, and mixed content
+in one React-based pass. FFmpeg can perform simple file operations independently.
 
 | Use Case | Backend | Why |
 |----------|---------|-----|
-| Final video render (any content type) | **Remotion** | Default for all compositions |
 | Video clips + animated stills + text cards | **Remotion** | Mixed content in one pass |
 | Video-only cuts with transitions | **Remotion** | Native `<OffthreadVideo>` + transitions |
 | Animated diagrams/text cards | **Remotion** | Frame-by-frame control |
@@ -35,11 +30,11 @@ simple standalone operations that don't benefit from React rendering.
 | Simple trim, concat (no composition) | FFmpeg | Instant, no Node dependency |
 | Subtitle burn-in (standalone, post-hoc) | FFmpeg | Only for adding subs to an already-rendered video without re-rendering |
 | Face enhance, color grade | FFmpeg | Filter-based, deterministic |
-| Remotion unavailable | FFmpeg | Automatic fallback |
+| Approved Remotion engine unavailable | Pause | Restore the engine or seek approval for a change |
 
-**Note:** The `render` operation auto-routes to Remotion by default. FFmpeg is
-only selected when Remotion is not installed or the agent explicitly calls
-`operation='compose'` for standalone operations. The agent can also write custom
+`video_compose` with `operation="render"` follows `edit_decisions.render_runtime`.
+For a template, supply the approved `renderer_family`. For hand-authored work,
+use `composition_mode="atelier"` and the project entry. You can create custom
 Remotion compositions on the fly via the capability-extension protocol when no
 existing composition covers the layout (e.g., custom PiP, split-screen).
 
@@ -178,7 +173,7 @@ remotion-composer/
 
 ### Render Invocation
 
-The orchestrator calls Remotion renders via CLI:
+The following commands illustrate the underlying CLI for local diagnostics:
 
 ```bash
 # Standard render (composition name is "Explainer", no entry point needed)
@@ -196,7 +191,7 @@ npx remotion render Explainer \
 
 **Note:** Do NOT specify `src/index.ts` as entry point — Remotion auto-discovers compositions. The composition name is `Explainer` (not `ExplainerVideo`).
 
-In Python, invoke via `subprocess` from `video_compose.py` when `backend="remotion"`.
+For a project, use the registered tool with the approved `render_runtime="remotion"`.
 
 ### Media Profile Mapping
 
@@ -328,11 +323,10 @@ Remotion renders are CPU-intensive but $0 API cost. Track via cost_tracker:
 - **Node.js 18+ required** — listed as optional in minimum system, required in recommended.
 - **Render in series, not parallel** — unless the machine has enough RAM. Each render spawns a Chromium instance.
 
-## Post-Render Verification Protocol (ALL pipelines)
+## Post-Render Verification Protocol (all modes)
 
 **Every Remotion render MUST be verified before presenting to the user.** This protocol applies
-to ALL pipelines, not just explainer. Pipeline-specific compose-directors may extend it but
-must not skip any step.
+to every mode. Add brief-specific checks without skipping these steps.
 
 **Step 1: Probe the output file (GATE — blocks all other steps):**
 ```bash

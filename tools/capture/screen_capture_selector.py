@@ -35,12 +35,7 @@ class ScreenCaptureSelector(BaseTool):
     determinism = Determinism.DETERMINISTIC
     runtime = ToolRuntime.HYBRID
 
-    # `screen-demo` named the Layer 2 pipeline directory, not a Layer 3 skill,
-    # so it never resolved. No Layer 3 skill covers OS screen capture — the
-    # capture guidance this selector needs lives in the pipeline manifest's
-    # per-stage `skill:` entries (skills/pipelines/screen-demo/), which the
-    # agent already reads.
-
+    # Selection needs no additional provider guide. Read the chosen capture tool’s guidance.
     capabilities = [
         "screen_recording",
         "provider_selection",
@@ -50,7 +45,7 @@ class ScreenCaptureSelector(BaseTool):
     best_for = [
         "Choosing between quick FFmpeg recording and polished Cap recording",
         "Guiding users through screen capture setup",
-        "Routing screen-demo pipeline to the right capture tool",
+        "Choosing a capture tool for a screen demonstration",
     ]
 
     not_good_for = [

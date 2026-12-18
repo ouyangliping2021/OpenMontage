@@ -10,7 +10,7 @@ The tool:
 3. Renders via ``npx remotion render``
 4. Returns the captioned video path
 
-Fallback: if Remotion is unavailable, burns subtitles at the bottom of
+For plain captions with no required Remotion effects, the fallback burns subtitles at the bottom of
 the frame using FFmpeg's ``subtitles`` filter with bold styling.
 
 ## Runtime scope
@@ -21,7 +21,7 @@ runtime is explicitly deferred work (see ``skills/core/hyperframes.md`` →
 "What stays Remotion-only in Phase 1").
 
 If a brief requires word-level/karaoke captions, lock
-``render_runtime="remotion"`` at proposal even if the rest of the
+``render_runtime="remotion"`` with approval before rendering even if the rest of the
 composition would otherwise be a good fit for HyperFrames. Do NOT attempt
 to bolt this tool onto a HyperFrames workspace — the TalkingHead
 composition ID and ``WordCaption`` prop shape it emits are tied to the
@@ -239,8 +239,13 @@ class RemotionCaptionBurn(BaseTool):
                     "out_seconds, position (lower_third, upper_third, "
                     "left_panel, right_panel, full_overlay), and component-"
                     "specific props (text, stat, chartData, etc.). "
-                    "See asset_manifest overlays from the asset-director."
+                    "Provide the overlay timing and artwork from the approved assets."
                 ),
+            },
+            "require_remotion": {
+                "type": "boolean",
+                "default": False,
+                "description": "Fail if animated captions cannot be rendered. Required for overlays and caption_props.",
             },
             "force_ffmpeg": {
                 "type": "boolean",
@@ -253,7 +258,7 @@ class RemotionCaptionBurn(BaseTool):
     resource_profile = ResourceProfile(cpu_cores=4, ram_mb=2048, vram_mb=0, disk_mb=500)
     idempotency_key_fields = [
         "input_path", "segments", "srt_path", "corrections", "words_per_page",
-        "font_size", "highlight_color", "overlays", "force_ffmpeg", "caption_props",
+        "font_size", "highlight_color", "overlays", "force_ffmpeg", "caption_props", "require_remotion",
     ]
     side_effects = ["writes captioned video to output_path"]
     user_visible_verification = [
@@ -679,8 +684,14 @@ class RemotionCaptionBurn(BaseTool):
 
         overlays = inputs.get("overlays")
 
-        # Choose render method
-        if not force_ffmpeg and self._remotion_available():
+        # Static subtitles cannot preserve animated lettering or graphics.
+        use_remotion = not force_ffmpeg and self._remotion_available()
+        if not use_remotion and (inputs.get("require_remotion") or overlays or inputs.get("caption_props")):
+            return ToolResult(success=False, error=(
+                "Remotion is required for the requested captions or overlays. "
+                "Restore it or obtain approval for plain subtitles without those effects."
+            ))
+        if use_remotion:
             result = self._render_remotion(
                 input_path, output_path, captions,
                 words_per_page, font_size, highlight_color,

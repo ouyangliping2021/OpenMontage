@@ -81,9 +81,9 @@ If the work uses AI image/video, mood boards, brand assets, or atelier compositi
 
 ### 5. Carry the Profile Downstream
 
-At proposal stage:
+When agreeing on art direction:
 
-- Add `production_plan.taste_profile`.
+- Record the profile in the assigned design notes or `production_plan.taste_profile` when applicable.
 - Log style/playbook selection in `decision_log`.
 - Explain how the dials affect runtime, composition mode, and asset generation.
 

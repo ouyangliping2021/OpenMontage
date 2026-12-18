@@ -1,13 +1,11 @@
 """Local export bundler — the first PUBLISH-tier tool.
 
-Every pipeline ends in a `publish` stage that produces a `publish_log` artifact,
-but `tools/publishers/` shipped empty, so the mechanical packaging (copying the
-render, writing metadata files, laying out the export directory, and emitting a
-schema-valid `publish_log`) had to be hand-rolled by the agent each time.
+Package a local render with metadata and a schema-valid `publish_log`.
+Packaging does not authorize publication.
 
 This tool does that packaging deterministically and locally — no external
 account, no upload, no cost. It takes the final render path plus the SEO
-metadata the publish-director skill prepares and writes a self-contained export
+metadata supplied by the caller and writes a self-contained export
 bundle a creator can hand to any platform, returning a validated `publish_log`
 entry with `status: "exported"`.
 
@@ -65,7 +63,7 @@ class ExportBundle(BaseTool):
     ]
     not_good_for = [
         "uploading directly to YouTube/TikTok/etc. (no network publish)",
-        "generating SEO metadata or thumbnails (the publish-director prepares those)",
+        "generating SEO metadata or thumbnails (provide these separately)",
     ]
 
     input_schema = {

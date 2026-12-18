@@ -6,7 +6,8 @@ It cannot judge creative quality or provider availability.
 
 Auto and Direct select capabilities and methods by ID. Fixed directors may consult them too.
 Protocols apply by responsibility. Pipeline guides apply only in their named workflow.
-Layer 3 vendor instructions remain tool dependencies, checked by the agent-skill pointer tests.
+The audit also scans reusable guides, registered tool metadata and linked Layer 3 guides
+for common fixed-workflow redirects. This wording check cannot prove semantic compatibility.
 
 | Guide | Scope | ID or owner |
 | --- | --- | --- |

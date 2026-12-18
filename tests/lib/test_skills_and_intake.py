@@ -6,7 +6,7 @@ import yaml
 from lib.intake import Intake
 from lib.production_plan import Plan, catalog
 from lib.production_policy import preflight_plan
-from lib.skill_audit import audit, report
+from lib.skill_audit import audit, check_guidance, report
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -34,9 +34,28 @@ def test_every_reusable_skill_compiles_and_names_eligible_tools(mode):
         plan = Plan.model_validate(data)
         preflight_plan(plan)
         assert plan.manifest()["stages"][0]["skill_contracts"][key]["verify"] == entry["verify"]
-    data["steps"][0]["skills"] = ["pipelines/hybrid/idea-director"]
-    with pytest.raises(ValueError):
-        Plan.model_validate(data)
+        assert not any(path.startswith("pipelines/") for step in plan.manifest()["stages"]
+                       for path in step["skills"])
+    for path, (scope, _) in audit()[0].items():
+        if scope == "pipeline":
+            for name in (path, path.split("/")[-1], path.replace("/", "-")):
+                data["steps"][0]["skills"] = [name]
+                with pytest.raises(ValueError):
+                    Plan.model_validate(data)
+
+
+@pytest.mark.parametrize("directive", [
+    "After sample approval, the agent MUST enter the pipeline.",
+    "Use either the `animation` or `cinematic` pipeline.",
+    "Read skills/pipelines/animation/asset-director.md",
+    "Re-run the proposal stage before rendering.",
+    "Render auto-routes to Remotion by default.",
+    "At preflight the proposal stage\nMUST choose a provider.",
+])
+def test_shared_guidance_rejects_workflow_redirects(directive):
+    with pytest.raises(ValueError, match="Fixed workflow instruction"):
+        check_guidance("tool or technique", directive)
+    check_guidance("quality", "Do not start a pipeline. Check the approved motion and camera direction.")
 
 
 @pytest.mark.parametrize("key", ["seedance_prompt", "image_provider", "lip_sync", "music"])

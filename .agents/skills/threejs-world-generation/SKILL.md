@@ -21,7 +21,7 @@ Create a persistent scene graph, not a sequence of unrelated 2D shots. Preserve 
 - `blockout`: procedural primitives, vertex colors, semantic/layout validation, fast iteration. Never call this production-quality, reference-grade, or visually equivalent to WorldClaw.
 - `production`: licensed local GLTF/GLB catalogs, a minimum eight-model palette across four semantic categories, three PBR terrain layers, asset provenance, walk-level repetition review, and no primitive landmark fallback.
 
-For a hero video or any reference showing populated textured environments, use `production`. If its catalog/material/provider requirements cannot be met, stop at preflight or the asset gate. Do not render a blockout as the final deliverable.
+For a hero video or any reference showing populated textured environments, use `production`. If its catalog/material/provider requirements cannot be met, stop before committing to the final render. Do not render a blockout as the final deliverable.
 
 ## Read first
 
@@ -30,12 +30,17 @@ For a hero video or any reference showing populated textured environments, use `
 - Read `hyperframes-core`, `hyperframes-animation`, and `hyperframes-animation/adapters/three.md` before editing the emitted workspace.
 - Read `threejs-loaders`, `threejs-materials`, `threejs-textures`, `threejs-lighting`, and `threejs-postprocessing` for production-tier work.
 
-## Route the request
+## Choose the treatment
 
-- Use the `animation` pipeline for design-led, explanatory, abstract, or music-led world films.
-- Use the `cinematic` pipeline for trailer-like mood, dramatic reveals, or source-plus-world edits.
-- Choose HyperFrames when the deliverable is the code-native Three.js world. Choose Blender for reference-grade hero rendering and FFmpeg only to package Blender's numbered frames and approved audio. Record that choice at proposal; do not silently switch after approval.
-- Keep this as a capability inside existing pipelines. Do not create a new pipeline merely because a scene is 3D.
+- For design-led, explanatory, abstract or music-led work, choreograph scale changes
+  and readable camera beats. For dramatic source-plus-world edits, match lens,
+  light, motion and reveal timing across the cut.
+- For an editable browser-native world use HyperFrames. For reference-grade hero
+  rendering use Blender, with FFmpeg for packaging numbered frames and approved
+  audio. Honor the selected method, runtime, approved assets and cost ceiling.
+  Surface a conflict before attempting a different route.
+- A 3D shot can be one part of the current assignment. Verify its fidelity
+  and spatial continuity without changing the surrounding workflow.
 
 ## Workflow
 

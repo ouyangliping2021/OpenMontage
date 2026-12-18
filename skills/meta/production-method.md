@@ -20,8 +20,15 @@ For `provided_assets` use only supplied visual content. For `stock_footage`,
 `generative` or `hybrid` declare permissions separately. A method never grants
 access. TTS, generated sound and music require audio permission.
 
-Check `video_compose.get_info()["render_engines"]` when using the composer.
-Respect runtime approval and pass the chosen `render_runtime` explicitly.
+Check runtime availability without probing disallowed network services. When
+online checks are permitted, `video_compose.get_info()["render_engines"]`
+reports which engines are installed.
+For `video_compose.render`, supply the approved `edit_decisions.render_runtime`.
+An Auto or Direct project can inherit it from the frozen plan. For simple
+FFmpeg cuts use `source` file paths and in/out seconds. Supply an asset manifest
+for asset IDs. Preserve any approved visual family and delivery promise.
+Template renders require a `renderer_family`. Encoding, overlays and subtitle
+burns process existing files without choosing a composition engine.
 A runtime that requires network access is unavailable in offline work.
 Rank eligible tools only after deciding the method. A missing tool, failed
 render or unused budget is never consent to call an image or video model.

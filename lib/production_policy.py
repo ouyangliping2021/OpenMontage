@@ -70,6 +70,34 @@ def _deny(condition, name):
         raise PolicyDenied(f"Production policy forbids {name}")
 
 
+def _check_composition(plan, name, inputs):
+    """Distinguish file processing from selecting a composition engine."""
+    operation = inputs.get("operation")
+    decisions = inputs.get("edit_decisions") or {}
+    if name == "video_compose" and operation in {"encode", "overlay", "burn_subtitles"}:
+        # These operate on a finished file, even one authored in a different engine.
+        return
+    if name == "hyperframes_compose":
+        runtime = "hyperframes"
+    elif operation == "compose":
+        runtime = "ffmpeg"
+    elif operation == "remotion_render":
+        runtime = "remotion"
+    elif operation == "render":
+        runtime = decisions.get("render_runtime", plan.runtime)
+        _deny(runtime and runtime not in {"ffmpeg", "remotion", "hyperframes"}, "unsupported render_runtime")
+    else:
+        # Plan preflight does not yet know the requested operation.
+        runtime = plan.runtime
+    _deny(plan.runtime and runtime != plan.runtime, "changing the selected runtime")
+    for declared in (inputs.get("render_runtime"), decisions.get("render_runtime")):
+        _deny(declared and runtime and declared != runtime, "conflicting runtime declaration")
+    _deny(runtime == "hyperframes" and not plan.permissions.allow_network, "network-dependent runtime")
+    _deny(not plan.permissions.allow_code_animation and (
+        runtime in {"remotion", "hyperframes"} or decisions.get("composition_mode") == "atelier"
+    ), name)
+
+
 def check_tool(plan, tool, inputs):
     """Resolved providers must pass these checks even if their selector was allowed."""
     p = plan.permissions
@@ -93,12 +121,12 @@ def check_tool(plan, tool, inputs):
     _deny(not p.allow_network and (tool.runtime == "api" or tool.resource_profile.network_required), name)
     if name in {"math_animate", "threejs_world", "blender_world", "hyperframes_compose"}:
         _deny(not p.allow_code_animation, name)
+    if name == "remotion_caption_burn" and "input_path" in inputs:
+        engine = "ffmpeg" if inputs.get("force_ffmpeg") else "remotion"
+        _deny(plan.runtime and plan.runtime != engine, "changing the selected caption runtime")
+        _deny(engine == "remotion" and not p.allow_code_animation, name)
     if name in {"video_compose", "hyperframes_compose"}:
-        decisions = inputs.get("edit_decisions") or inputs
-        runtime = "hyperframes" if name == "hyperframes_compose" else decisions.get("render_runtime")
-        _deny(plan.runtime and runtime != plan.runtime, "changing the selected runtime")
-        _deny(runtime == "hyperframes" and not p.allow_network, "network-dependent runtime")
-        _deny(not p.allow_code_animation and (runtime != "ffmpeg" or decisions.get("composition_mode") == "atelier"), name)
+        _check_composition(plan, name, inputs)
     _deny(not p.allow_existing_assets and any(inputs.get(k) for k in (
         "reference_image_path", "reference_image_url", "reference_image_urls", "image_path", "image_url",
         "image_paths", "image_urls", "reference_video_path", "video_url",
@@ -154,6 +182,14 @@ def guarded(fn):
         if dynamic:
             plan = load_plan(project)
             check_tool(plan, tool, inputs)
+            if tool.name == "remotion_caption_burn" and not inputs.get("force_ffmpeg"):
+                inputs = {**inputs, "require_remotion": True}
+            # Resolve a missing engine from the frozen plan before caching. Never
+            # overwrite an explicit value or mutate the caller's timeline.
+            if tool.name == "video_compose" and inputs.get("operation") == "render" and plan.runtime:
+                decisions = inputs.get("edit_decisions")
+                if decisions and "render_runtime" not in decisions:
+                    inputs = {**inputs, "edit_decisions": {**decisions, "render_runtime": plan.runtime}}
         from lib.material_inventory import check_media_inputs
         try:
             check_media_inputs(project, tool.name, inputs)

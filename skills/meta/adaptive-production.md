@@ -10,6 +10,11 @@ a local scan and subject review. Resolve important unknowns through
 [creative intake](creative-intake.md). Bind answers using `init --intake`.
 Check the selected step’s `skill_contracts`. For each ID rely on technique
 and verification, and ignore stage order or fixed artifact examples in its guide.
+Apply that scope to tool and provider guides as well. Match the checks to the
+work. For a cut, inspect boundary frames, audio sync and duration. For motion,
+inspect timing and continuity in playback. For evidence, trace decisive claims
+to the source. For a reference, separate observable techniques from guesses
+about how it was made. A technical probe alone cannot verify creative intent.
 
 Use the project goal, existing assets, audience and constraints. Do not add
 research, a proposal, script, shot list, generation or a separate edit unless

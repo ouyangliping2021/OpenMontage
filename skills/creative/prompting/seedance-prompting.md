@@ -5,7 +5,9 @@
 
 ## When to pick Seedance 2.0
 
-Seedance 2.0 (ByteDance Seed team, released Feb 2026) is OpenMontage's **preferred premium default for cinematic, trailer, teaser, hype-edit, and motion-led clip work** whenever a paid gateway is configured (`FAL_KEY` via `seedance_video`, or HeyGen Video Agent / Avatar Shots). It is the only model in the fleet that delivers all of:
+Seedance 2.0 (ByteDance Seed team, released Feb 2026) can suit premium cinematic work when the assignment
+authorizes video generation and the selected provider fits the shot and budget.
+A configured gateway alone never selects the method. Consider these capabilities:
 
 - single-pass native synchronized audio (speech + SFX + ambience together, not post-sync),
 - multi-shot generation inside a single prompt,
@@ -16,7 +18,7 @@ Seedance 2.0 (ByteDance Seed team, released Feb 2026) is OpenMontage's **preferr
 
 Elo 1269 on Artificial Analysis as of release — ahead of Veo 3, Sora 2, Runway Gen-4.5.
 
-Switch off Seedance 2.0 only when there is a real reason: strict budget (use the `fast` variant or LTX), explicit user preference (VEO/Sora/Kling), or a stylistic fit another model does better (VEO for photoreal landscape, Kling for anime).
+Compare eligible choices for strict budget (use the `fast` variant or LTX), explicit user preference (VEO/Sora/Kling), or a stylistic fit another model does better (VEO for photoreal landscape, Kling for anime).
 
 ## Seedance 2.0 8-Component Prompt Structure
 
@@ -126,10 +128,10 @@ Sokka, half a step behind, replies: "Then we fight."
 
 ## Integration notes
 
-- **Cinematic pipeline:** Seedance 2.0 is the default. 21:9, multi-shot for montage, reference-to-video when the brief has a visual bible.
+- **Cinematic clips:** When selected, consider 21:9, multi-shot for montage, reference-to-video when the brief has a visual bible.
 - **Animated explainer:** Use Seedance 2.0 only for establishing / mood / cold-open clips — core motion graphics stay in Remotion.
 - **Screen demo / podcast / clip factory:** Not the right default. Only for stylized cold-opens.
-- **Cost check:** `standard` at 10 s ≈ $3.03 / clip on fal.ai. `fast` at 5 s ≈ $1.21. Budget in the proposal stage.
+- **Cost check:** `standard` at 10 s ≈ $3.03 / clip on fal.ai. `fast` at 5 s ≈ $1.21. Verify live prices and the authorized ceiling before calling.
 
 ## Example — Airbender trailer hero beat (60 s total trailer, this is shot 3 of 7)
 

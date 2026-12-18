@@ -7,7 +7,7 @@ Meta-skill that answers two questions:
 1. **Which composition runtime should this video use?** — Remotion, HyperFrames, or FFmpeg.
 2. **Which animation library / Layer 3 skills should this scene reach for?** — Remotion primitives, GSAP plugins, framer-motion, Lottie, Manim, D3.
 
-Read this before authoring any animated component or composition, and whenever you're choosing `render_runtime` at proposal time. It routes you to the right Layer 3 skill so you don't waste time hand-rolling what a plugin already solves.
+Read this before authoring any animated component or composition, and whenever you're choosing `render_runtime` before committing to a method. It routes you to the right Layer 3 skill so you don't waste time hand-rolling what a plugin already solves.
 
 > **Authoring mode comes first.** Before runtime or library, decide *how* the composition is
 > built: **templated** (assemble stock `cut.type` scenes) vs **atelier** (hand-author from
@@ -19,8 +19,8 @@ Read this before authoring any animated component or composition, and whenever y
 ## When to use this skill
 
 Apply when:
-- **Proposal stage** needs to lock `render_runtime` (remotion / hyperframes / ffmpeg)
-- A stage director (asset, edit, compose) needs to author an animated component
+- An open creative decision requires choosing `render_runtime` (remotion / hyperframes / ffmpeg)
+- A creator needs to author an animated component
 - An agent is about to write Remotion JSX for a scene that involves text reveals, SVG motion, curved camera paths, shape morphs, or multi-stage choreography
 - An agent is asked to build a HyperFrames composition
 - An agent is uncertain whether to reach for a GSAP plugin vs inline `interpolate()`/`spring()`
@@ -28,33 +28,34 @@ Apply when:
 ## Runtime choice (Remotion vs HyperFrames vs FFmpeg)
 
 OpenMontage separates creative grammar (`renderer_family`) from technical
-engine (`render_runtime`). Both are locked at proposal and carried through
+engine (`render_runtime`). Carry approved choices through
 `edit_decisions` unchanged. Silent runtime swaps at compose time are a
 contract violation.
 
 ### HARD RULE — present both runtimes, don't silently default
 
-When both Remotion AND HyperFrames are available on the machine (check
+Keep an approved runtime. A component request does not reopen that decision.
+For a new composition choice, when both engines are eligible and available (check
 `video_compose.get_info()["render_engines"]`), the agent MUST present both
 options to the user before locking `render_runtime`. The decision matrix
 below is the agent's input for the conversation, NOT a license to silently
 pick the "default" entry. See `AGENT_GUIDE.md` → "Present Both Composition
 Runtimes" for the full contract.
 
-Concretely, at the proposal stage:
+For an open choice:
 
 1. Query `video_compose.get_info()["render_engines"]` to find which
    runtimes are available on this machine.
-2. If both Remotion and HyperFrames are available, present both to the
+2. If both Remotion and HyperFrames are allowed and available, present both to the
    user with: one-line description tailored to the brief, one-line
    honest tradeoff, agent's recommendation with reason.
 3. Wait for explicit user approval.
 4. Log the decision in `decision_log` with category
    `render_runtime_selection` and both runtimes in `options_considered`.
-5. For a fixed pipeline only, write `render_runtime` into `proposal_packet.production_plan`.
+5. Record the engine in the active plan or assigned production artifact.
 
 A `render_runtime_selection` decision with only one option considered
-when both were available is a CRITICAL reviewer finding.
+when both were eligible for an open choice is a CRITICAL reviewer finding.
 
 | Brief characteristic | `render_runtime` | Read |
 |---|---|---|
@@ -140,14 +141,11 @@ const easedValue = easeFn(t);
 
 For the full breakdown, read `.agents/skills/gsap-react/SKILL.md`.
 
-## Fixed pipelines only — check the stage director
+## Match motion to the subject
 
-Every pipeline's asset-director has animation-specific guidance. If you're in:
-- **animated-explainer** → read `skills/pipelines/explainer/asset-director.md` — it references the text/SVG options for kinetic typography
-- **animation** → read `skills/pipelines/animation/asset-director.md` — it references MorphSVG and MotionPath for logo/motion-graphics work
-- **cinematic** → read `skills/pipelines/cinematic/asset-director.md` — it references MotionPath for cinematic camera moves
-
-The asset-director tells you *what* to build in the context of this pipeline. This selector tells you *how*.
+Use text and SVG controls for kinetic typography, MorphSVG for logo shape
+changes, and MotionPath for designed movement or cinematic camera travel.
+Choose the simplest technique that preserves the approved motion.
 
 ## Never do
 

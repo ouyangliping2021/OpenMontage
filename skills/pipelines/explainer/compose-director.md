@@ -200,7 +200,7 @@ natively via `<Audio>` components. Pass audio sources in the composition props:
 Remotion renders audio and video in a single pass — no external muxing needed.
 Do NOT use `audio_mixer` for ducking/mixing when rendering via Remotion.
 
-**FFmpeg fallback (ONLY when Remotion is unavailable):**
+**FFmpeg path (only if explicitly approved):**
 Call the `audio_mixer` tool to:
 1. Layer narration segments in order
 2. Mix background music at playbook volume
@@ -255,7 +255,7 @@ Subtitles are mandatory for all explainer content. Generate them from the narrat
    `captionHighlightColor` and `captionBackgroundColor`. This is superior to FFmpeg SRT burn because
    it produces animated word-level highlighting synchronized to narration.
 
-**FFmpeg fallback (ONLY when Remotion is unavailable):**
+**FFmpeg path (only if explicitly approved):**
 
 If Remotion is not available, fall back to SRT generation + FFmpeg burn:
    ```python
