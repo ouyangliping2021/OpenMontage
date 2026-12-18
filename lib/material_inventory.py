@@ -1,16 +1,20 @@
 """Local, content-addressed material index. Never follow links inside an input tree."""
 from __future__ import annotations
 
+from collections import Counter
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import tempfile
 from zipfile import ZipFile
 
 from lib.checkpoint import CheckpointValidationError
-from lib.production_plan import load_plan
+from lib.material_analysis import INCLUDE, ROLES, analyze_media, classify, transcribe_local
+from lib.production_plan import PLAN, digest, load_plan
 from lib.source_media_review import detect_media_type, _probe_image
 
 _DOCUMENTS = {".txt", ".md", ".csv", ".pdf", ".docx", ".xlsx"}
@@ -90,11 +94,27 @@ def _extract(path, kind):
     return {"technical_probe": json.loads(raw.stdout)}
 
 
-def _paths(project):
-    for root in load_plan(project).materials:
+@contextmanager
+def _exclusive(project):
+    """Serialize CLI refreshes and board decisions across local processes."""
+    folder = project / ".materials"
+    if folder.is_symlink():
+        raise ValueError("Expected a project-local cache")
+    folder.mkdir(exist_ok=True, parents=True)
+    db = sqlite3.connect(folder / "lock.sqlite3", timeout=10)
+    try:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            yield
+    finally:
+        db.close()
+
+
+def _paths(project, roots):
+    for root in roots:
         base = Path(root).resolve(strict=True)
-        if base == project or project.is_relative_to(base):
-            raise ValueError("Use a dedicated materials directory outside the project root or a subdirectory")
+        if base == project or project.is_relative_to(base) or base.is_relative_to(project / ".materials"):
+            raise ValueError("Use a dedicated source folder")
         if base.is_file():
             yield base
         else:
@@ -104,36 +124,193 @@ def _paths(project):
                     yield file
 
 
-def index_materials(project: Path) -> list[dict]:
-    """Extract once per content version. Keep documents off the board and out of prompts."""
+def _catalog(project):
+    path = project / "materials.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"files": []}
+
+
+def _kind(path):
+    return "document" if path.suffix.lower() in _DOCUMENTS else detect_media_type(path)
+
+
+def _entry(project, path, identity, kind, previous, aliases, unresolved):
+    cache = project / ".materials" / (identity + path.suffix.lower() + ".json")
+    preview = cache.parent / (identity + ".jpg")
+    row = {"path": str(path), "id": identity, "kind": kind, "aliases": aliases, "confirmed": False,
+           "version": previous.get("version", 0)}
+    try:
+        if kind == "unknown":
+            raise ValueError("Unsupported format")
+        if cache.is_file():
+            data = json.loads(cache.read_text(encoding="utf-8"))
+        else:
+            data = _extract(path, kind)
+        if kind != "document" and ("features" not in data or not preview.is_file()):
+            analyze_media(path, kind, data, preview)
+            _write(cache, data)
+        elif not cache.is_file():
+            _write(cache, data)
+        role, tags = classify([path.name, *[Path(n).name for n in aliases]], kind, data, unresolved)
+        if previous.get("decision") or previous.get("suggestion"):
+            role = previous.get("decision") or previous["suggestion"]
+            row.update({k: previous[k] for k in ("confirmed", "decision", "suggestion") if k in previous})
+        row.update(cache=str(cache.relative_to(project)), parts=len(data.get("parts", [])),
+                   probe=data.get("technical_probe", {}), risks=data.get("quality_risks", []),
+                   features=data.get("features", {}), tags=tags, role=role,
+                   use="evidence" if role == "evidence" else "asset" if role in INCLUDE else role)
+    except Exception as exc:
+        # Parser libraries use unrelated exception classes. Never expose paths or
+        # extracted document text in the public error string.
+        reason = "Unsupported file type" if kind == "unknown" else "Unreadable file or no extractable content"
+        row.update(role="invalid", use="invalid", parts=0, probe={}, tags=[],
+                   risks=[reason], error=type(exc).__name__)
+    return row
+
+
+def index_materials(project: Path, roots=None) -> list[dict]:
+    """Index designated files once per content version, keeping aliases and decisions."""
     project = project.resolve()
-    previous = inventory(project)
-    entries = []
-    for path in dict.fromkeys(_paths(project)):
-        suffix = path.suffix.lower()
-        kind = "document" if suffix in _DOCUMENTS else detect_media_type(path)
-        if not kind:
-            continue
-        identity = fingerprint(path)
-        cache = project / ".materials" / (identity + suffix + ".json")
-        if not cache.exists():
-            _write(cache, _extract(path, kind))
-        data = json.loads(cache.read_text(encoding="utf-8"))
-        entries.append({"path": str(path), "id": identity, "kind": kind,
-                        "use": "evidence" if kind == "document" else "asset",
-                        "cache": str(cache.relative_to(project)), "parts": len(data.get("parts", [])),
-                        "probe": data.get("technical_probe", {}), "risks": data.get("quality_risks", [])})
-    if previous:
-        prior = {row["id"] for row in previous}
-        removed = prior - {row["id"] for row in entries}
-        if removed:
-            _retire_changed_inputs(project, removed)
-    _write(project / "materials.json", {"files": entries})
-    return entries
+    plan = load_plan(project) if (project / PLAN).exists() else None
+    with _exclusive(project):
+        snapshot = _catalog(project)
+        if plan:
+            if roots is not None and [str(Path(p).resolve()) for p in roots] != plan.materials:
+                raise ValueError("Frozen material roots cannot change")
+            roots = plan.materials
+        roots = [str(Path(p).resolve()) for p in (roots if roots is not None else snapshot.get("roots", []))]
+        previous = {row["id"]: row for row in snapshot["files"]}
+        groups = {}
+        for path in dict.fromkeys(_paths(project, roots)):
+            try:
+                identity = fingerprint(path)
+            except OSError:
+                identity = digest(["unreadable", str(path)])
+            groups.setdefault(identity, []).append(path)
+        entries = []
+        for identity, paths in groups.items():
+            path = next((p for p in paths if _kind(p)), paths[0])
+            aliases = [str(p) for p in paths if p != path]
+            row = _entry(project, path, identity, _kind(path) or "unknown", previous.get(identity, {}),
+                         aliases, plan.unresolved_media if plan else "review")
+            entries.append(row)
+        current = {row["id"]: row for row in entries}
+        changed = {key for key, old in previous.items() if key not in current or
+                   old.get("role") != current[key]["role"] or old["path"] != current[key]["path"]}
+        if changed:
+            _retire_changed_inputs(project, changed)
+        _write(project / "materials.json", {"files": entries, "roots": roots})
+        return entries
+
+
+def set_role(project, identity, role, *, confirmed, version):
+    """An optimistic update changes usage metadata only. Never move an original."""
+    if role not in ROLES or role == "invalid" or type(confirmed) is not bool or type(version) is not int:
+        raise ValueError("Invalid material decision")
+    if role == "pending" and confirmed:
+        raise ValueError("Choose a role before confirming")
+    with _exclusive(project):
+        snapshot = _catalog(project)
+        row = next((item for item in snapshot["files"] if item["id"] == identity), None)
+        if not row or row.get("role") == "invalid":
+            raise ValueError("Unavailable material")
+        if version != row.get("version", 0):
+            raise CheckpointValidationError("Material was updated. Refresh before saving")
+        if role == "audio" and not row.get("features", {}).get("has_audio"):
+            raise ValueError("An audio or video file is required")
+        if role in {"footage", "brand"} and row["kind"] not in {"image", "video"}:
+            raise ValueError("An image or video is required")
+        if role == "evidence" and row["kind"] == "unknown":
+            raise ValueError("Unsupported evidence")
+        _resolve(project, identity, allow_excluded=True)
+        if (role, confirmed) != (row.get("role"), row.get("confirmed")):
+            _retire_changed_inputs(project, {identity})
+        row.update(role=role, decision=role, confirmed=confirmed, version=version+1,
+                   use="asset" if role in INCLUDE else role)
+        _write(project / "materials.json", snapshot)
+    return row
+
+
+def describe(project, identity, text, *, suggestion=None):
+    """Host observations are private. They cannot approve a file or replace user decisions."""
+    if not text.strip() or len(text) > 4000 or suggestion is not None and suggestion not in ROLES[:-1]:
+        raise ValueError("Expected a short description and a valid role")
+    with _exclusive(project):
+        snapshot = _catalog(project)
+        path, data = _resolve(project, identity)
+        row = next(item for item in snapshot["files"] if item["id"] == identity)
+        data["description"] = text
+        _, tags = classify([Path(row["path"]).name], row["kind"], data)
+        row.update(tags=tags, version=row.get("version", 0)+1)
+        if suggestion and not row.get("decision"):
+            if suggestion != row.get("role"):
+                _retire_changed_inputs(project, {identity})
+            row.update(role=suggestion, suggestion=suggestion, use="asset" if suggestion in INCLUDE else suggestion)
+        _write(path, data)
+        _write(project / "materials.json", snapshot)
+    return row
+
+
+def transcribe(project, identity, model):
+    """Store timecoded speech locally, with reuse across rescans."""
+    entry = next((e for e in inventory(project) if e["id"] == identity), None)
+    if not entry or not entry.get("features", {}).get("has_audio"):
+        raise ValueError("Expected an audio stream")
+    _, data = _resolve(project, identity)
+    if data.get("parts"):
+        return len(data["parts"])
+    parts = transcribe_local(Path(entry["path"]), Path(model))
+    if not parts:
+        raise ValueError("No speech detected")
+    with _exclusive(project):
+        path, data = _resolve(project, identity)
+        _write(path, {**data, "parts": parts})
+    index_materials(project)
+    return len(parts)
+
+
+def material_summary(project, plan=None):
+    entries = inventory(project)
+    counts = Counter(e.get("role", "pending") for e in entries)
+    usable = Counter(e["role"] for e in entries if e.get("confirmed") and e.get("role") in INCLUDE)
+    usable["evidence"] = counts["evidence"]
+    usable["reference"] = counts["reference"]
+    gaps = [role for role in (plan.material_needs if plan else []) if not usable[role]]
+    if plan and plan.materials and plan.method in {"provided_assets", "code_with_assets"} and not plan.material_needs:
+        if not usable["footage"] and not usable["brand"] and not gaps:
+            gaps.append("visual material")
+    return {"unique": len(entries), "roles": dict(counts), "duplicates": sum(len(e.get("aliases", [])) for e in entries),
+            "confirmed": sum(bool(e.get("confirmed")) for e in entries),
+            "needs_review": sum(not e.get("confirmed") and e.get("role") in INCLUDE | {"pending"} for e in entries),
+            "gaps": gaps}
+
+
+def approved_media_digest(project):
+    return digest(sorted((item["id"], item["role"]) for item in inventory(project)
+                         if item.get("confirmed") and item.get("role") in INCLUDE))
+
+
+def public_materials(project):
+    """Only local filenames, derived observations and decisions belong on Backlot."""
+    return [{**{k: e[k] for k in ("id", "kind", "tags", "role", "confirmed", "version", "parts", "features")
+                if k in e}, "name": Path(e["path"]).name, "copies": len(e.get("aliases", [])),
+             "role": e.get("role", "pending"), "risks": e.get("risks", []) if "role" in e else []}
+            for e in inventory(project)]
 
 
 def _retire_changed_inputs(project, removed):
     """Never validate a stale research checkpoint just to retire it."""
+    if not (project / PLAN).is_file():
+        # Fixed manifests have no declared material dependencies. Retire the
+        # affected asset step and later approvals on a changed media decision.
+        if (project / "project.json").is_file():
+            from lib.checkpoint import _archive_revision_stages, get_pipeline_stages
+            meta = json.loads((project / "project.json").read_text())
+            if meta.get("review_mode") == "multi-agent":
+                stages = get_pipeline_stages(meta["pipeline_type"], project)
+                target = next((s for s in stages if s in {"assets", "edit", "compose"}), None)
+                if target:
+                    _archive_revision_stages(project, stages, target, keep="")
+        return
     from lib.checkpoint import _archive_revision_stages
     plan = load_plan(project)
     stages = [step.name for step in plan.steps]
@@ -150,14 +327,15 @@ def _retire_changed_inputs(project, removed):
 
 
 def inventory(project):
-    path = project / "materials.json"
-    return json.loads(path.read_text(encoding="utf-8"))["files"] if path.exists() else []
+    return _catalog(project)["files"]
 
 
-def _resolve(project, identity):
+def _resolve(project, identity, *, allow_excluded=False):
     entry = next((e for e in inventory(project) if e["id"] == identity), None)
     if not entry or not Path(entry["path"]).is_file() or fingerprint(Path(entry["path"])) != identity:
         raise CheckpointValidationError("Unknown or changed material. Re-index the source")
+    if entry.get("role") == "invalid" or entry.get("role") == "excluded" and not allow_excluded:
+        raise CheckpointValidationError("Material unavailable for use")
     path = (project / entry["cache"]).resolve()
     if not path.is_relative_to((project / ".materials").resolve()):
         raise ValueError("Invalid cache reference")
@@ -168,19 +346,21 @@ def excerpt(project, identity, *, query="", start=0, limit=6):
     """Bounded excerpts and cached host annotations, with original locators."""
     _, data = _resolve(project, identity)
     parts = [row for row in data.get("parts", []) if query.casefold() in row["text"].casefold()]
-    return {"notes": data.get("notes", "")[:1200], "matches": len(parts),
+    return {"description": data.get("description", "")[:1200], "notes": data.get("notes", "")[:1200], "matches": len(parts),
             "parts": [{**part, "text": part["text"][:1600]} for part in parts[start:start+min(20, max(0, limit))]]}
 
 
 def annotate(project, identity, notes):
     """Cache host observations/transcript against the exact media bytes."""
-    path, data = _resolve(project, identity)
-    _write(path, {**data, "notes": notes})
+    with _exclusive(project):
+        path, data = _resolve(project, identity)
+        _write(path, {**data, "notes": notes})
 
 
 def validate_findings(project, notes):
     plan = load_plan(project)
     sources = {}
+    roles = {item["id"]: item.get("role", "evidence") for item in inventory(project)}
     rows = notes.get("findings") if isinstance(notes, dict) else None
     if not isinstance(rows, list) or not rows:
         raise CheckpointValidationError("Research requires findings")
@@ -192,8 +372,69 @@ def validate_findings(project, notes):
             if not plan.permissions.allow_web_search:
                 raise CheckpointValidationError("Web evidence is outside the approved scope")
         else:
+            if roles.get(row["source"]) != "evidence":
+                raise CheckpointValidationError("Research requires an evidence source")
             if row["source"] not in sources:
                 sources[row["source"]] = _resolve(project, row["source"])[1]
             data = sources[row["source"]]
             if "parts" in data and not any(p["locator"] == row["locator"] for p in data["parts"]):
                 raise CheckpointValidationError("Unknown document locator")
+
+
+def inspection_packet(project, identity):
+    """Bound the private handoff. A client can attach just the preview to a vision task."""
+    row = next((e for e in inventory(project) if e["id"] == identity), None)
+    if not row or row.get("role") in {"invalid", "excluded"}:
+        raise ValueError("Material unavailable")
+    packet = excerpt(project, identity, limit=3)
+    packet["name"] = Path(row["path"]).name
+    packet["instruction"] = (
+        "Inspect the attached preview and original evidence. Report the subject, usable details, "
+        "uncertainties and time ranges. Suggest one role. Never infer clearance.")
+    packet.update({k: row.get(k) for k in ("id", "kind", "role", "tags", "features", "risks", "confirmed")})
+    preview = project / ".materials" / (identity + ".jpg")
+    if preview.is_file():
+        packet["preview"] = str(preview)
+    return packet
+
+
+def verify_materials(project, plan):
+    """Configured, required roles must be present before final submission."""
+    if not plan.materials and not plan.material_needs:
+        return
+    gaps = material_summary(project, plan)["gaps"]
+    if gaps:
+        raise CheckpointValidationError("Missing or unconfirmed materials: " + ", ".join(gaps))
+    for entry in inventory(project):
+        if entry.get("confirmed") and entry.get("role") in INCLUDE:
+            _resolve(project, entry["id"])
+
+
+def check_media_inputs(project, name, inputs):
+    """Never substitute reference, pending or excluded media for approved footage."""
+    if not (project / "materials.json").exists():
+        return
+    entries = {str(Path(p).resolve()): row for row in inventory(project)
+               for p in [row["path"], *row.get("aliases", [])]}
+    inspect_only = name in {"audio_probe", "frame_sampler", "scene_detect", "transcriber", "video_analyzer"}
+    def visit(value):
+        if isinstance(value, dict):
+            for item in value.values():
+                visit(item)
+        elif isinstance(value, (tuple, list)):
+            for item in value:
+                visit(item)
+        elif isinstance(value, (str, Path)) and value and len(str(value)) < 4096 and "\0" not in str(value):
+            try:
+                path = Path(value).resolve()
+            except (OSError, RuntimeError):
+                return
+            row = entries.get(str(path))
+            if row:
+                role = row.get("role")
+                if role in {"excluded", "invalid"} or not inspect_only and (
+                        role not in INCLUDE or not row.get("confirmed")):
+                    raise PermissionError(f"Material is not cleared for {name}: {path.name}")
+                if not path.is_file() or fingerprint(path) != row["id"]:
+                    raise PermissionError("Changed material. Refresh before use")
+    visit(inputs)

@@ -11,7 +11,9 @@ import yaml
 from lib.checkpoint import get_next_stage, init_project, read_checkpoint, write_checkpoint
 from lib.execution_limits import ProductionPaused, status
 from lib.export_probe import probe_output
-from lib.material_inventory import excerpt, index_materials, inventory
+from lib.material_inventory import (
+    describe, excerpt, index_materials, inspection_packet, inventory, material_summary, set_role, transcribe,
+)
 from lib.paths import PROJECTS_DIR
 from lib.production_plan import DYNAMIC, Plan, catalog, load_plan, step_for
 from lib.production_policy import preflight_plan, project_scope
@@ -41,11 +43,16 @@ def next_action(project: Path) -> dict:
     if pipeline in DYNAMIC:
         plan = load_plan(project)
         result["permissions"] = plan.permissions.model_dump()
+        result["skill_contracts"] = spec["skill_contracts"]
         result["research"] = plan.research
         result["method"] = plan.method
         result["runtime"] = plan.runtime
         result["audience"] = plan.audience
         result["success_test"] = plan.success_test
+    if (project / "materials.json").exists():
+        result["materials"] = material_summary(project, plan if pipeline in DYNAMIC else None)
+        if stage == "compose" and result["materials"]["gaps"] and action in {"start", "revise"}:
+            result["action"] = "review_materials"
     return result
 
 
@@ -64,8 +71,13 @@ def _read(path):
 
 
 def run(args):
+    if args.command == "intake":
+        from lib.intake import Intake
+        return Intake.model_validate(_read(args.path)).prepare()
     if args.command == "catalog":
-        return catalog()
+        if args.skill:
+            return catalog()[args.skill]
+        return {key: entry["use"] for key, entry in catalog().items()}
     if args.command == "schema":
         return Plan.model_json_schema()
     if args.command == "probe":
@@ -77,15 +89,35 @@ def run(args):
     if Path(args.project).name != args.project or args.project in {"", ".", ".."}:
         raise ValueError("Expected a project ID")
     project = PROJECTS_DIR / args.project
+    if args.command == "scan":
+        index_materials(project, args.roots)
+        return material_summary(project)
+    if args.command == "inspect":
+        return inspection_packet(project, args.identity)
+    if args.command == "describe":
+        return describe(project, args.identity, args.text, suggestion=args.role)
+    if args.command == "decide":
+        return set_role(project, args.identity, args.role, confirmed=args.confirm, version=args.version)
+    if args.command == "transcribe":
+        return {"segments": transcribe(project, args.identity, args.model)}
     if args.command == "init":
-        plan = Plan.model_validate(_read(args.plan)) if args.plan else None
+        from lib.intake import Intake
+        if args.intake and not args.plan:
+            raise ValueError("Intake binding requires an Auto or Direct plan")
+        if args.intake:
+            plan = Intake.model_validate(_read(args.intake)).apply(_read(args.plan))
+        else:
+            plan = Plan.model_validate(_read(args.plan)) if args.plan else None
         project = init_project(args.project, title=args.title or args.project, production_plan=plan,
                                pipeline_type=args.pipeline)
-        if plan and plan.materials:
+        if plan and (plan.materials or (project / "materials.json").exists()):
             index_materials(project)
         return next_action(project)
     if args.command == "materials":
-        return index_materials(project) if args.refresh else inventory(project)
+        rows = index_materials(project) if args.refresh else inventory(project)
+        if args.role:
+            rows = [row for row in rows if row.get("role") == args.role]
+        return rows[args.start:args.start+args.limit]
     if args.command == "excerpt":
         return excerpt(project, args.identity, query=args.query, start=args.start)
     if args.command == "tool":
@@ -114,21 +146,41 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("catalog")
+    sub.add_parser("catalog").add_argument("--skill")
     sub.add_parser("schema")
-    for name in ("check", "probe"):
+    for name in ("check", "probe", "intake"):
         sub.add_parser(name).add_argument("path")
     init = sub.add_parser("init")
     init.add_argument("project")
     init.add_argument("--title")
+    init.add_argument("--intake", help="Bind resolved answers and reject conflicting plan terms")
     source = init.add_mutually_exclusive_group(required=True)
     source.add_argument("--plan", help="YAML or JSON path, or - for standard input")
     source.add_argument("--pipeline", help="Existing fixed pipeline name")
+    scan = sub.add_parser("scan", help="Inspect designated folders before planning or in fixed mode")
+    scan.add_argument("project")
+    scan.add_argument("roots", nargs="+")
+    for name in ("inspect", "describe", "decide", "transcribe"):
+        cmd = sub.add_parser(name)
+        cmd.add_argument("project")
+        cmd.add_argument("identity")
+        if name == "describe":
+            cmd.add_argument("text")
+            cmd.add_argument("--role")
+        if name == "decide":
+            cmd.add_argument("role")
+            cmd.add_argument("--version", type=int, required=True)
+            cmd.add_argument("--confirm", action="store_true")
+        if name == "transcribe":
+            cmd.add_argument("--model", required=True)
     for name in ("status", "start", "save", "materials", "excerpt", "tool"):
         cmd = sub.add_parser(name)
         cmd.add_argument("project")
         if name == "materials":
             cmd.add_argument("--refresh", action="store_true")
+            cmd.add_argument("--role")
+            cmd.add_argument("--start", type=int, default=0)
+            cmd.add_argument("--limit", type=int, default=50)
         if name == "excerpt":
             cmd.add_argument("identity")
             cmd.add_argument("--start", type=int, default=0)

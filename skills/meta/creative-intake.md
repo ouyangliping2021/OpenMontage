@@ -1,87 +1,45 @@
-# Creative Intake
+# Adaptive creative intake
 
-Before the first stage, use the request, supplied material and prior user
-decisions to identify intent and audience. Ask when an ambiguity would
-change the treatment, acceptance test, risk or spend. For low-impact gaps,
-state a reversible assumption, mark it as inferred and confirm it at the
-existing plan gate. Never infer consent, rights or permission to spend.
+The coordinator resolves consequential unknowns before planning, in any mode.
+First read the user's request and prior answers. Inspect designated material with
+[materials](materials.md). Use [reference analysis](video-reference-analyst.md)
+for inspiration. A reference does not establish permission to reuse it.
 
-## Intake topics
+## Choose only consequential questions
 
-1. **Purpose**: What is this video FOR? (educate, sell, inspire, document, entertain)
-2. **Audience**: Who will watch it? (age, expertise, context — "my team" vs "YouTube public")
-3. **Platform**: Where will it live? (YouTube, internal Slack, social media, presentation, website)
-4. **Tone**: What should it FEEL like? (serious, playful, cinematic, raw, warm, provocative)
-5. **References**: Any videos you admire or want this to feel like?
-6. **Outcome**: What should the viewer DO or FEEL after watching?
-7. **Constraints**: Budget ceiling? Timeline? Must-include content?
+Infer reversible details and disclose them under `assumptions`. Never infer
+rights, paid usage, permission to upload or willingness to publish. Skip intake
+questions for a precise trim or format conversion. For a vague topic, ask about
+intent and audience first. Add a question on method, sources, rights or budget
+only if it changes the work. A precise existing answer always wins.
 
-## How to Ask
+## Dispatch the real native tool
 
-Don't dump all 7 questions at once. Start with purpose and audience,
-then let the conversation flow. Fill in gaps naturally.
+1. Prepare a small YAML or JSON file like [this example](../../examples/production/intake.yaml).
+   Record the exact request. Put stated facts in `known`, explicit replies in
+   `answers`, only consequential gaps in `ask`, and ONLY currently callable tool
+   names in `available_tools`. Use `precise_edit: true` for fully specified edits.
+   With no `ask` the default gaps are intent and audience. Use `ask: []` when none
+   remain. The host understands the conversation and chooses these fields.
+2. Run `python -m lib.production intake BRIEF.yaml`. When action is `ask`, invoke
+   the reported native tool ONCE with its `arguments` unchanged. MiniMax Code
+   uses `ask_user` in questionnaire mode. Claude Code uses `AskUserQuestion`.
+   Codex can expose `request_user_input` or `request_user_input_async`.
+   The CLI prepares arguments only. Printing them cannot show a questionnaire.
+   If tool is null, ask the returned questions in chat. Translate choices for
+   another language. Users may type alternatives.
+3. Wait for actual replies. A queued request, timeout, skip or suggested default
+   does not grant consent. Write actual choices into `answers` keyed by field ID.
+   Use the option ID or exact label. Preserve free text for intent and audience.
+   For a custom constraint, translate it to an equal or stricter supported policy
+   and preserve its original wording in plan constraints. Ask if unclear.
+   Repeat until `ready`. Do not ask answered questions again.
+4. Carry the returned brief into the plan. For Auto and Direct use
+   `python -m lib.production init ID --plan PLAN.yaml --intake BRIEF.yaml`.
+   This checks unresolved questions, intent, audience, sources, method and budget.
+   Preserve constraints for fixed pipelines in the EP brief and handoffs.
+   A cost ceiling or authorization to send data requires a separate explicit
+   decision. Keep paid and external operations disabled until then.
 
-If the user gives a detailed brief, skip questions they've already answered.
-
-Identify what the user has already told you. If they said "I want a
-cinematic brand film for Instagram," you already have purpose (inspire/sell),
-platform (Instagram), and tone (cinematic). Ask what's missing.
-
-## Handling Vague Briefs
-
-When the user says something like "make me a video about X":
-
-1. Acknowledge the topic — show you understood.
-2. If the gap changes the direction, ask the single most important question first (usually purpose or audience).
-3. Based on their answer, ask the next most important gap.
-4. Stop asking when you have enough to start research. You don't need perfect answers — research will fill in details.
-
-## Handling Detailed Briefs
-
-When the user provides a multi-paragraph brief or a document:
-
-1. Summarize what you understood (1-2 sentences).
-2. Call out any gaps: "I have a clear picture of the audience and tone, but I'd love to know — is there a specific outcome you're hoping for?"
-3. Confirm the platform and constraints if not stated.
-
-## Output
-
-Produce an `intake_brief` (informal, not schema-validated) that the
-research stage uses as its starting context. Include:
-
-- Direct quotes from the user where their language reveals intent
-- Explicit answers to each of the 7 questions (mark any that were inferred vs stated)
-- Any reference videos/images the user mentioned
-- Constraints that must be honored (budget, timeline, must-include)
-
-The intake_brief is passed as context to the research-director, not as a
-formal artifact. It exists to prevent the research stage from inventing
-intent that the user never expressed.
-
-## Handling Reference Video Input
-
-When the user provides a video URL or file as their starting point:
-
-1. **Read the video-reference-analyst skill** (`skills/meta/video-reference-analyst.md`)
-   and follow its protocol. Do not proceed with standard creative intake.
-
-2. The VideoAnalysisBrief replaces the need for most intake questions — it provides
-   tone, structure, pacing, audience signals, and style information directly from the
-   reference.
-
-3. The remaining intake questions are:
-   - What topic/subject for YOUR version? (if different from reference)
-   - How long?
-   - Narration yes/no?
-   - Budget ceiling?
-
-4. Do NOT ask "what should it feel like?" — the reference video IS the answer to that
-   question. Extract tone from the VideoAnalysisBrief instead.
-
-## What NOT To Do
-
-- Do not present a numbered survey. This is a conversation, not a form.
-- Do not ask questions the user already answered in their initial message.
-- Do not delay production unnecessarily — if the brief is clear, move on.
-- Do not invent answers for questions the user didn't address. Mark them as "not specified" and let the research stage handle ambiguity.
-- Do not assume the user wants an explainer. Many users want cinematic, animation, or source-led work. Listen for signals.
+Pass only the brief and scoped decisions to production roles. Never attach
+conversation history or ask for intake from a blind reviewer.

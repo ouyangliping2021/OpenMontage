@@ -1,5 +1,7 @@
 # Commercial Product Video — Production Guidance
 
+> Auto / Direct. Use the approved product information and step outputs. Skip fixed proposal and director references. Use only permitted original media or code when generation is disabled.
+
 ## When to Use
 
 Use when a physical-product commercial, launch film, or promo needs generated shots of a specific SKU. Translate the supplied brief into a visual treatment, reference-controlled motion, and an editable sequence that preserves the product through the final cut.

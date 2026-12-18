@@ -1,21 +1,498 @@
-# Compact index. Paths are relative to skills/. The host loads only selected entries.
-intake: {skill: meta/creative-intake, use: Resolve intent and consequential unknowns}
-materials: {skill: meta/materials, use: Read user documents and inspect media, tools: [audio_probe, frame_sampler, scene_detect, transcriber]}
-research: {skill: meta/adaptive-research, use: Verify a specific knowledge gap, tools: [web_search, web_fetch]}
-strategy: {skill: meta/creative-strategy, use: Compare ways to achieve the audience effect}
-script: {skill: creative/storytelling, use: Narration and dramatic structure}
-scenes: {skill: meta/production-method, use: Select a method for each beat}
-cinematography: {skill: creative/cinematic, use: Framing and shot language}
-stock: {skill: creative/stock-sourcing-usage, use: Retrieve licensed footage, tools: [corpus_builder, clip_search]}
-images: {skill: creative/image-gen-usage, use: Create illustrations, tools: [image_selector]}
-video: {skill: creative/video-gen-prompting, use: Generate continuous motion, tools: [video_selector]}
-code: {skill: meta/bespoke-composition, use: Author React or HTML motion, tools: [video_compose, hyperframes_compose]}
-animation: {skill: meta/animation-runtime-selector, use: Programmatic movement and timing, tools: [math_animate, threejs_world]}
-math: {skill: creative/manim-usage, use: Mathematical proof and geometry, tools: [math_animate]}
-data: {skill: creative/data-visualization, use: Charts and diagrams, tools: [diagram_gen, code_snippet]}
-world: {skill: creative/3d-world-generation, use: Build a 3D scene, tools: [blender_world, threejs_world]}
-capture: {skill: creative/screen-recording, use: Demonstrate a real application, tools: [screen_capture_selector]}
-audio: {skill: creative/sound-design, use: Voice and audio mix, tools: [tts_selector, music_gen, audio_mixer, audio_enhance]}
-edit: {skill: creative/video-editing, use: Arrange existing media, tools: [video_trimmer, video_stitch, color_grade, subtitle_gen]}
-compose: {skill: meta/adaptive-production, use: Render or verify a finished export, tools: [video_compose, hyperframes_compose, audio_probe, frame_sampler, composition_validator]}
-review: {skill: meta/independent-reviewer, use: Verify evidence in a fresh session, tools: [frame_sampler, audio_probe]}
+# Reusable skills. Inputs and outputs describe the task, never mandatory stage names.
+intake:
+  skill: meta/creative-intake
+  use: Resolve intent and consequential unknowns
+  category: capability
+  inputs: Request and available context
+  output: Brief and open decisions
+  verify: Separate assumptions from user instructions
+materials:
+  skill: meta/materials
+  use: Read user documents and inspect media
+  tools:
+  - audio_probe
+  - frame_sampler
+  - scene_detect
+  - transcriber
+  category: capability
+  inputs: Designated roots
+  output: Content IDs and usage decisions
+  verify: Check originals and unresolved rights
+  requires: allow_existing_assets
+research:
+  skill: meta/adaptive-research
+  use: Verify a specific knowledge gap
+  tools:
+  - web_search
+  - web_fetch
+  category: capability
+  inputs: Specific evidence gap
+  output: Cited findings
+  verify: Reopen decisive sources and locators
+strategy:
+  skill: meta/creative-strategy
+  use: Compare ways to achieve the audience effect
+  category: method
+  inputs: Audience and constraints
+  output: Strength and observable test
+  verify: Compare feasible treatments
+script:
+  skill: creative/storytelling
+  use: Narration and dramatic structure
+  category: capability
+  inputs: Intent and verified facts
+  output: Narration or beats
+  verify: Time a read and verify claims
+scenes:
+  skill: meta/production-method
+  use: Select a method for each beat
+  category: method
+  inputs: Beats and available assets
+  output: Methods by beat
+  verify: Check fidelity and feasibility
+cinematography:
+  skill: creative/cinematic
+  use: Framing and shot language
+  category: capability
+  inputs: Visual intent
+  output: Camera and framing choices
+  verify: Inspect subject continuity
+stock:
+  skill: creative/stock-sourcing-usage
+  use: Retrieve licensed footage
+  tools:
+  - corpus_builder
+  - clip_search
+  category: method
+  inputs: Missing shot and license scope
+  output: Footage shortlist
+  verify: Verify licenses and attribution
+  requires: allow_stock_media
+images:
+  skill: creative/image-gen-usage
+  use: Create illustrations
+  tools:
+  - image_selector
+  category: capability
+  inputs: Authorized image brief
+  output: Illustrations
+  verify: Inspect anatomy and continuity
+  requires: allow_image_generation
+video:
+  skill: creative/video-gen-prompting
+  use: Generate continuous motion
+  tools:
+  - video_selector
+  category: capability
+  inputs: Authorized movement brief
+  output: Motion clips
+  verify: Review temporal coherence
+  requires: allow_video_generation
+code:
+  skill: meta/bespoke-composition
+  use: Author React or HTML motion
+  tools:
+  - video_compose
+  - hyperframes_compose
+  category: method
+  inputs: Visual design and runtime
+  output: Composition source and render
+  verify: Check timed frames and reproducibility
+  requires: allow_code_animation
+animation:
+  skill: meta/animation-runtime-selector
+  use: Programmatic movement and timing
+  tools:
+  - math_animate
+  - threejs_world
+  category: method
+  inputs: Motion needs and runtime constraints
+  output: Animation approach
+  verify: Test the hardest movement
+  requires: allow_code_animation
+math:
+  skill: creative/manim-usage
+  use: Mathematical proof and geometry
+  tools:
+  - math_animate
+  category: method
+  inputs: Equation or construction
+  output: Mathematical animation
+  verify: Check each transformation
+  requires: allow_code_animation
+data:
+  skill: creative/data-visualization
+  use: Charts and diagrams
+  tools:
+  - diagram_gen
+  - code_snippet
+  category: capability
+  inputs: Verified figures and units
+  output: Chart design
+  verify: Recompute values and read at display size
+world:
+  skill: creative/3d-world-generation
+  use: Build a 3D scene
+  tools:
+  - blender_world
+  - threejs_world
+  category: method
+  inputs: Spatial brief
+  output: 3D scene
+  verify: Inspect scale and camera motion
+  requires: allow_code_animation
+capture:
+  skill: creative/screen-recording
+  use: Demonstrate a real application
+  tools:
+  - screen_capture_selector
+  category: method
+  inputs: Authorized app and demonstration
+  output: Screen recording
+  verify: Check legibility and private data
+  requires: allow_existing_assets
+audio:
+  skill: creative/sound-design
+  use: Voice and audio mix
+  tools:
+  - tts_selector
+  - music_gen
+  - audio_mixer
+  - audio_enhance
+  category: capability
+  inputs: Sound intent and available stems
+  output: Sound mix
+  verify: Listen for clipping and masking
+edit:
+  skill: creative/video-editing
+  use: Arrange existing media
+  tools:
+  - video_trimmer
+  - video_stitch
+  - color_grade
+  - subtitle_gen
+  category: method
+  inputs: Usable footage
+  output: Timeline or trim
+  verify: Check cuts and sync
+compose:
+  skill: meta/adaptive-production
+  use: Render or verify a finished export
+  tools:
+  - video_compose
+  - hyperframes_compose
+  - audio_probe
+  - frame_sampler
+  - composition_validator
+  category: method
+  inputs: Timeline or existing export
+  output: Render report and review
+  verify: Probe and view the actual output
+review:
+  skill: meta/independent-reviewer
+  use: Verify evidence in a fresh session
+  tools:
+  - frame_sampler
+  - audio_probe
+  category: capability
+  inputs: Frozen packet and evidence
+  output: Independent findings
+  verify: Test counterexamples and all criteria
+drawing:
+  skill: creative/animated-drawing
+  use: Animate a drawing
+  category: method
+  inputs: Artwork and gesture
+  output: Drawn animation
+  verify: Inspect silhouette and poses
+  requires: allow_code_animation
+motion:
+  skill: creative/animation-pipeline
+  use: Design motion graphics
+  category: method
+  inputs: Key positions and durations
+  output: Motion design
+  verify: Check easing and readability
+  requires: allow_code_animation
+cutout:
+  skill: creative/bg-remove-usage
+  use: Isolate a subject
+  category: capability
+  inputs: Approved foreground image
+  output: Alpha image
+  verify: Inspect edges at full size
+  tools:
+  - bg_remove
+  requires: allow_existing_assets
+broll:
+  skill: creative/broll-planning
+  use: Select supporting shots
+  category: capability
+  inputs: Narrative beats
+  output: Shot options
+  verify: Check relevance and provenance
+product:
+  skill: creative/commercial-product-video
+  use: Present a real product
+  category: method
+  inputs: Approved product references
+  output: Product treatment
+  verify: Compare identity and operation
+diagram:
+  skill: creative/diagram-gen-usage
+  use: Render a diagram
+  category: capability
+  inputs: Relationships and labels
+  output: Diagram
+  verify: Validate links and readability
+  tools:
+  - diagram_gen
+enhancement:
+  skill: creative/enhancement-strategy
+  use: Repair source defects
+  category: method
+  inputs: Source and observed defect
+  output: Restoration plan
+  verify: Compare to original
+face_restore:
+  skill: creative/face-restore-usage
+  use: Restore an approved portrait
+  category: capability
+  inputs: Permitted portrait
+  output: Restored portrait
+  verify: Check identity and texture
+  tools:
+  - face_restore
+  requires: allow_existing_assets
+image_provider:
+  skill: creative/image-provider-usage
+  use: Select an image provider
+  category: capability
+  inputs: Authorized visual requirements
+  output: Provider parameters
+  verify: Verify cost and reference support
+  tools:
+  - image_selector
+  requires: allow_image_generation
+ink:
+  skill: creative/ink-theater
+  use: Design ink animation
+  category: method
+  inputs: Visual metaphor
+  output: Ink composition
+  verify: Test silhouette contrast
+  requires: allow_code_animation
+lip_sync:
+  skill: creative/lip-sync-usage
+  use: Align approved speech and mouth motion
+  category: capability
+  inputs: Consented footage and speech
+  output: Synchronized shot
+  verify: Inspect phoneme timing
+  tools:
+  - lip_sync
+  requires: allow_video_generation
+long_form:
+  skill: creative/long-form
+  use: Structure longer narratives
+  category: method
+  inputs: Thesis and audience
+  output: Chapter outline
+  verify: Check payoffs and pacing
+music:
+  skill: creative/music-gen-usage
+  use: Generate a score
+  category: capability
+  inputs: Mood and permitted duration
+  output: Music cue
+  verify: Check transitions and rights
+  tools:
+  - music_gen
+  requires: allow_audio_generation
+scene_detect:
+  skill: creative/scene-detect-usage
+  use: Locate cuts
+  category: capability
+  inputs: Source footage
+  output: Cut times
+  verify: Verify boundary frames
+  tools:
+  - scene_detect
+  requires: allow_existing_assets
+short_form:
+  skill: creative/short-form
+  use: Tell a short story
+  category: method
+  inputs: Audience and duration
+  output: Short narrative
+  verify: Check first beat and payoff
+presenter:
+  skill: creative/talking-head-gen-usage
+  use: Produce a presenter segment
+  category: method
+  inputs: Approved likeness and speech
+  output: Presenter clip
+  verify: Inspect consent and sync
+  requires: allow_video_generation
+type:
+  skill: creative/typography
+  use: Set readable type
+  category: capability
+  inputs: Text and canvas
+  output: Type hierarchy
+  verify: Check contrast and safe area
+upscale:
+  skill: creative/upscale-usage
+  use: Increase resolution
+  category: capability
+  inputs: Original media
+  output: Upscaled asset
+  verify: Inspect detail and artifacts
+  tools:
+  - upscale
+stitch:
+  skill: creative/video-stitching
+  use: Join clips
+  category: capability
+  inputs: Ordered clips
+  output: Joined video
+  verify: Verify seam timing
+  tools:
+  - video_stitch
+understand:
+  skill: creative/video-understand-usage
+  use: Interpret footage
+  category: capability
+  inputs: Permitted footage
+  output: Timestamped observations
+  verify: Check against frames
+  tools:
+  - video_understand
+  requires: allow_existing_assets
+grade:
+  skill: core/color-grading
+  use: Match color
+  category: capability
+  inputs: Reference and footage
+  output: Graded footage
+  verify: Inspect skin tone and gamut
+  tools:
+  - color_grade
+ffmpeg:
+  skill: core/ffmpeg
+  use: Process media locally
+  category: method
+  inputs: Source and encoding target
+  output: Processed media
+  verify: Probe streams and duration
+hyperframes:
+  skill: core/hyperframes
+  use: Compose HTML motion
+  category: method
+  inputs: HTML design
+  output: Rendered composition
+  verify: Check browser timing
+  tools:
+  - hyperframes_compose
+  requires: allow_code_animation
+remotion:
+  skill: core/remotion
+  use: Compose React motion
+  category: method
+  inputs: React design
+  output: Rendered composition
+  verify: Inspect frame timing
+  tools:
+  - video_compose
+  requires: allow_code_animation
+subtitles:
+  skill: core/subtitle-sync
+  use: Align captions
+  category: capability
+  inputs: Transcript and timestamps
+  output: Timed captions
+  verify: Check sync and line breaks
+  tools:
+  - subtitle_gen
+speech:
+  skill: core/whisperx
+  use: Transcribe and align speech
+  category: capability
+  inputs: Authorized speech
+  output: Timed transcript
+  verify: Spot check against audio
+  tools:
+  - transcriber
+  requires: allow_existing_assets
+taste:
+  skill: meta/taste-direction
+  use: Set visual direction
+  category: capability
+  inputs: User preferences
+  output: Style rules
+  verify: Compare to references
+reference:
+  skill: meta/video-reference-analyst
+  use: Analyze a reference
+  category: capability
+  inputs: Inspiration video
+  output: Analysis brief
+  verify: Verify timed evidence
+  tools:
+  - video_analyzer
+  requires: allow_existing_assets
+voice:
+  skill: meta/voice-performance-director
+  use: Direct a performance
+  category: method
+  inputs: Narration and character
+  output: Voice directions
+  verify: Listen for phrasing
+grok_prompt:
+  skill: creative/prompting/grok-prompting
+  use: Prepare a grok prompt
+  category: capability
+  inputs: Authorized shot and model
+  output: Shot prompt
+  verify: Check provider constraints
+  requires: allow_video_generation
+hunyuan_prompt:
+  skill: creative/prompting/hunyuan-prompting
+  use: Prepare a hunyuan prompt
+  category: capability
+  inputs: Authorized shot and model
+  output: Shot prompt
+  verify: Check provider constraints
+  requires: allow_video_generation
+ltx_prompt:
+  skill: creative/prompting/ltx-prompting
+  use: Prepare a ltx prompt
+  category: capability
+  inputs: Authorized shot and model
+  output: Shot prompt
+  verify: Check provider constraints
+  requires: allow_video_generation
+seedance_prompt:
+  skill: creative/prompting/seedance-prompting
+  use: Prepare a seedance prompt
+  category: capability
+  inputs: Authorized shot and model
+  output: Shot prompt
+  verify: Check provider constraints
+  requires: allow_video_generation
+sora_prompt:
+  skill: creative/prompting/sora-prompting
+  use: Prepare a sora prompt
+  category: capability
+  inputs: Authorized shot and model
+  output: Shot prompt
+  verify: Check provider constraints
+  requires: allow_video_generation
+veo_prompt:
+  skill: creative/prompting/veo-prompting
+  use: Prepare a veo prompt
+  category: capability
+  inputs: Authorized shot and model
+  output: Shot prompt
+  verify: Check provider constraints
+  requires: allow_video_generation

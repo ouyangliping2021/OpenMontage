@@ -1,5 +1,7 @@
 # Cinematic Video Pipeline
 
+> Auto / Direct. Apply camera and composition guidance to the assigned beat. A named cinematic pipeline is optional.
+
 > Sources: No Film School editorial guides, StudioBinder filmmaking resources, Film Riot
 > production tutorials, CinematographyDB shot databases, Walter Murch "In the Blink of an Eye"
 

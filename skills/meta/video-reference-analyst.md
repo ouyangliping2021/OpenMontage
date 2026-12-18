@@ -1,5 +1,7 @@
 # Video Reference Analyst — Meta Skill
 
+> Auto / Direct. Return a concise reference analysis to the coordinator. For supplied footage use the materials guide. Do not start a pipeline, web search or proposal implicitly.
+
 ## When to Use
 
 When the user provides a video URL (YouTube, Shorts, Instagram, TikTok, or any URL)

@@ -442,7 +442,8 @@ def _local_record(project, stage, artifacts):
     plan = load_plan(project)
     parents = [_read_json_object(project / f"checkpoint_{name}.json").get("review", {}).get("packet_id")
                for name in plan.parents(stage)]
-    return {"kind": "local", "packet_id": digest([plan.model_dump(), stage, parents, artifacts])}
+    frozen = _read_json_object(project / PLAN)
+    return {"kind": "local", "packet_id": digest([frozen, stage, parents, artifacts])}
 
 
 def _verify_stage(project, checkpoint, inputs):

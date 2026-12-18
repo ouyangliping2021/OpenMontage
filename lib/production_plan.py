@@ -88,6 +88,8 @@ class Plan(Contract):
     permissions: Permissions = Field(default_factory=Permissions)
     limits: Limits = Field(default_factory=Limits)
     steps: list[Step] = Field(min_length=1)
+    material_needs: list[Literal["evidence", "footage", "reference", "brand", "audio"]] = Field(default_factory=list)
+    unresolved_media: Literal["reference", "exclude", "review"] = "review"
     materials: list[Text] = Field(default_factory=list)
     blind_review: bool | None = None
     duration_seconds: float | None = Field(default=None, gt=0)
@@ -123,12 +125,18 @@ class Plan(Contract):
             raise ValueError("The selected runtime requires code animation")
         if self.method.startswith("code_") and not p.allow_code_animation:
             raise ValueError("Code animation is disabled")
+        if self.material_needs and not self.materials:
+            raise ValueError("Declare material roots for required roles")
         if self.materials and not p.allow_existing_assets:
             raise ValueError("Provided materials are disabled")
         seen = set()
         for step in self.steps:
             if not set(step.skills) <= catalog().keys():
                 raise ValueError(f"Unknown skill in {step.name}")
+            for name in step.skills:
+                required = catalog()[name].get("requires")
+                if required and not getattr(p, required):
+                    raise ValueError(f"{name} is disabled by {required}")
             if set(step.inputs) - seen:
                 raise ValueError(f"Missing or forward inputs for {step.name}")
             if step.name in ("compose", "research"):
@@ -184,6 +192,8 @@ class Plan(Contract):
                 "human_approval_default": s.gate, "acceptance_challenge": s.goal,
                 "review_focus": [s.goal], "success_criteria": [self.success_test if final else s.goal],
                 "review": review, "blind": final and blind,
+                "skill_contracts": {key: {field: catalog()[key][field]
+                                         for field in ("inputs", "output", "verify")} for key in s.skills},
             })
         return {"name": self.mode, "stages": stages, "orchestration": {"mode": "multi-agent"}}
 

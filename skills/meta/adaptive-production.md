@@ -5,6 +5,12 @@ stay inside the assignment. The host alone handles planning and checkpoints.
 
 ## Choose the smallest sufficient plan
 
+For user materials apply [material intake](materials.md) before planning, including
+a local scan and subject review. Resolve important unknowns through
+[creative intake](creative-intake.md). Bind answers using `init --intake`.
+Check the selected step’s `skill_contracts`. For each ID rely on technique
+and verification, and ignore stage order or fixed artifact examples in its guide.
+
 Use the project goal, existing assets, audience and constraints. Do not add
 research, a proposal, script, shot list, generation or a separate edit unless
 it resolves a specific risk or produces a needed input. Combine related work.

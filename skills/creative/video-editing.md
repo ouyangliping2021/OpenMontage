@@ -1,5 +1,7 @@
 # Video Editing Skill
 
+> Auto / Direct. Deliver the requested edit or export. Build edit_decisions only when required by the composer or plan.
+
 ## When to Use
 
 Apply this skill when making editorial decisions for talking-head content:

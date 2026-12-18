@@ -154,6 +154,11 @@ def guarded(fn):
         if dynamic:
             plan = load_plan(project)
             check_tool(plan, tool, inputs)
+        from lib.material_inventory import check_media_inputs
+        try:
+            check_media_inputs(project, tool.name, inputs)
+        except PermissionError as exc:
+            raise PolicyDenied(str(exc)) from exc
         with project_scope(project):
             reservation = None
             if outer:

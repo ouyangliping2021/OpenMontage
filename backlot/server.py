@@ -2,13 +2,15 @@
 
 The watcher observes ``projects/`` with watchfiles; on any change it bumps a
 per-project version and wakes SSE subscribers, who tell the browser to
-refetch state. The server never writes to project directories.
+refetch state. Only same-origin material decisions can change project state.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import re
+import sqlite3
 import time
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -18,6 +20,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+
 
 from backlot.state import (
     PROJECTS_DIR,
@@ -27,6 +31,13 @@ from backlot.state import (
     series_from_disk,
     summarize_project,
 )
+
+class MaterialDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    role: str = Field(max_length=20)
+    confirmed: bool
+    version: int = Field(ge=0)
+
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
 THUMB_CACHE_DIR = REPO_ROOT / ".backlot" / "thumbs"
@@ -248,6 +259,35 @@ def create_app() -> FastAPI:
             "X-Accel-Buffering": "no",
         })
 
+    @app.get("/api/project/{project_id}/materials/{identity}/preview")
+    async def material_preview(project_id: str, identity: str):
+        project = _material_project(project_id, identity)
+        preview = project / ".materials" / (identity + ".jpg")
+        if preview.is_symlink() or not preview.is_file():
+            raise HTTPException(404, "No preview")
+        return FileResponse(preview, media_type="image/jpeg",
+                            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+    @app.post("/api/project/{project_id}/materials/{identity}")
+    async def decide_material(project_id: str, identity: str, decision: MaterialDecision, request: Request):
+        from lib.checkpoint import CheckpointValidationError
+        from lib.material_inventory import set_role
+
+        origin = f"{request.url.scheme}://{request.url.netloc}"
+        if (request.headers.get("origin") != origin or request.headers.get("x-backlot") != "material-decision"
+                or request.headers.get("content-type", "").split(";")[0] != "application/json"):
+            raise HTTPException(403, "Save material decisions from the local board")
+        project = _material_project(project_id, identity)
+        try:
+            row = await asyncio.to_thread(set_role, project, identity, **decision.model_dump())
+        except (CheckpointValidationError, OSError, sqlite3.Error) as exc:
+            raise HTTPException(409, "Material changed. Refresh the source and review again.") from exc
+        except ValueError as exc:
+            raise HTTPException(422, "This role is unavailable for that material") from exc
+        _invalidate_summary(project_id)
+        hub.publish(project_id)
+        return {"id": identity, "version": row["version"], "role": row["role"], "confirmed": row["confirmed"]}
+
     # ---- Thumbnails (downscaled, cached on disk) ------------------------
 
     @app.get("/thumb/{project_id}/{file_path:path}")
@@ -259,7 +299,7 @@ def create_app() -> FastAPI:
         except ValueError:
             raise HTTPException(status_code=403, detail="path escapes project")
         relative = target.relative_to(project_dir.resolve())
-        if (not target.is_file() or ".materials" in relative.parts
+        if (not target.is_file() or ".materials" in relative.parts or _private_source(project_dir, target)
                 or relative.name in {"materials.json", "production_plan.json"}
                 or relative.name.startswith("execution.sqlite3")):
             raise HTTPException(status_code=404, detail="media not found")
@@ -284,7 +324,7 @@ def create_app() -> FastAPI:
         except ValueError:
             raise HTTPException(status_code=403, detail="path escapes project")
         relative = target.relative_to(project_dir.resolve())
-        if (not target.is_file() or ".materials" in relative.parts
+        if (not target.is_file() or ".materials" in relative.parts or _private_source(project_dir, target)
                 or relative.name in {"materials.json", "production_plan.json"}
                 or relative.name.startswith("execution.sqlite3")):
             raise HTTPException(status_code=404, detail="media not found")
@@ -335,6 +375,27 @@ def _safe_project_dir(project_id: str) -> Path:
     if not project_dir.is_dir():
         raise HTTPException(status_code=404, detail=f"unknown project: {project_id}")
     return project_dir
+
+
+def _private_source(project, target):
+    if not (project / "materials.json").is_file():
+        return False
+    from lib.material_inventory import inventory
+    try:
+        return any(str(target) in (entry["path"], *entry.get("aliases", []))
+                   for entry in inventory(project))
+    except (OSError, ValueError, KeyError, TypeError):
+        return True
+
+
+def _material_project(project_id, identity):
+    from lib.material_inventory import inventory
+    project = _safe_project_dir(project_id)
+    if (not re.fullmatch("[0-9a-f]{64}", identity) or project.is_symlink()
+            or any((project / part).is_symlink() for part in (".materials", "materials.json", "history", "reviews"))
+            or not any(row["id"] == identity for row in inventory(project))):
+        raise HTTPException(404, "Unknown material")
+    return project
 
 
 def _sse(payload: dict) -> str:

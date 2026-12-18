@@ -1,5 +1,7 @@
 # 3D World Generation
 
+> Auto / Direct. Apply the spatial guidance to the current input and output names. Do not create missing fixed stages.
+
 Use this Layer 2 skill when an animation or cinematic project needs a real, continuous Three.js environment rather than a stack of stills or generated video clips.
 
 ## Capability route

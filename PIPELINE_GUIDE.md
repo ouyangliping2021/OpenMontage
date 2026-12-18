@@ -6,6 +6,11 @@ No fixed manifest requirements apply to a dynamic plan.
 
 ## Starting a fixed pipeline
 
+For an unclear request use [creative intake](skills/meta/creative-intake.md).
+For user files use [mixed material intake](skills/meta/materials.md) and the same
+Backlot usage decisions as Auto. Use the named manifest's actual stages and
+gates. Never substitute a reference-only item for cleared footage.
+
 1. **Identify the pipeline.** Use the selected name in `pipeline_defs/`.
 2. **Read the pipeline manifest.** `pipeline_defs/<pipeline>.yaml` — know the stages, tools, and quality gates.
 3. **Run preflight.** Discover available tools via the registry. Present the capability menu.

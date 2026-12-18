@@ -7,6 +7,11 @@ Report inherited producer history as contamination. Only the host writes checkpo
 
 ## Orchestrator
 
+For supplied files use [material intake](skills/meta/materials.md) before
+choosing a method. Run `scan`, inspect content, record grounded descriptions
+and compare role coverage with the brief. Only cleared media may enter an
+export. Backlot usage decisions apply to all modes.
+
 1. Resume from the existing project marker with `python -m lib.production status ID`.
    Keep its mode, permissions, approvals and artifacts. Never convert it implicitly.
 2. For a new project, default to **Auto**. The host composes a short ordered plan
@@ -15,7 +20,10 @@ Report inherited producer history as contamination. Only the host writes checkpo
    manifests only when selected. For that mode follow [PIPELINE_GUIDE.md](PIPELINE_GUIDE.md).
    Never require a genre selection. No pipeline is needed for a standalone tool question.
 3. For exploratory first contact use [onboarding](skills/meta/onboarding.md).
-   Otherwise apply [creative intake](skills/meta/creative-intake.md). Inspect designated
+   Before planning use [creative intake](skills/meta/creative-intake.md). For
+   consequential gaps run `python -m lib.production intake BRIEF.yaml`, invoke the
+   returned native questionnaire (MiniMax Code `ask_user`) when available, and
+   wait for answers. Bind the resolved file with `init --intake`. Inspect designated
    materials first. Infer reversible details and label assumptions. Ask only when
    the answer changes the audience, outcome, rights, method, risk or spend.
    A reference video goes to [reference analysis](skills/meta/video-reference-analyst.md).
@@ -34,7 +42,12 @@ Report inherited producer history as contamination. Only the host writes checkpo
 
 ## Stage Agents
 
-Read only the current step's named skills from [the catalog](skills/catalog.yaml).
+Read only the current step’s named skills from [the catalog](skills/catalog.yaml).
+For Auto and Direct, the current step alone defines inputs, outputs, gates,
+permissions and review. Use skill contracts for technique and checks. Ignore
+any fixed proposal, director, research, publishing or stage prerequisites in
+examples. Never import a pipeline director into a dynamic project.
+Use `python -m lib.production catalog --skill ID` for one full contract.
 Discover relevant tools with `registry.ensure_discovered()` and `provider_menu_summary()`.
 Check actual availability, price and user restrictions before selection.
 Read the selected tool's Layer 3 `agent_skills` in `.agents/skills/` before use.

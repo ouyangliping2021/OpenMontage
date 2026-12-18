@@ -1,0 +1,5 @@
+request: 帮我做一条人工智能视频
+available_tools: [ask_user]
+ask: [intent, audience, method]
+known: {budget: free}
+answers: {}

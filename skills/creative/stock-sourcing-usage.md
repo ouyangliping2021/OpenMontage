@@ -1,5 +1,7 @@
 # Stock Sourcing Usage for OpenMontage
 
+> Auto / Direct. Keep source, rights and attribution in the assigned output. The manifest below is optional. Retrieve only when stock and the relevant tools are authorized.
+
 > How to use the stock image and video tools effectively — query construction,
 > provider selection, license awareness, and integration with the asset pipeline.
 
@@ -94,7 +96,7 @@ Unlike AI generation, searching "ocean waves" twice returns the same results. If
 ### 6. Duration Filtering for Video
 Both stock video tools support `min_duration` and `max_duration` parameters. Use these to avoid downloading 30-second clips when you only need 4 seconds — it saves bandwidth and time.
 
-## Integration with Asset Pipeline
+## Fixed pipeline example — asset manifest
 
 Stock tools integrate exactly like generation tools. In the asset manifest:
 

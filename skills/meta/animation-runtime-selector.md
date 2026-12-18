@@ -1,5 +1,7 @@
 # Animation Runtime Selector
 
+> Auto / Direct. Use the locked plan runtime. If choosing before initialization, compare eligible runtimes and store the choice in the plan. Omit fixed proposal artifacts and director lookups.
+
 Meta-skill that answers two questions:
 
 1. **Which composition runtime should this video use?** — Remotion, HyperFrames, or FFmpeg.
@@ -49,7 +51,7 @@ Concretely, at the proposal stage:
 3. Wait for explicit user approval.
 4. Log the decision in `decision_log` with category
    `render_runtime_selection` and both runtimes in `options_considered`.
-5. Only then write `render_runtime` into `proposal_packet.production_plan`.
+5. For a fixed pipeline only, write `render_runtime` into `proposal_packet.production_plan`.
 
 A `render_runtime_selection` decision with only one option considered
 when both were available is a CRITICAL reviewer finding.
@@ -138,7 +140,7 @@ const easedValue = easeFn(t);
 
 For the full breakdown, read `.agents/skills/gsap-react/SKILL.md`.
 
-## Check against the pipeline's stage director
+## Fixed pipelines only — check the stage director
 
 Every pipeline's asset-director has animation-specific guidance. If you're in:
 - **animated-explainer** → read `skills/pipelines/explainer/asset-director.md` — it references the text/SVG options for kinetic typography

@@ -2,6 +2,11 @@
 
 For Auto or Direct start with [adaptive production](meta/adaptive-production.md) and [the compact catalog](catalog.yaml). Load only the skills for the current step.
 
+[Skill coverage and routing](../docs/SKILL_COVERAGE.md) lists all guides.
+Run `python -m lib.skill_audit` after changing a scope. Register new capabilities
+and methods in `skills/catalog.yaml` with inputs, output, checks and relevant
+permission flags. Register protocols separately in `lib/skill_audit.py`.
+
 > For the full agent onboarding guide, see [`AGENT_GUIDE.md`](../AGENT_GUIDE.md) in the project root.
 
 This file lists all available Layer 2 skills and documents the 3-layer knowledge architecture.

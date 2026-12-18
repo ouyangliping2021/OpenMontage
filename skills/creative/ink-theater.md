@@ -1,5 +1,7 @@
 # Ink Theater — hand-drawn "moving art" (creative skill)
 
+> Auto / Direct. Use the visual style within the assigned plan. Standalone examples do not change its steps or permissions.
+
 > Style id: `ink-sketch` · Engine: `ink-theater/ink-theater.js` · Runtime: HyperFrames (atelier)
 > Technique credit: inspired by Ian's `小黑/Xiaohei` MIT skill. Generic, English, motion-first.
 
@@ -53,7 +55,6 @@ For a character that walks / dances / etc., do NOT hand-author motion (sine curv
 - **Handwriting font: embed the FULL font, not a Google-Fonts subset woff2** (a `css2`-API subset is missing basic-latin → silent serif fallback everywhere). Use the bundled `ink-theater/assets/patrickhand.ttf` (`@font-face … format("truetype")`) on **HTML overlay `<div>`s** for captions/speech-balloons. No Google hot-link (breaks determinism). See `ink-theater/README.md` → "font gotcha".
 - Determinism: closed-form springs, seed-stepped boil off the timeline, no `repeat:-1`, seeded PRNG only.
 - One paused `gsap.timeline` on `window.__timelines`. Validate with `lint` + `snapshot` (read the contact-sheet) before render.
-- **Pipeline-exempt**: this is a style + engine on the `animation` / `character-animation` pipelines — NOT a Rule-Zero pipeline. Don't stall looking for an `.yaml` manifest.
 
 ## Reference builds
 

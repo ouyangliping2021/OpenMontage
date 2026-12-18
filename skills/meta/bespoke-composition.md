@@ -1,5 +1,7 @@
 # Bespoke Composition (Atelier Mode)
 
+> Auto / Direct. Author the composition from the assigned inputs. Use the plan’s actual gates and permitted runtime. A script, scene plan, asset gate and proposal apply only if declared. Skip instructions below that assume those stages.
+
 Meta-skill for **hand-authoring a composition from scratch** instead of assembling stock
 scene-types. This is the "hand-stitched every time" path: for hero pieces, every pixel of the
 look is written fresh so no two videos share a visual language.
@@ -226,7 +228,7 @@ registry (`src/components`, `src/Explainer`, etc.), and warns if `art_direction`
 - **Cost honesty.** Atelier costs more agent tokens and iteration than templated. Say so at proposal
   so the user opts in knowingly. Quality varies more without a stock baseline — mitigate with strong
   principle skills (above) and the distinctness review, not by reintroducing reuse.
-- **Checkpoint cadence.** Follow `skills/meta/checkpoint-protocol.md`: present script + scene plan
+- **Fixed pipeline checkpoint cadence only.** Follow `skills/meta/checkpoint-protocol.md`: present script + scene plan
   for approval BEFORE generating assets, then the **assets gate**, then a first-render checkpoint.
   Do not batch-generate ahead of sign-off, and **do not render a draft to earn the assets review** —
   the assets gate is held *before* compose (see below).

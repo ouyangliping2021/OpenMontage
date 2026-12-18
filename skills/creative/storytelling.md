@@ -1,5 +1,7 @@
 # Storytelling & Narrative Structure for Explainer Videos
 
+> Auto / Direct. Use the beats needed by the current output. Fixed script and scene_plan examples apply only if requested.
+
 > Sources: YouTube Creator Academy, Derek Muller PhD thesis (U. Sydney 2008), Kurzgesagt production
 > methodology (Philipp Dettmer), 3Blue1Brown (Grant Sanderson), Richard Mayer "Multimedia Learning"
 > (Cambridge UP, 2001/2020)

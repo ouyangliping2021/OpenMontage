@@ -1,5 +1,7 @@
 # HyperFrames Skill (Layer 2)
 
+> Auto / Direct. Honor plan.runtime and network permissions. Fixed proposal and edit handoffs apply only to named pipelines.
+
 This is the **OpenMontage-specific** guide to HyperFrames. It explains when
 OpenMontage pipelines should choose HyperFrames over Remotion, how OpenMontage
 artifacts map to HyperFrames project files, and how the compose stage drives

@@ -16,7 +16,7 @@ from pathlib import Path
 
 from lib.checkpoint import CheckpointValidationError, _enforce_stage_prerequisites
 from lib.pipeline_loader import get_stage_order
-from lib.production_plan import DYNAMIC, load_plan, manifest_for
+from lib.production_plan import DYNAMIC, PLAN, load_plan, manifest_for
 from lib.execution_limits import check_start, check_arbitration
 
 
@@ -103,6 +103,9 @@ class StageReview:
         self.pipeline = self.marker["pipeline_type"]
         manifest = manifest_for(self.project, self.pipeline)
         self.plan = load_plan(self.project) if self.pipeline in DYNAMIC else None
+        # Keep packets for projects frozen before material decisions verifiable.
+        self.bind_materials = bool(self.plan and self.plan.materials
+                                   and "unresolved_media" in _read(self.project / PLAN))
         self.order = get_stage_order(manifest)
         _require(stage in self.order, "unknown stage")
         self.stage = stage
@@ -154,6 +157,9 @@ class StageReview:
         scope = {}
         if self.plan:
             scope["plan_id"] = self.marker["plan_id"]
+            if self.bind_materials and (self.stage == "compose" or "meta/materials" in self.spec["skills"]):
+                from lib.material_inventory import approved_media_digest
+                scope["approved_media"] = approved_media_digest(self.project)
             scope["target"] = self.plan.model_dump(include={
                 "method", "runtime", "research", "core_strength", "success_test", "permissions",
                 "duration_seconds", "resolution", "require_audio",
@@ -210,6 +216,7 @@ class StageReview:
         })
         return {**deepcopy(packet), "criteria": deepcopy(criteria), "skill": self.spec["skill"],
                 "skills": self.spec.get("skills", [self.spec["skill"]]),
+                **({"skill_contracts": self.spec["skill_contracts"]} if self.plan else {}),
                 "produces": self.spec["produces"], "tools_available": self.spec.get("tools_available", [])}
 
     def _parents(self):
@@ -220,6 +227,9 @@ class StageReview:
         """Give the viewer neutral media handles. Keep the mapping with the coordinator."""
         if self.stage != "compose":
             return {}
+        if self.bind_materials:
+            from lib.material_inventory import verify_materials
+            verify_materials(self.project, self.plan)
         media = self.attempt / "media"
         if prepare:
             media.mkdir(exist_ok=True)
@@ -249,6 +259,10 @@ class StageReview:
     def submit(self, director, artifacts):
         contract = _read(self.attempt / "criteria.json")
         check_start(self.project, self.stage, resume=True)
+        if "approved_media" in contract["packet"]:
+            from lib.material_inventory import approved_media_digest
+            _require(approved_media_digest(self.project) == contract["packet"]["approved_media"],
+                     "material decisions changed, restart with the current inputs")
         if self.lean:
             _require(director is None, "Lean work belongs to the coordinator")
             director = contract["actor"]

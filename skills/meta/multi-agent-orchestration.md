@@ -8,6 +8,10 @@ read the manifest and EP skill and use all stages, including research and publis
 own QA and automated probes are useful prechecks. Only the independent
 reviewer may accept the work.
 
+For Auto and Direct a director reads the named reusable guides and
+`skill_contracts` in its packet. Follow only assigned outputs and checks.
+Fixed stage examples never create extra approvals, steps or permissions.
+
 ## Host dispatch
 
 Use the scoped roles below or the fixed manifest’s `orchestration` roles. The host coordinates each task through

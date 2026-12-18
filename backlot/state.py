@@ -711,6 +711,15 @@ def load_board_state(project_dir: Path) -> dict[str, Any]:
         if "remaining" in usage and not state["cost"] and (plan or usage["cost_usd"]):
             state["cost"] = {"total_spent_usd": usage["cost_usd"],
                              "budget_remaining_usd": max(0, usage["remaining"]["cost"])}
+    if (project_dir / "materials.json").is_file():
+        from lib.material_inventory import public_materials, material_summary
+        from lib.production_plan import load_plan
+        try:
+            source_plan = load_plan(project_dir) if plan and not plan.get("invalid") else None
+            state["materials"] = public_materials(project_dir)
+            state["material_summary"] = material_summary(project_dir, source_plan)
+        except (KeyError, TypeError, OSError, ValueError, AttributeError):
+            state["material_error"] = True
     state["poster"] = _find_poster(project_dir, state)
     return state
 

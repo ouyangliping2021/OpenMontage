@@ -395,3 +395,42 @@ def test_adaptive_plan_and_pause_on_backlot(staged_backlot_server):
                 page.get_by_text(plan["steps"][1]["goal"], exact=False).first.wait_for(timeout=2500)
         finally:
             browser.close()
+
+
+def test_backlot_material_confirmation_and_filter(staged_backlot_server):
+    import yaml
+    from PIL import Image
+    from lib.checkpoint import init_project
+    from lib.material_inventory import index_materials
+
+    root = backlot_screenshot_stage.STAGE_DIR
+    data = yaml.safe_load((backlot_screenshot_stage.REPO_ROOT / "examples/production/local.yaml").read_text())
+    name = "material-library"
+    folder = root / name / "inbox"
+    folder.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (720, 540), "teal").save(folder / "product.png")
+    (folder / "manual.md").write_text("PRIVATE DOCUMENT TEXT")
+    data["materials"] = [str(folder)]
+    project = init_project(name, title="Material test", pipeline_dir=root, production_plan=data)
+    index_materials(project)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            for width, action in [(390, "Confirm"), (1280, "Revoke")]:
+                page.set_viewport_size({"width": width, "height": 840})
+                page.goto(staged_backlot_server + f"/p/{name}?static=1", wait_until="networkidle")
+                page.locator(".materials-panel summary").click()
+                page.get_by_label("Filter materials").select_option("footage")
+                assert page.locator(".material-card").count() == 1
+                assert page.locator(".material-card img").evaluate("image => image.decode().then(() => image.naturalWidth > 0)")
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                page.get_by_role("button", name=action, exact=True).click()
+                page.get_by_text("Saved · product.png", exact=True).wait_for(timeout=4000)
+                assert "PRIVATE DOCUMENT TEXT" not in page.locator("body").inner_text()
+                page.get_by_label("Filter materials").select_option("all")
+                page.get_by_label("Search materials").fill("manual")
+                assert page.locator(".material-card").count() == 1
+                page.get_by_label("Search materials").fill("")
+        finally:
+            browser.close()

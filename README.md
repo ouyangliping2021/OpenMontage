@@ -351,6 +351,13 @@ Want more? See the full **[Prompt Gallery](PROMPT_GALLERY.md)** for tested promp
 
 ## Adaptive production
 
+[Feature checklist in Chinese](docs/FEATURES_zh-CN.md) · [Audited skill coverage](docs/SKILL_COVERAGE.md)
+
+Point the host to a mixed folder. It can scan before planning, review relevant
+evidence and ask only consequential questions using the available native tool.
+Use Project materials in Backlot to inspect previews and confirm or revoke
+usage. These decisions never grant spending, publication or stage approval.
+
 Describe the audience, desired result, available material and constraints in
 your host client. The host writes and executes the plan. Python validates
 contracts, records checkpoints and checks actual exports. No model is called

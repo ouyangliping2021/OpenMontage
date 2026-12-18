@@ -92,3 +92,8 @@ and [task receipts](https://github.com/MiniMax-AI/minimax-code/blob/main/package
 If native plugin agents are unavailable, use the [portable role protocol](multi-agent-orchestration.md#other-clients-including-custom-runners)
 only with verified isolation, permissions and distinct IDs. Record the
 actual dispatch mode. Never label a generic task as a scoped plugin agent.
+
+For unresolved choices, follow `skills/meta/creative-intake.md`. Include
+`ask_user` in available_tools only if exposed by this session. Call the
+actual `ask_user` with the questionnaire arguments from `python -m lib.production intake`.
+Wait for user answers. Fall back to direct conversation in noninteractive hosts.

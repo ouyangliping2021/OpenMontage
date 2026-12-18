@@ -1081,3 +1081,30 @@ body:not(.first) .approval-review { animation: none; }
 .rail.adaptive .stage { min-width: 96px; }
 .rail.adaptive .stage .name { white-space: normal; overflow-wrap: anywhere; text-align: center; }
 @media (max-width: 800px) { .plan-summary { grid-template-columns: 1fr; padding: 14px; } }
+
+.materials-panel {
+  margin-top: 12px; padding: 0 18px; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--surface); font-size: calc(12px * var(--fs-scale));
+}
+.materials-panel[open] { padding-bottom: 16px; }
+.materials-panel summary { cursor: pointer; padding: 15px 0; overflow-wrap: anywhere; }
+.materials-panel summary span { color: var(--text-2); display: inline-block; margin: 4px 12px 0; }
+.materials-panel p { line-height: 1.5; margin: 4px 0; color: var(--text-2); }
+.materials-panel .material-risk { color: var(--amber); }
+.materials-panel button, .materials-panel select, .materials-panel input {
+  font: inherit; background: var(--surface-2); color: var(--text); min-width: 0; max-width: 100%;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px;
+}
+.materials-panel button { cursor: pointer; color: var(--green); }
+.materials-panel button:disabled { cursor: default; opacity: .5; }
+.material-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; overflow-wrap: anywhere; }
+.material-controls span { color: var(--text-2); }
+.material-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); gap: 12px; }
+.material-card { display: flex; flex-direction: column; gap: 9px; background: var(--surface-2); padding: 12px; border-radius: 10px; min-width: 0; }
+.material-thumb { background: var(--media-bg); height: 100px; border-radius: 6px; overflow: hidden; display: grid; place-items: center; }
+.material-thumb img { width: 100%; height: 100px; object-fit: contain; }
+.material-file { font: 18px var(--mono); letter-spacing: .06em; color: #aebdd1; }
+.material-metadata { flex: 1; overflow-wrap: anywhere; }
+.material-action select { width: 100%; }
+.material-action div { display: flex; justify-content: space-between; align-items: center; gap: 6px; color: var(--text-2); margin-top: 8px; }
+.material-more { margin-top: 12px; }

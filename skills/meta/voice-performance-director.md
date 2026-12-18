@@ -1,5 +1,7 @@
 # Voice Performance Director
 
+> Auto / Direct. Deliver direction for the assigned lines. Use only permitted voices and audio tools.
+
 Use this meta skill whenever a pipeline will generate narration with TTS.
 
 The goal is to make generated narration sound directed, not merely read. Do not

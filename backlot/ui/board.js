@@ -160,6 +160,117 @@ function renderPlan(s) {
   return block;
 }
 
+// Material decisions are separate from production approvals. Keep edits across SSE refreshes.
+const materialRoles = {
+  evidence: "Evidence", footage: "Source footage", reference: "Reference only",
+  brand: "Brand asset", audio: "Audio", pending: "Needs review", excluded: "Excluded", invalid: "Unreadable",
+};
+const materialDrafts = new Map();
+let materialOpen = false, materialFilter = "all", materialQuery = "", materialLimit = 12;
+let materialNotice = "";
+
+function materialCard(item) {
+  const details = item.features || {};
+  const api = `/api/project/${encodedProjectId}/materials/${item.id}`;
+  const thumb = details.color || details.samples || details.sample_seconds
+    ? el("img", { loading: "lazy", alt: item.name, src: api + "/preview" })
+    : el("span", { class: "material-file" }, item.name.split(".").pop().slice(0, 8).toUpperCase());
+  const facts = [humanize(item.kind)];
+  if (item.parts) facts.push(`${item.parts} excerpts`);
+  if (details.duration) facts.push(fmtDuration(details.duration));
+  if (item.copies) facts.push(`+${item.copies} identical`);
+  const card = el("article", { class: "material-card" },
+    el("div", { class: "material-thumb" }, thumb),
+    el("div", { class: "material-metadata" }, el("b", {}, item.name),
+      el("p", {}, facts.join(" · ")),
+      el("p", {}, (item.tags || []).map(humanize).join(" · ")),
+      ...(item.risks || []).map(r => el("p", { class: "material-risk" }, r))));
+  if (item.role === "invalid") {
+    card.append(el("strong", { class: "material-risk" }, "Unavailable · skipped"));
+    return card;
+  }
+  const draft = materialDrafts.get(item.id);
+  const role = draft?.role || item.role;
+  const select = el("select", { "aria-label": "Usage for " + item.name });
+  for (const [id, label] of Object.entries(materialRoles)) {
+    if (id === "invalid" || (["footage", "brand"].includes(id) && !["image", "video"].includes(item.kind)) ||
+        (id === "audio" && !details.has_audio)) continue;
+    select.append(el("option", { value: id }, label));
+  }
+  select.value = role;
+  const status = el("span", {}, item.confirmed ? "Confirmed" : "Unconfirmed");
+  const button = el("button", { type: "button" });
+  function update() {
+    const unchanged = select.value === item.role;
+    button.textContent = select.value === "pending" ? "Save" : unchanged && item.confirmed ? "Revoke" : "Confirm";
+    button.disabled = unchanged && select.value === "pending";
+  }
+  select.onchange = () => {
+    materialDrafts.set(item.id, { role: select.value, version: draft?.version ?? item.version });
+    status.textContent = "Unsaved";
+    update();
+  };
+  update();
+  button.onclick = async () => {
+    const version = materialDrafts.get(item.id)?.version ?? item.version ?? 0;
+    const confirmed = select.value !== "pending" && !(select.value === item.role && item.confirmed);
+    button.disabled = select.disabled = true;
+    try {
+      const res = await fetch(api, {
+        method: "POST", headers: { "Content-Type": "application/json", "X-Backlot": "material-decision" },
+        body: JSON.stringify({ role: select.value, confirmed, version }),
+      });
+      materialNotice = res.ok ? `Saved · ${item.name}` : (await res.json()).detail;
+      materialDrafts.delete(item.id);
+      await refresh();
+    } catch {
+      status.textContent = "Check connection and refresh";
+      button.disabled = select.disabled = false;
+    }
+  };
+  card.append(el("div", { class: "material-action" }, select, el("div", {}, status, button)));
+  return card;
+}
+
+function renderMaterials(s) {
+  if (s.material_error) return el("div", { class: "notice" }, "Material index unavailable. Refresh the inventory.");
+  const summary = s.material_summary;
+  const section = el("details", { class: "materials-panel" });
+  section.open = materialOpen;
+  section.ontoggle = () => { if (section.isConnected) materialOpen = section.open; };
+  const counts = [`${summary.unique} unique`, `${summary.needs_review} to review`, `${summary.confirmed} confirmed`];
+  if (summary.duplicates) counts.push(`${summary.duplicates} duplicates`);
+  if (summary.roles.invalid) counts.push(`${summary.roles.invalid} skipped`);
+  section.append(el("summary", {}, el("strong", {}, "Project materials"), el("span", {}, counts.join(" · "))));
+  if (summary.gaps.length) section.append(el("p", { class: "material-risk" },
+    "Missing or awaiting confirmation · " + summary.gaps.map(humanize).join(", ")));
+  const filters = el("select", { "aria-label": "Filter materials" },
+    el("option", { value: "all" }, "All roles"),
+    el("option", { value: "review" }, "Unconfirmed"),
+    ...Object.entries(materialRoles).map(([id, label]) =>
+      el("option", { value: id }, `${label} (${summary.roles[id] || 0})`)));
+  filters.value = materialFilter;
+  const search = el("input", { type: "search", "aria-label": "Search materials", placeholder: "Filename or tag", value: materialQuery });
+  const grid = el("div", { class: "material-grid" });
+  const more = el("button", { type: "button", class: "material-more" }, "Show more");
+  function show() {
+    const items = s.materials.filter(item => (materialFilter === "all" ||
+      (materialFilter === "review" && !item.confirmed && item.role !== "invalid") || item.role === materialFilter) &&
+      [item.name, ...(item.tags || [])].join(" ").toLowerCase().includes(materialQuery.toLowerCase()));
+    grid.replaceChildren(...items.slice(0, materialLimit).map(materialCard));
+    if (!items.length) grid.append(el("p", {}, "No matching materials."));
+    more.hidden = items.length <= materialLimit;
+  }
+  search.oninput = () => { materialQuery = search.value; materialLimit = 12; show(); };
+  filters.onchange = () => { materialFilter = filters.value; materialLimit = 12; show(); };
+  more.onclick = () => { materialLimit += 12; show(); };
+  section.append(el("p", {}, "Confirm only cleared media. Usage changes reopen affected steps. Originals stay in place."),
+    el("div", { class: "material-controls" }, search, filters, el("span", { role: "status" }, materialNotice)),
+    grid, more);
+  show();
+  return section;
+}
+
 function renderRail(s) {
   const rail = el("nav", { class: s.production_plan ? "rail adaptive" : "rail" });
   let pendingIndex = 1;
@@ -1156,6 +1267,7 @@ function render() {
   app.innerHTML = "";
   app.append(renderSlate(s));
   if (!replay && (s.production_plan || s.execution?.paused)) app.append(renderPlan(s));
+  if (!replay && (s.material_summary || s.material_error)) app.append(renderMaterials(s));
   app.append(renderRail(s));
   const replayBar = renderReplayBar(state);
   if (replayBar) app.append(replayBar);

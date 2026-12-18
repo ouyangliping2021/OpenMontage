@@ -288,6 +288,10 @@ OpenMontage 会在提案阶段在 Remotion 和 HyperFrames 之间进行选择（
 
 ## 按需求制作视频
 
+[中文功能清单与使用示例](docs/FEATURES_zh-CN.md) · [逐项技能清单](docs/SKILL_COVERAGE.md)
+
+资料可以混放在同一目录。客户端先做本地扫描，重点检查与创作有关的内容，用原生问卷澄清关键歧义。Backlot 的 Project materials 面板可以查看预览、筛选、调整和确认用途。文件内容相同的副本共享一个决定。确认素材用途不会批准付费、上传、发布或阶段验收。
+
 在 MiniMax Code、Codex 等客户端里描述目标、观众、素材和限制就可以开始。用户无需编写 YAML。客户端负责规划和执行，Python 负责校验计划、保存进度和检查验收证据。
 
 | 模式 | 适合的任务 | 计划示例 |

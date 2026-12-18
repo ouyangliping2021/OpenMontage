@@ -254,3 +254,31 @@ class TestFindingsFixes:
         fake_video.write_bytes(b"\x00" * 4096)
         res = client.get("/thumb/vid/renders/final.mp4")
         assert res.status_code == 404  # never the raw video bytes (F-03)
+
+
+def test_material_decision_is_scoped_and_versioned(client, projects_root):
+    from lib.material_inventory import index_materials, inventory
+
+    project = _make_project(projects_root)
+    folder = project / "sources"
+    folder.mkdir()
+    original = folder / "product.png"
+    Image.new("RGB", (240, 240), "green").save(original)
+    before = original.read_bytes()
+    row, = index_materials(project, [folder])
+    url = f"/api/project/film/materials/{row['id']}"
+    headers = {"origin": "http://127.0.0.1:4750", "x-backlot": "material-decision"}
+    payload = {"role": "brand", "confirmed": True, "version": 0}
+    assert client.get(url + "/preview").headers["content-type"] == "image/jpeg"
+    assert client.get("/api/project/film/materials/" + "0"*64 + "/preview").status_code == 404
+    assert client.get("/media/film/" + row["cache"]).status_code == 404
+    assert client.get("/media/film/sources/product.png").status_code == 404
+    assert client.get("/thumb/film/sources/product.png").status_code == 404
+    assert client.post(url, json=payload).status_code == 403
+    assert client.post(url, json=payload, headers={**headers, "origin": "https://example.org"}).status_code == 403
+    assert client.post(url, json={**payload, "path": "new"}, headers=headers).status_code == 422
+    assert client.post(url, json={**payload, "role": "audio"}, headers=headers).status_code == 422
+    assert client.post(url, json=payload, headers=headers).status_code == 200
+    assert client.post(url, json=payload, headers=headers).status_code == 409
+    assert inventory(project)[0]["role"] == "brand"
+    assert original.read_bytes() == before
