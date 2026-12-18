@@ -18,3 +18,9 @@ watchfiles>=0.21
 
 websockets>=14.0       # Eleven v4 Turbo and realtime audio transports
 pythainlp>=5.0         # Thai word segmentation for karaoke captions
+
+# Local production materials (no service credentials or document uploads)
+pypdf>=6.9
+python-docx>=1.2
+openpyxl>=3.1.5
+defusedxml>=0.7.1

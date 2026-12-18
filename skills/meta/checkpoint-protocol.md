@@ -1,5 +1,9 @@
 # Checkpoint Protocol — Meta Skill
 
+> For Auto and Direct use [adaptive production](adaptive-production.md).
+> The frozen project plan defines the stage sequence, approvals, review level
+> and outputs. Apply the fixed-stage examples below only to named pipelines.
+
 ## When to Use
 
 After completing a stage's work AND passing review. This skill teaches you when and how to checkpoint, and when to ask the human for approval. It replaces the Python `checkpoint_policy.py` with an instruction-driven protocol.

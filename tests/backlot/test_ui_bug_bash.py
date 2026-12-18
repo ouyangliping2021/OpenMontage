@@ -368,3 +368,30 @@ def test_independent_gate_exposes_frozen_test_and_evidence(staged_backlot_server
             assert "SELF-REVIEW" not in review.inner_text()
         finally:
             browser.close()
+
+
+def test_adaptive_plan_and_pause_on_backlot(staged_backlot_server):
+    import yaml
+    from lib.checkpoint import init_project, write_checkpoint
+
+    root = backlot_screenshot_stage.STAGE_DIR
+    plan = yaml.safe_load((backlot_screenshot_stage.REPO_ROOT / "examples/production/auto.yaml").read_text())
+    plan["limits"] = {"max_revisions": 0}
+    init_project("adaptive-board", title="Savings comparison", pipeline_dir=root, production_plan=plan)
+    write_checkpoint(root, "adaptive-board", "balances", "failed", {}, error="Recalculate")
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            for width in (390, 1280):
+                page.set_viewport_size({"width": width, "height": 840})
+                page.goto(staged_backlot_server + "/p/adaptive-board?static=1", wait_until="networkidle")
+                panel = page.locator(".production")
+                assert plan["core_strength"] in panel.inner_text()
+                assert "revision limit reached" in panel.inner_text()
+                assert page.locator(".adaptive .stage").count() == 3
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                page.locator(".adaptive .stage").nth(1).click()
+                page.get_by_text(plan["steps"][1]["goal"], exact=False).first.wait_for(timeout=2500)
+        finally:
+            browser.close()

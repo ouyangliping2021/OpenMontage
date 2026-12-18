@@ -175,10 +175,11 @@ class TTSSelector(BaseTool):
 
     def _providers(self) -> list[BaseTool]:
         """Auto-discover TTS providers from the registry."""
+        from lib.production_policy import permitted_providers
         from tools.tool_registry import registry
 
         registry.ensure_discovered()
-        return [t for t in registry.get_by_capability("tts") if t.name != self.name]
+        return permitted_providers([t for t in registry.get_by_capability("tts") if t.name != self.name])
 
     @property
     def fallback_tools(self) -> list[str]:

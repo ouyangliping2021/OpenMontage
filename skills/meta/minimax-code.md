@@ -1,7 +1,11 @@
 # MiniMax Code host protocol
 
 Use this from the main `mcode` session in the OpenMontage checkout. Follow
-[the common protocol](multi-agent-orchestration.md) for every stage. A child
+[the common protocol](multi-agent-orchestration.md) for required roles.
+For Auto or Direct, use [the step policy](adaptive-production.md) and
+`python -m lib.production status ID`. Reserve bounded usage before each task.
+A local step has no child. For final, dispatch the reviewer and any scheduled
+viewer. For full, dispatch separate criteria and director tasks as well. A child
 assigned `openmontage:om-*` follows only its own instructions and packet.
 
 ## Preflight

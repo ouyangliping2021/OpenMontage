@@ -1,15 +1,16 @@
 # Multi-agent production
 
 The executive producer (EP) is the host session. It owns intake, routing,
-preflight, budget, approvals, checkpoint writes and delivery. Read the active
-manifest and EP skill. Use its stage order, including custom stages. Enforce
-this protocol at every stage, including research and publish. A director's
+preflight, budget, approvals, checkpoint writes and delivery. For Auto and Direct read
+[adaptive production](adaptive-production.md) and dispatch only roles scheduled
+by the current step. Skip delegation for local steps. For fixed pipelines,
+read the manifest and EP skill and use all stages, including research and publish. A director's
 own QA and automated probes are useful prechecks. Only the independent
 reviewer may accept the work.
 
 ## Host dispatch
 
-Use the roles in `orchestration`. The host coordinates each task through
+Use the scoped roles below or the fixed manifest’s `orchestration` roles. The host coordinates each task through
 its own tools. Check the actual session before dispatch. A profile file
 alone cannot establish that a task has a new context or a distinct ID.
 
@@ -84,13 +85,13 @@ from lib.checkpoint import write_checkpoint
 
 # project is the Path returned by init_project. Write in_progress on entry.
 run = StageReview(project, stage)
-request = run.criteria_packet(brief)
-# Send request to om-criteria. Receive designer and criteria.
+request = run.criteria_packet() if run.plan else run.criteria_packet(brief)
+# For full, ask om-criteria. For final the EP authors tests and designer is None.
 assignment = run.freeze(request, criteria, host=host, coordinator=session_id,
                         designer=designer)  # host is the validated capability report
-# Send assignment to om-director. Receive director and artifacts.
+# For full, dispatch om-director. For final the EP creates the work and director is None.
 run.submit(director, artifacts)
-if stage == "compose":
+if run.blind:
     viewing = run.blind_packet()
     # Send viewing and the matching media attachments to om-viewer.
     run.record_blind(viewer, observations)
@@ -121,8 +122,8 @@ write_checkpoint(project.parent, project.name, stage, status, artifacts,
   acting. Produce the declared artifacts including custom deliverables.
   Return the renderer's technical review unchanged. Leave the final
   creative verdict to the independent reviewer. Do not publish externally.
-* **om-viewer** follows [blind viewing](audience-blind-review.md) on every
-  compose attempt. Attach the files under `run.attempt / "media"` by alias
+* **om-viewer** follows [blind viewing](audience-blind-review.md) when
+  `run.blind` is true. Attach the files under `run.attempt / "media"` by alias
   without exposing their original paths. If the host cannot play video,
   use the existing `frame_sampler` at regular intervals across the entire
   export and supply neutral timed audio evidence where needed. Disclose

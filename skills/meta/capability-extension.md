@@ -87,7 +87,7 @@ When a user needs a specific provider that isn't in the registry:
 
 ## What Is Still Forbidden
 
-- Bypassing the pipeline (all production still goes through stages)
+- Bypassing the approved steps, permissions or review policy of the current project
 - Calling external APIs without user knowledge
 - Modifying existing tools in `tools/` (create wrappers, don't modify originals)
 - Skipping the decision log

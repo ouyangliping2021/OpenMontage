@@ -1,0 +1,29 @@
+mode: auto
+level: standard
+request: Show how a small change in a monthly savings rate adds up in 30 seconds.
+intent: Help a first-time saver see the cumulative difference over a year.
+audience: People opening their first savings account
+core_strength: Two balances diverge visibly month by month.
+success_test: A viewer can name the difference at month twelve with the sound off.
+method: code_only
+runtime: remotion
+research: none
+constraints: [Use illustrative figures only, No paid assets, No external footage]
+duration_seconds: 30
+resolution: 1920x1080
+steps:
+  - name: balances
+    goal: Compare monthly deposits of 40 and 50 with no interest, in the same currency.
+    skills: [data]
+    outputs: [monthly_totals]
+  - name: visual_test
+    goal: Make the two trajectories legible on a phone and show the 120 difference.
+    skills: [code, data]
+    inputs: [monthly_totals]
+    outputs: [frame_design]
+    gate: true
+  - name: compose
+    goal: Render and inspect the animation, including the final comparison.
+    skills: [code, compose]
+    inputs: [frame_design, monthly_totals]
+    tools: [video_compose, frame_sampler, audio_probe]

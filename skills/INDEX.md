@@ -1,5 +1,7 @@
 ﻿# OpenMontage â€" Skill Index
 
+For Auto or Direct start with [adaptive production](meta/adaptive-production.md) and [the compact catalog](catalog.yaml). Load only the skills for the current step.
+
 > For the full agent onboarding guide, see [`AGENT_GUIDE.md`](../AGENT_GUIDE.md) in the project root.
 
 This file lists all available Layer 2 skills and documents the 3-layer knowledge architecture.

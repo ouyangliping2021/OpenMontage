@@ -418,7 +418,8 @@ class BaseTool(ABC):
         if impl is not None and not getattr(impl, "__isabstractmethod__", False):
             # Cache is outermost: a hit skips both the live call and its event
             # emission. Instrumentation wraps the raw implementation beneath it.
-            cls.execute = _cache_execute(_instrument_execute(impl))
+            from lib.production_policy import guarded
+            cls.execute = guarded(_cache_execute(_instrument_execute(impl)))
 
     # --- Identity (override in subclasses) ---
     name: str = ""

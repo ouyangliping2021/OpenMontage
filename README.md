@@ -224,8 +224,8 @@ This repo is built for agentic operation. If you're an OpenClaw-style agent, her
    python -c "from tools.tool_registry import registry; import json; registry.discover(); print(json.dumps(registry.support_envelope(), indent=2))"
    python -c "from tools.tool_registry import registry; import json; registry.discover(); print(json.dumps(registry.provider_menu(), indent=2))"
    ```
-4. **Treat every video request as a pipeline selection problem**
-   Pick the right pipeline first, then read the manifest, then read the stage skill, then use tools.
+4. **Start from the audience outcome and supplied materials**
+   Ask the host to assemble an Auto plan, use Direct for a single operation or select a named pipeline explicitly.
 
 ### Add API Keys (optional — more keys = more tools)
 
@@ -349,6 +349,47 @@ Want more? See the full **[Prompt Gallery](PROMPT_GALLERY.md)** for tested promp
 
 ---
 
+## Adaptive production
+
+Describe the audience, desired result, available material and constraints in
+your host client. The host writes and executes the plan. Python validates
+contracts, records checkpoints and checks actual exports. No model is called
+by the plan compiler.
+
+| Mode | Use it for | Example |
+| --- | --- | --- |
+| Auto (default) | A project-specific sequence of skills and tools | [Code animation](examples/production/auto.yaml) or [local manual and images](examples/production/local.yaml) |
+| Direct | One operation or verification of an existing export | [Trim](examples/production/direct.yaml) |
+| Pipeline | A named workflow or an existing fixed project | [12 production manifests](pipeline_defs/) |
+
+For example, ask MiniMax Code to use only the supplied manual and photos to
+show a new customer how to change modes, using code for the annotations.
+Set the paths in the local example to actual inputs. The local index caches
+PDF, DOCX, XLSX, Markdown, CSV, plain text and media by content. Scans may
+require separate OCR. Network, stock and generative tools are off by default
+in dynamic plans. Paid usage requires an explicit ceiling.
+
+```bash
+python -m lib.production check examples/production/auto.yaml
+python -m lib.production init savings --plan examples/production/auto.yaml
+python -m lib.production status savings
+python -m backlot open savings
+```
+
+These commands initialize and inspect the workspace. Continue production
+in the host. Backlot displays the actual steps, approvals, review evidence,
+permissions and pauses. See [host instructions](skills/meta/adaptive-production.md)
+and the [skill catalog](skills/catalog.yaml).
+
+Lite requires independent final review. Standard adds blind viewing by
+default. Both allow local checks on routine work and full separation on
+critical steps. Pro separates test design, production and review throughout
+and requires blind viewing at delivery. Dynamic defaults allow two revisions
+per step, one return per ordered pair of steps and three upstream returns
+per project. A repeated failed criterion requires arbitration or a user
+decision. Registered tools and reported host usage share a durable budget.
+The host must enforce limits on native calls and external commands.
+
 ## Pipelines
 
 Each pipeline is a complete production workflow, from idea to finished video.
@@ -367,7 +408,7 @@ Each pipeline is a complete production workflow, from idea to finished video.
 | **Screen Demo** | Polished software screen recordings and walkthroughs | Product demos, tutorials, documentation |
 | **Talking Head** | Footage-led speaker videos | Presentations, vlogs, interviews |
 
-Every pipeline follows the same structured flow:
+Fixed pipelines have their own stages and gates. One common sequence is shown below.
 
 ```
 research -> proposal -> script -> scene_plan -> assets -> edit -> compose
@@ -375,7 +416,7 @@ research -> proposal -> script -> scene_plan -> assets -> edit -> compose
 
 Each stage has a dedicated **director skill** — a markdown instruction file that teaches the agent exactly how to execute that stage. A director executes the skill. A separate reviewer checks the evidence. The host records checkpoints and requests human approval at creative decision points.
 
-> **Web research is a first-class stage.** Before writing a single word of script, the agent searches YouTube, Reddit, Hacker News, news sites, and academic sources. It gathers data points, audience questions, trending angles, and visual references — then cites everything in a structured research brief. Your videos are grounded in real, current information, not hallucinated facts.
+> Named pipelines follow their own research rules. Dynamic plans use supplied evidence first and search only when authorized.
 
 ---
 
@@ -393,7 +434,7 @@ Edit your own talking-head footage. Generate a fully animated explainer from scr
 - **700+ agent skill and production-knowledge files** — pipeline directors, creative techniques, quality checklists, and deep technology knowledge packs that teach the agent how to use every tool like an expert
 - **Reference-driven creation** — paste a video you like and the agent turns it into a grounded, differentiated production plan instead of forcing you to invent the perfect prompt from scratch
 - **Real-footage documentary creation without paid video models** — build actual edited videos from free/open motion footage and archival sources, not just Ken Burns over images
-- **Live web research built in** — before writing a single word of script, the agent runs 15-25+ web searches across YouTube, Reddit, news sites, and academic sources to ground your video in real, current data
+- **Targeted research** uses local sources, fills specific gaps or independently checks consequential claims.
 - **Both free/local AND cloud providers** — every capability supports open-source local alternatives alongside premium APIs. Use what you have.
 - **No vendor lock-in** — swap providers freely. The scored selector ranks every provider across 7 dimensions (task fit, output quality, control, reliability, cost efficiency, latency, continuity) and picks the best match automatically.
 - **Production-grade quality gates** — delivery promise enforcement blocks slideshow-looking renders, pre-compose validation catches broken plans before wasting GPU time, and mandatory post-render checks (ffprobe + frame extraction + audio analysis) ensures the agent never presents garbage. Every provider choice, style decision, and fallback gets logged in an auditable decision trail.

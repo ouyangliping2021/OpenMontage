@@ -85,7 +85,7 @@ def profiles():
 def bundled_files():
     yield from profiles()
     manifest = {
-        "schemaVersion": 1, "name": "openmontage", "version": "1.0.0",
+        "schemaVersion": 1, "name": "openmontage", "version": "1.1.0",
         "description": "OpenMontage video production and independent stage review",
         "author": "OpenMontage", "icon": "icon.png", "category": "Other",
         "exampleQueries": ["Plan a short documentary with OpenMontage."],

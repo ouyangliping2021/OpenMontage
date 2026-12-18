@@ -1,0 +1,217 @@
+"""Compile a host-authored plan into project-local stage contracts.
+
+No model calls or task scheduler. Stage order is the approved execution order.
+Only declared inputs cross a handoff. Fixed manifests stay globally cacheable.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+from lib.paths import REPO_ROOT
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+Name = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
+DYNAMIC = {"auto", "direct"}
+PLAN = "production_plan.json"
+
+
+def digest(value) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, allow_nan=False,
+                                     separators=(",", ":")).encode()).hexdigest()
+
+
+@lru_cache(maxsize=1)
+def catalog() -> dict:
+    return yaml.safe_load((REPO_ROOT / "skills/catalog.yaml").read_text(encoding="utf-8"))
+
+
+class Contract(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+
+class Permissions(Contract):
+    allow_existing_assets: bool = True
+    allow_code_animation: bool = True
+    allow_stock_media: bool = False
+    allow_image_generation: bool = False
+    allow_video_generation: bool = False
+    allow_audio_generation: bool = False
+    allow_web_search: bool = False
+    allow_network: bool = False
+    denied_tools: list[Name] = Field(default_factory=list)
+
+
+class Limits(Contract):
+    max_revisions: int = Field(default=2, ge=0)
+    max_send_backs: int = Field(default=3, ge=0)
+    max_pair_returns: int = Field(default=1, ge=0)
+    max_arbitrations: int = Field(default=1, ge=0)
+    max_cost_usd: float = Field(default=0, ge=0)
+    max_minutes: float | None = Field(default=None, gt=0)
+    max_tokens: int | None = Field(default=None, gt=0)
+    max_calls: int = Field(default=100, gt=0)
+
+
+class Step(Contract):
+    name: Name
+    goal: Text
+    skills: list[Name] = Field(min_length=1)
+    tools: list[Name] = Field(default_factory=list)
+    inputs: list[Name] = Field(default_factory=list)
+    outputs: list[Name] = Field(default_factory=list)
+    gate: bool = False
+    critical: bool = False
+
+
+class Plan(Contract):
+    version: Literal["1.0"] = "1.0"
+    mode: Literal["auto", "direct"] = "auto"
+    level: Literal["lite", "standard", "pro"] = "standard"
+    request: Text
+    intent: Text
+    audience: Text
+    assumptions: list[Text] = Field(default_factory=list)
+    constraints: list[Text] = Field(default_factory=list)
+    core_strength: Text
+    success_test: Text
+    method: Literal["auto", "code_only", "provided_assets", "code_with_assets",
+                    "stock_footage", "generative", "hybrid"] = "auto"
+    runtime: Literal["remotion", "hyperframes", "ffmpeg"] | None = None
+    research: Literal["none", "local_only", "gap_fill", "deep_research"] = "gap_fill"
+    permissions: Permissions = Field(default_factory=Permissions)
+    limits: Limits = Field(default_factory=Limits)
+    steps: list[Step] = Field(min_length=1)
+    materials: list[Text] = Field(default_factory=list)
+    blind_review: bool | None = None
+    duration_seconds: float | None = Field(default=None, gt=0)
+    resolution: Annotated[str, StringConstraints(pattern=r"^[1-9]\d*x[1-9]\d*$")] | None = None
+    require_audio: bool = False
+
+    @model_validator(mode="after")
+    def validate_order(self):
+        ids = [s.name for s in self.steps]
+        if len(ids) != len(set(ids)) or ids[-1] != "compose" or "publish" in ids:
+            raise ValueError("Unique ordered steps ending with compose are required. Release is separate.")
+        if self.mode == "direct" and len(ids) != 1:
+            raise ValueError("Direct uses a single compose step")
+        if self.level == "pro" and self.blind_review is False:
+            raise ValueError("Pro requires blind review")
+        if self.research == "none" and "research" in ids:
+            raise ValueError("Remove research when mode is none")
+        if self.research == "deep_research" and "research" not in ids:
+            raise ValueError("Deep research needs a research step")
+        p = self.permissions
+        if p.allow_web_search and (not p.allow_network or self.research in ("none", "local_only")):
+            raise ValueError("Web search conflicts with network or research policy")
+        if self.research == "local_only" and p.allow_network:
+            raise ValueError("Local-only research requires network off")
+        if self.method in ("code_only", "code_with_assets", "provided_assets", "stock_footage"):
+            if p.allow_image_generation or p.allow_video_generation:
+                raise ValueError("Method conflicts with generated visuals")
+            if p.allow_stock_media and self.method != "stock_footage":
+                raise ValueError("Method conflicts with stock media")
+        if self.runtime == "hyperframes" and not p.allow_network:
+            raise ValueError("HyperFrames requires network access")
+        if self.runtime in {"remotion", "hyperframes"} and not p.allow_code_animation:
+            raise ValueError("The selected runtime requires code animation")
+        if self.method.startswith("code_") and not p.allow_code_animation:
+            raise ValueError("Code animation is disabled")
+        if self.materials and not p.allow_existing_assets:
+            raise ValueError("Provided materials are disabled")
+        seen = set()
+        for step in self.steps:
+            if not set(step.skills) <= catalog().keys():
+                raise ValueError(f"Unknown skill in {step.name}")
+            if set(step.inputs) - seen:
+                raise ValueError(f"Missing or forward inputs for {step.name}")
+            if step.name in ("compose", "research"):
+                required = ["render_report", "final_review"] if step.name == "compose" else ["evidence_notes"]
+                if step.outputs and step.outputs != required:
+                    raise ValueError(f"{step.name} produces {required}")
+                step.outputs = required
+            if not step.outputs or len(set(step.outputs)) != len(step.outputs) or seen.intersection(step.outputs):
+                raise ValueError("Each step must declare unique outputs")
+            if "decision_log" in step.outputs:
+                raise ValueError("decision_log is supplemental")
+            seen.update(step.outputs)
+            if set(step.tools) & set(p.denied_tools):
+                raise ValueError("Denied tool in production plan")
+            for skill, allowed in (("images", p.allow_image_generation), ("video", p.allow_video_generation),
+                                   ("code", p.allow_code_animation), ("stock", p.allow_stock_media)):
+                if not allowed and (skill in step.skills or set(step.tools) & set(catalog()[skill].get("tools", []))
+                                    and skill != "code"):
+                    raise ValueError(f"{skill} is disabled")
+            if not p.allow_code_animation and set(step.skills) & {"math", "world", "animation"}:
+                raise ValueError("Code animation is disabled")
+            if not p.allow_web_search and set(step.tools) & {"web_search", "web_fetch"}:
+                raise ValueError("Web search is disabled")
+        return self
+
+    def parents(self, stage: str) -> list[str]:
+        """Only direct data dependencies. Delivery must bind every approval."""
+        step = next(s for s in self.steps if s.name == stage)
+        return [s.name for s in self.steps if s.name != stage and
+                (stage == "compose" or set(s.outputs).intersection(step.inputs))]
+
+    def affected(self, target: str) -> set[str]:
+        changed = {target}
+        for step in self.steps:
+            if changed.intersection(self.parents(step.name)):
+                changed.add(step.name)
+        return changed
+
+    def brief(self):
+        return self.model_dump(include={"request", "intent", "audience", "assumptions", "constraints"})
+
+    def manifest(self) -> dict:
+        stages = []
+        for s in self.steps:
+            final = s.name == "compose"
+            full = self.level == "pro" or s.critical or self.research == "deep_research" and s.name == "research"
+            review = "full" if full else "final" if final else "local"
+            blind = self.blind_review if self.blind_review is not None else self.level != "lite"
+            skills = [catalog()[key]["skill"] for key in s.skills]
+            stages.append({
+                "name": s.name, "skill": skills[0], "skills": skills, "produces": s.outputs,
+                "required_artifacts_in": s.inputs, "tools_available": s.tools,
+                "human_approval_default": s.gate, "acceptance_challenge": s.goal,
+                "review_focus": [s.goal], "success_criteria": [self.success_test if final else s.goal],
+                "review": review, "blind": final and blind,
+            })
+        return {"name": self.mode, "stages": stages, "orchestration": {"mode": "multi-agent"}}
+
+
+def load_plan(project: Path) -> Plan:
+    from lib.checkpoint import CheckpointValidationError
+    try:
+        marker = json.loads((project / "project.json").read_text(encoding="utf-8"))
+        data = json.loads((project / PLAN).read_text(encoding="utf-8"))
+        plan = Plan.model_validate(data)
+        if (marker["plan_id"] != digest(data) or marker["pipeline_type"] != plan.mode
+                or marker["project_id"] != project.name or marker["review_mode"] != "multi-agent"):
+            raise ValueError("identity or digest mismatch")
+        return plan
+    except (OSError, KeyError, TypeError, ValueError) as e:
+        raise CheckpointValidationError(f"Invalid production plan: {e}") from e
+
+
+def manifest_for(project: Path, pipeline: str) -> dict:
+    if pipeline in DYNAMIC:
+        return load_plan(project).manifest()
+    from lib.pipeline_loader import load_pipeline_readonly
+    return load_pipeline_readonly(pipeline)
+
+
+def step_for(project: Path, pipeline: str, name: str) -> dict:
+    from lib.checkpoint import CheckpointValidationError
+    for stage in manifest_for(project, pipeline)["stages"]:
+        if stage["name"] == name:
+            return stage
+    raise CheckpointValidationError(f"Undeclared stage {name!r}")

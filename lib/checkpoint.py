@@ -14,6 +14,7 @@ from typing import Any, Optional
 
 import jsonschema
 
+from lib.production_plan import DYNAMIC, PLAN, Plan, digest, load_plan, manifest_for, step_for
 from schemas.artifacts import ARTIFACT_NAMES, validate_artifact
 
 # All known stages across all pipelines (used only for artifact name lookup).
@@ -49,7 +50,7 @@ SUPPLEMENTARY_ARTIFACTS = {
 }
 
 
-def get_pipeline_stages(pipeline_type: str | None) -> list[str]:
+def get_pipeline_stages(pipeline_type: str | None, project: Path | None = None) -> list[str]:
     """Return the ordered stage list for a specific pipeline.
 
     Falls back to STAGES (deterministic canonical order) when pipeline_type
@@ -58,6 +59,10 @@ def get_pipeline_stages(pipeline_type: str | None) -> list[str]:
     Previous versions used a set intersection here, which produced
     nondeterministic ordering. The fallback now uses a stable list.
     """
+    if pipeline_type in DYNAMIC:
+        if project is None:
+            raise CheckpointValidationError("Dynamic stages require a project directory")
+        return [step.name for step in load_plan(project).steps]
     if pipeline_type is None:
         # Deterministic canonical fallback — sorted to ensure stable ordering
         import logging
@@ -126,13 +131,14 @@ def _validate_artifacts_for_stage(
     stage: str,
     status: str,
     artifacts: dict[str, Any],
+    *, dynamic: bool = False,
 ) -> None:
     # Valid stages come from the pipeline manifest (get_pipeline_stages), which
     # can declare stages beyond the 9 canonical ones (e.g. character-animation's
     # `character_design`/`rig_plan`, screen-demo's `real_capture`). Those have no
     # canonical artifact, so look it up defensively — a missing entry means the
     # stage simply has no required artifact, not a crash.
-    required_artifact = CANONICAL_STAGE_ARTIFACTS.get(stage)
+    required_artifact = CANONICAL_STAGE_ARTIFACTS.get(stage) if not dynamic or stage == "compose" else None
     if (
         required_artifact is not None
         and status in {"completed", "awaiting_human"}
@@ -147,7 +153,7 @@ def _validate_artifacts_for_stage(
     # approval is pending, then requires it for approved packets. A proposal
     # checkpoint can only complete after the human approval gate, so keep the
     # checkpoint state and the embedded approval decision in sync as well.
-    if stage == "proposal" and status == "completed":
+    if not dynamic and stage == "proposal" and status == "completed":
         proposal = artifacts.get("proposal_packet")
         approval = proposal.get("approval") if isinstance(proposal, dict) else None
         approval_status = approval.get("status") if isinstance(approval, dict) else None
@@ -172,7 +178,7 @@ def _validate_artifacts_for_stage(
             ) from exc
 
 
-def validate_checkpoint(checkpoint: dict[str, Any]) -> None:
+def validate_checkpoint(checkpoint: dict[str, Any], *, project: Path | None = None) -> None:
     """Validate checkpoint structure and canonical artifact payloads.
 
     Uses pipeline_type (if present) to resolve the valid stage list.
@@ -184,7 +190,7 @@ def validate_checkpoint(checkpoint: dict[str, Any]) -> None:
     pipeline_type = checkpoint.get("pipeline_type")
 
     valid_stages = (
-        set(get_pipeline_stages(pipeline_type)) if pipeline_type
+        set(get_pipeline_stages(pipeline_type, project)) if pipeline_type
         else ALL_KNOWN_STAGES
     )
 
@@ -198,7 +204,17 @@ def validate_checkpoint(checkpoint: dict[str, Any]) -> None:
     if not isinstance(artifacts, dict):
         raise CheckpointValidationError("Checkpoint artifacts must be a dictionary")
 
-    _validate_artifacts_for_stage(stage, status, artifacts)
+    _validate_artifacts_for_stage(stage, status, artifacts, dynamic=pipeline_type in DYNAMIC)
+    if pipeline_type in DYNAMIC and status in {"completed", "awaiting_human"}:
+        spec = step_for(project, pipeline_type, stage)
+        if set(artifacts) - set(spec["produces"]) - {"decision_log"}:
+            raise CheckpointValidationError("Undeclared step output")
+        for key in spec["produces"]:
+            if key not in artifacts or artifacts[key] in (None, "", [], {}):
+                raise CheckpointValidationError(f"Missing output {key} from {stage}")
+        if stage == "research":
+            from lib.material_inventory import validate_findings
+            validate_findings(project, artifacts["evidence_notes"])
 
     try:
         jsonschema.validate(instance=checkpoint, schema=_load_checkpoint_schema())
@@ -222,7 +238,8 @@ def init_project(
     project_id: str,
     *,
     title: str,
-    pipeline_type: str,
+    pipeline_type: str | None = None,
+    production_plan: dict | Plan | None = None,
     pipeline_dir: Optional[Path] = None,
     style_playbook: Optional[str] = None,
     series: Optional[str] = None,
@@ -243,6 +260,15 @@ def init_project(
     Idempotent: re-running preserves the original created_at and merges fields.
     Returns the project directory.
     """
+    plan = None
+    if production_plan is not None:
+        plan = Plan.model_validate(production_plan.model_dump() if isinstance(production_plan, Plan) else production_plan)
+        if simulation or pipeline_type and pipeline_type != plan.mode:
+            raise CheckpointValidationError("Plan conflicts with pipeline type or simulation")
+        plan.materials = [str(Path(src).resolve()) for src in plan.materials]
+        pipeline_type = plan.mode
+    if not pipeline_type or not project_id or project_id in {".", ".."} or Path(project_id).name != project_id:
+        raise CheckpointValidationError("Supply a valid project ID and production plan or pipeline type")
     _validate_style_playbook(style_playbook)
     base = pipeline_dir or PROJECTS_DIR
     project_dir = base / project_id
@@ -261,13 +287,29 @@ def init_project(
 
     # Keep existing and partially completed projects resumable under their
     # original contract. New production runs use the creative review gate.
-    if not marker_path.exists() and not any(project_dir.glob("checkpoint_*.json")):
+    if pipeline_type in DYNAMIC:
+        if marker_path.exists():
+            saved = load_plan(project_dir)
+            if pipeline_type != saved.mode or plan and plan != saved:
+                raise CheckpointValidationError("Production plan is frozen. Use a new project ID for changed goals.")
+        elif plan is None or any(project_dir.glob("checkpoint_*.json")):
+            raise CheckpointValidationError("A new dynamic project needs its own production plan")
+        else:
+            from lib.production_policy import preflight_plan
+            preflight_plan(plan)
+            data = plan.model_dump()
+            with (project_dir / PLAN).open("x", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            marker.update(plan_id=digest(data), review_mode="multi-agent", creative_review_required=True)
+    elif not marker_path.exists() and not any(project_dir.glob("checkpoint_*.json")):
         from lib.pipeline_loader import get_stage_order, load_pipeline_readonly
 
         manifest = load_pipeline_readonly(pipeline_type)
         marker["creative_review_required"] = "compose" in get_stage_order(manifest)
         if manifest.get("orchestration", {}).get("mode") == "multi-agent":
             marker["review_mode"] = "simulation" if simulation else "multi-agent"
+            if not simulation:
+                marker["enforce_limits"] = True
     elif marker.get("review_mode") == "multi-agent" and marker.get("pipeline_type") != pipeline_type:
         raise CheckpointValidationError("Choose a new project ID when switching a multi-agent pipeline")
 
@@ -287,7 +329,7 @@ def init_project(
     return project_dir
 
 
-def _stage_requires_approval(pipeline_type: Optional[str], stage: str) -> Optional[bool]:
+def _stage_requires_approval(pipeline_type: Optional[str], stage: str, project: Path | None = None) -> Optional[bool]:
     """Read human_approval_default for a stage from its pipeline manifest.
 
     Returns None when the stage isn't declared in the manifest or no
@@ -299,6 +341,8 @@ def _stage_requires_approval(pipeline_type: Optional[str], stage: str) -> Option
     load failures are logged and fall back — a corrupt manifest shouldn't
     strand an otherwise-valid run, but the degradation must be visible.
     """
+    if pipeline_type in DYNAMIC:
+        return step_for(project, pipeline_type, stage)["human_approval_default"]
     if not pipeline_type or pipeline_type == "unknown":
         return None
     from lib.pipeline_loader import get_stage_human_approval_default, load_pipeline_readonly
@@ -342,7 +386,8 @@ def _enforce_stage_prerequisites(
     if not pipeline_type or pipeline_type == "unknown":
         return {}
 
-    stages = get_pipeline_stages(pipeline_type)
+    project = pipeline_dir / project_id
+    stages = get_pipeline_stages(pipeline_type, project)
     if stage not in stages:
         return {}
 
@@ -357,7 +402,7 @@ def _enforce_stage_prerequisites(
         try:
             with open(path, encoding="utf-8") as handle:
                 checkpoint = json.load(handle)
-            validate_checkpoint(checkpoint)
+            validate_checkpoint(checkpoint, project=project)
         except (OSError, json.JSONDecodeError, CheckpointValidationError):
             incomplete.append(predecessor)
             continue
@@ -371,14 +416,12 @@ def _enforce_stage_prerequisites(
         if checkpoint.get("status") != "completed":
             incomplete.append(predecessor)
             continue
-        if _stage_requires_approval(pipeline_type, predecessor) and not checkpoint.get(
+        if _stage_requires_approval(pipeline_type, predecessor, project) and not checkpoint.get(
             "human_approved"
         ):
             unapproved.append(predecessor)
         if independent:
-            from lib.independent_review import StageReview
-
-            StageReview(pipeline_dir / project_id, predecessor).verify(checkpoint, inputs)
+            _verify_stage(project, checkpoint, inputs)
         inputs[predecessor] = checkpoint["artifacts"]
 
     if incomplete or unapproved:
@@ -393,6 +436,24 @@ def _enforce_stage_prerequisites(
             + f". Pipeline order: {stages}."
         )
     return inputs
+
+
+def _local_record(project, stage, artifacts):
+    plan = load_plan(project)
+    parents = [_read_json_object(project / f"checkpoint_{name}.json").get("review", {}).get("packet_id")
+               for name in plan.parents(stage)]
+    return {"kind": "local", "packet_id": digest([plan.model_dump(), stage, parents, artifacts])}
+
+
+def _verify_stage(project, checkpoint, inputs):
+    from lib.independent_review import StageReview
+    stage = checkpoint["stage"]
+    pipeline = checkpoint["pipeline_type"]
+    if pipeline in DYNAMIC and step_for(project, pipeline, stage)["review"] == "local":
+        if checkpoint.get("review") != _local_record(project, stage, checkpoint["artifacts"]):
+            raise CheckpointValidationError("Local stage content changed")
+        return None
+    return StageReview(project, stage).verify(checkpoint, inputs)
 
 
 def _check_creative_review(
@@ -442,6 +503,10 @@ def _check_creative_review(
         return None
 
     target = check["return_to"]
+    if not {"proposal", "idea"}.intersection(stages):
+        if target not in stages:
+            raise CheckpointValidationError("Unknown revision target")
+        return target
     plan = "proposal" if "proposal" in stages else "idea"
     execution = stages[stages.index(plan) + 1 : stages.index("compose") + 1]
     allowed = [plan] if verdict == "strategy_gap" else execution
@@ -460,8 +525,9 @@ def _archive_revision_stages(
     """
     history = project_dir / HISTORY_DIRNAME
     history.mkdir(exist_ok=True)
+    affected = load_plan(project_dir).affected(target) if (project_dir / PLAN).exists() else set(stages)
     for name in reversed(stages[stages.index(target):]):
-        if name == keep:
+        if name == keep or name not in affected:
             continue
         path = project_dir / f"checkpoint_{name}.json"
         if path.exists():
@@ -574,6 +640,9 @@ def write_checkpoint(
     # Backfill identity fields from the project marker so omitted kwargs
     # cannot bypass either gate enforcement or style validation.
     marker = _read_json_object(pipeline_dir / project_id / PROJECT_MARKER_FILENAME)
+    project = pipeline_dir / project_id
+    if marker.get("pipeline_type") in DYNAMIC or (project / PLAN).exists():
+        load_plan(project)
     independent = marker.get("review_mode") == "multi-agent"
     if (pipeline_dir / project_id / "reviews").is_dir() and not independent:
         raise CheckpointValidationError("The independent review project marker is missing or inconsistent")
@@ -589,7 +658,7 @@ def write_checkpoint(
     _validate_style_playbook(style_playbook)
 
     valid_stages = (
-        set(get_pipeline_stages(pipeline_type)) if pipeline_type
+        set(get_pipeline_stages(pipeline_type, project)) if pipeline_type
         else ALL_KNOWN_STAGES
     )
     if stage not in valid_stages:
@@ -608,7 +677,15 @@ def write_checkpoint(
     # Enforcement happens at write time only: pre-existing checkpoints written
     # before gating (or by hand) still read as completed — deliberate
     # back-compat so in-flight and legacy projects keep resuming.
-    manifest_gate = _stage_requires_approval(pipeline_type, stage)
+    dynamic = pipeline_type in DYNAMIC
+    spec = step_for(project, pipeline_type, stage) if dynamic else {}
+    local = spec.get("review") == "local"
+    if independent and (status == "in_progress" or dynamic and status in {"completed", "awaiting_human"}):
+        from lib.execution_limits import check_start
+        check_start(project, stage, resume=status != "in_progress")
+    if dynamic and status == "in_progress":
+        _enforce_stage_prerequisites(pipeline_dir, project_id, pipeline_type, stage, "completed", independent=True)
+    manifest_gate = _stage_requires_approval(pipeline_type, stage, project)
     gated = bool(manifest_gate) or human_approval_required
     if gated:
         human_approval_required = True
@@ -669,7 +746,11 @@ def write_checkpoint(
                 else:
                     plan_or_top["decision_log_ref"] = log_ref
 
-    validate_checkpoint(checkpoint)
+    if local and status in ("awaiting_human", "completed"):
+        if review is not None:
+            raise CheckpointValidationError("Local stages do not accept agent verdicts")
+        review = checkpoint["review"] = _local_record(project, stage, artifacts)
+    validate_checkpoint(checkpoint, project=project)
 
     advancing = status in {"completed", "awaiting_human"}
     reviewing_render = (
@@ -681,7 +762,7 @@ def write_checkpoint(
         pipeline_dir, project_id, pipeline_type, stage, status,
         reviewing_failure=reviewing_failure, independent=independent,
     )
-    required = marker.get("creative_review_required", False)
+    required = not dynamic and marker.get("creative_review_required", False)
     if required and advancing and stage in {"proposal", "idea"}:
         if "creative_strategy" not in artifacts:
             raise CheckpointValidationError(f"{stage} requires a creative_strategy alongside its primary artifact")
@@ -689,27 +770,30 @@ def write_checkpoint(
     target = None
     planning_inputs = inputs.get("proposal", inputs.get("idea"))
     strategy = (planning_inputs or {}).get("creative_strategy")
-    if not strategy and (reviewing_render or (required and planning_inputs is not None)):
+    if not dynamic and not strategy and (reviewing_render or (required and planning_inputs is not None)):
         raise CheckpointValidationError("Missing approved creative_strategy")
+    if dynamic and stage == "compose" and (advancing or reviewing_render):
+        strategy = load_plan(project).model_dump()
     if strategy and stage in {"compose", "publish"}:
         target = _check_creative_review(
             strategy, artifacts if stage == "compose" else inputs["compose"],
             # A release rejection still relies on a previously accepted export.
-            advancing=advancing or stage == "publish", stages=get_pipeline_stages(pipeline_type),
+            advancing=advancing or stage == "publish", stages=get_pipeline_stages(pipeline_type, project),
         )
 
     if independent and (advancing or reviewing_failure):
-        from lib.independent_review import StageReview
-
-        target = StageReview(pipeline_dir / project_id, stage).verify(checkpoint, inputs)
-
-    # Reject invalid stage/artifact payloads before persisting their decisions.
-    if "decision_log" in artifacts and isinstance(artifacts["decision_log"], dict):
-        _merge_decision_log(pipeline_dir, project_id, artifacts["decision_log"])
+        target = _verify_stage(project, checkpoint, inputs)
 
     path = _checkpoint_path(pipeline_dir, project_id, stage)
     path.parent.mkdir(parents=True, exist_ok=True)
     previous = _read_json_object(path) if independent and path.exists() else {}
+    if dynamic and status == "completed" and (gated or previous.get("status") == "awaiting_human"):
+        if (previous.get("status") not in {"awaiting_human", "completed"}
+                or previous.get("artifacts") != artifacts or previous.get("review") != review or not human_approved):
+            raise CheckpointValidationError("Approve exactly the submitted work after the human gate")
+    # Do not persist decisions from rejected gate or review transitions.
+    if "decision_log" in artifacts and isinstance(artifacts["decision_log"], dict):
+        _merge_decision_log(pipeline_dir, project_id, artifacts["decision_log"])
     if previous.get("status") == "completed" and (status != "completed" or previous.get("review") != review):
         # Reopening a completed stage also invalidates any downstream approvals.
         target = target or stage
@@ -726,7 +810,10 @@ def write_checkpoint(
     import os
     os.replace(tmp_path, path)
     if target:
-        _archive_revision_stages(path.parent, get_pipeline_stages(pipeline_type), target, keep=stage)
+        _archive_revision_stages(path.parent, get_pipeline_stages(pipeline_type, project), target, keep=stage)
+    if independent and status == "failed":
+        from lib.execution_limits import note_failure
+        note_failure(project, checkpoint)
 
     return path
 
@@ -740,7 +827,7 @@ def read_checkpoint(
         return None
     with open(path, encoding="utf-8") as f:
         checkpoint = json.load(f)
-    validate_checkpoint(checkpoint)
+    validate_checkpoint(checkpoint, project=pipeline_dir / project_id)
     return checkpoint
 
 
@@ -762,7 +849,7 @@ def get_latest_checkpoint(
 
     with open(checkpoints[0], encoding="utf-8") as f:
         checkpoint = json.load(f)
-    validate_checkpoint(checkpoint)
+    validate_checkpoint(checkpoint, project=pipeline_dir / project_id)
     return checkpoint
 
 
@@ -780,7 +867,10 @@ def get_completed_stages(
     independent = marker.get("review_mode") == "multi-agent"
     if independent:
         pipeline_type = pipeline_type or marker["pipeline_type"]
-    stages_to_check = get_pipeline_stages(pipeline_type)
+    if marker.get("pipeline_type") in DYNAMIC or (project / PLAN).exists():
+        if load_plan(project).mode != pipeline_type:
+            raise CheckpointValidationError("Production mode mismatch")
+    stages_to_check = get_pipeline_stages(pipeline_type, project)
     completed = []
     inputs = {}
     for stage in stages_to_check:
@@ -791,12 +881,14 @@ def get_completed_stages(
             and (pipeline_type is None or cp.get("pipeline_type") == pipeline_type)
         ):
             if independent:
-                from lib.independent_review import StageReview
-
-                if _stage_requires_approval(pipeline_type, stage) and not cp.get("human_approved"):
+                if _stage_requires_approval(pipeline_type, stage, project) and not cp.get("human_approved"):
                     break
                 try:
-                    StageReview(project, stage).verify(cp, inputs)
+                    if pipeline_type in DYNAMIC:
+                        validate_checkpoint(cp, project=project)
+                        if cp.get("project_id") != project_id or cp.get("stage") != stage:
+                            break
+                    _verify_stage(project, cp, inputs)
                 except CheckpointValidationError:
                     break
                 inputs[stage] = cp["artifacts"]
@@ -817,9 +909,11 @@ def get_next_stage(
     if pipeline_type is None:
         marker = pipeline_dir / project_id / PROJECT_MARKER_FILENAME
         pipeline_type = _read_json_object(marker).get("pipeline_type")
-    stages = get_pipeline_stages(pipeline_type) if pipeline_type else STAGES
+    stages = get_pipeline_stages(pipeline_type, pipeline_dir / project_id) if pipeline_type else STAGES
     completed = set(get_completed_stages(pipeline_dir, project_id, pipeline_type))
     for stage in stages:
         if stage not in completed:
+            from lib.execution_limits import check_start
+            check_start(pipeline_dir / project_id, stage, resume=True)
             return stage
     return None

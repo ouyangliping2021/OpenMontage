@@ -227,14 +227,15 @@ class ImageSelector(BaseTool):
 
     def _providers(self) -> list[BaseTool]:
         """Auto-discover image generation providers from the registry."""
+        from lib.production_policy import permitted_providers
         from tools.tool_registry import registry
 
         registry.ensure_discovered()
-        return [
+        return permitted_providers([
             t
             for t in registry.get_by_capability("image_generation")
             if t.name != self.name
-        ]
+        ])
 
     @property
     def fallback_tools(self) -> list[str]:

@@ -1,0 +1,21 @@
+mode: auto
+level: standard
+request: 只用 materials 中的产品手册和实拍图片做一条介绍视频。
+intent: 让首次使用的客户看懂如何切换模式
+audience: 刚收到产品的新客户
+core_strength: 观众能在实拍图上找到切换按钮
+success_test: 观看后能指出正确按钮并复述手册中的操作顺序
+method: code_with_assets
+runtime: remotion
+materials: [materials]
+research: local_only
+steps:
+  - name: research
+    goal: 从本地手册核实按钮位置和操作顺序，提供页码或段落号
+    skills: [materials, research]
+    critical: true
+  - name: compose
+    goal: 用实拍图、代码动画和字幕示范按钮操作，保留真实产品外观
+    skills: [code, compose]
+    inputs: [evidence_notes]
+    tools: [video_compose, audio_probe, frame_sampler]

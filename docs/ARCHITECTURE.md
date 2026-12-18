@@ -1,32 +1,29 @@
 # OpenMontage Architecture
 
-> Last updated: 2026-10-25 | Derived from code exploration, not prior documentation. Counts are snapshots; the tool registry (`registry.discover()`) is authoritative for what exists.
-
-OpenMontage is an **agent-orchestrated video production platform**. An LLM coding assistant (Claude Code, Cursor, Copilot, etc.) acts as the orchestrator — reading pipeline manifests, following skill instructions, calling Python tools, and checkpointing state. There is no runtime Python orchestrator; the agent _is_ the control plane.
-
----
+The host agent authors a plan and directs production. Python checks the
+declared scope, persists work and verifies evidence. There is no model service
+or autonomous scheduler in the Python layer.
 
 ## High-Level Flow
 
 ```
-User gives topic/idea
-        |
-        v
-Agent reads pipeline manifest (YAML)
-        |
-        v
-For each stage:
-   1. Agent reads stage-director skill (Markdown)
-   2. Agent calls Python tools via tool registry
-   3. Agent writes checkpoint (JSON) with artifacts
-   4. Agent self-reviews using meta/reviewer skill
-   5. Human approval gate (if configured)
-        |
-        v
-Final video output
+request + audience + materials
+    → host selects Auto, Direct or a fixed pipeline
+    → validated stage contracts → scoped tools → evidence and approval
+    → actual export check → independent verdict → delivery
 ```
 
----
+[Adaptive production](../skills/meta/adaptive-production.md) is the default.
+`lib/production_plan.py` compiles a per-project manifest using `skills/catalog.yaml`.
+`lib/production.py` exposes bounded host commands. Fixed projects keep the
+named manifests described below. Dynamic plans bind a SHA-256 digest to
+`project.json`. Declared artifact dependencies control rework. Delivery
+depends on all prior approvals. `lib/material_inventory.py` stores document
+text outside the public board. `lib/production_policy.py` guards registered
+tools in project scope. `lib/execution_limits.py` journals calls, reservations,
+failures and explicit extensions. Host-native actions require host enforcement.
+`lib/independent_review.py` records fresh role identities, tests and file hashes.
+Backlot reads the same contracts and checkpoints without scheduling work.
 
 ## Repository Layout
 

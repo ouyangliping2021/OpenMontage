@@ -8,11 +8,13 @@ OpenMontage is an open-source, AI-orchestrated video production platform.
 
 ## Architecture: Instruction-Driven (Agent-First)
 
-The AI agent IS the intelligence. Python exists only for tools and persistence. Everything else — orchestration, creative decisions, review, stage transitions — lives in instructions (YAML manifests + markdown skills) the agent follows.
+The host agent chooses a treatment and authors an Auto plan, uses Direct
+for one delivery step or follows a selected fixed pipeline. Python validates
+contracts, budgets and evidence and persists state. It never calls an LLM to plan.
 
 ```
-Agent reads pipeline manifest (YAML) → reads stage director skill (MD)
-→ freezes acceptance tests → director uses tools → independent review
+Host reads production plan or fixed manifest → reads selected skills
+→ freezes required tests → uses tools → reviews according to the step contract
 → checkpoints (Python utility) → presents to human for approval
 ```
 
@@ -20,7 +22,9 @@ Agent reads pipeline manifest (YAML) → reads stage director skill (MD)
 
 ## Source of Truth
 
-- **Agent guide & contract:** `AGENT_GUIDE.md` (tool inventory, pipeline selection, stage agents, protocols)
+- **Agent guide & contract:** `AGENT_GUIDE.md` (routing, scope, approval, review)
+- **Production contracts:** `lib/production_plan.py`, `lib/production.py`, `skills/catalog.yaml`
+- **Fixed pipeline reference:** `PIPELINE_GUIDE.md`
 - **Skill index:** `skills/INDEX.md`
 - **Tool registry:** `tools/tool_registry.py`
 - **Pipeline manifests:** `pipeline_defs/`
@@ -42,7 +46,7 @@ Each tool's `agent_skills[]` field bridges Layer 1 → Layer 3. See `skills/INDE
 
 ## Key Patterns
 
-- **Pipeline state machine:** `idea -> script -> scene_plan -> assets -> edit -> compose -> publish`
+- **Stage order:** project-local steps ending in `compose` or a selected fixed manifest
 - **Instruction-driven stages:** Each stage has a director skill (MD) that teaches the agent HOW
 - **Pipeline manifests:** Declarative YAML defining stages, skills, tools, review focus, approval gates
 - **Capability-first tool design:** Each major family should expose a selector tool plus explicit provider tools

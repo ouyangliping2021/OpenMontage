@@ -1,0 +1,21 @@
+# Compact index. Paths are relative to skills/. The host loads only selected entries.
+intake: {skill: meta/creative-intake, use: Resolve intent and consequential unknowns}
+materials: {skill: meta/materials, use: Read user documents and inspect media, tools: [audio_probe, frame_sampler, scene_detect, transcriber]}
+research: {skill: meta/adaptive-research, use: Verify a specific knowledge gap, tools: [web_search, web_fetch]}
+strategy: {skill: meta/creative-strategy, use: Compare ways to achieve the audience effect}
+script: {skill: creative/storytelling, use: Narration and dramatic structure}
+scenes: {skill: meta/production-method, use: Select a method for each beat}
+cinematography: {skill: creative/cinematic, use: Framing and shot language}
+stock: {skill: creative/stock-sourcing-usage, use: Retrieve licensed footage, tools: [corpus_builder, clip_search]}
+images: {skill: creative/image-gen-usage, use: Create illustrations, tools: [image_selector]}
+video: {skill: creative/video-gen-prompting, use: Generate continuous motion, tools: [video_selector]}
+code: {skill: meta/bespoke-composition, use: Author React or HTML motion, tools: [video_compose, hyperframes_compose]}
+animation: {skill: meta/animation-runtime-selector, use: Programmatic movement and timing, tools: [math_animate, threejs_world]}
+math: {skill: creative/manim-usage, use: Mathematical proof and geometry, tools: [math_animate]}
+data: {skill: creative/data-visualization, use: Charts and diagrams, tools: [diagram_gen, code_snippet]}
+world: {skill: creative/3d-world-generation, use: Build a 3D scene, tools: [blender_world, threejs_world]}
+capture: {skill: creative/screen-recording, use: Demonstrate a real application, tools: [screen_capture_selector]}
+audio: {skill: creative/sound-design, use: Voice and audio mix, tools: [tts_selector, music_gen, audio_mixer, audio_enhance]}
+edit: {skill: creative/video-editing, use: Arrange existing media, tools: [video_trimmer, video_stitch, color_grade, subtitle_gen]}
+compose: {skill: meta/adaptive-production, use: Render or verify a finished export, tools: [video_compose, hyperframes_compose, audio_probe, frame_sampler, composition_validator]}
+review: {skill: meta/independent-reviewer, use: Verify evidence in a fresh session, tools: [frame_sampler, audio_probe]}

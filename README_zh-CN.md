@@ -166,8 +166,8 @@ make setup
    python -c "from tools.tool_registry import registry; import json; registry.discover(); print(json.dumps(registry.support_envelope(), indent=2))"
    python -c "from tools.tool_registry import registry; import json; registry.discover(); print(json.dumps(registry.provider_menu(), indent=2))"
    ```
-4. **将每个视频请求视为一个流水线选择问题**
-   首先选择正确的流水线，然后阅读清单（manifest），接着阅读阶段技能（stage skill），最后再使用工具。
+4. **从观众需要看到什么开始**
+   请客户端先看需求和指定素材，按目标组合技能与工具。默认使用 Auto，已有项目按原计划恢复。
 
 ### 添加 API 密钥（可选 — 密钥越多 = 工具越多）
 
@@ -286,6 +286,33 @@ OpenMontage 会在提案阶段在 Remotion 和 HyperFrames 之间进行选择（
 
 ---
 
+## 按需求制作视频
+
+在 MiniMax Code、Codex 等客户端里描述目标、观众、素材和限制就可以开始。用户无需编写 YAML。客户端负责规划和执行，Python 负责校验计划、保存进度和检查验收证据。
+
+| 模式 | 适合的任务 | 计划示例 |
+| --- | --- | --- |
+| Auto（默认） | 根据每个镜头需要的表达方式组合技能和工具 | [纯代码图表](examples/production/auto.yaml) · [手册和照片](examples/production/local.yaml) |
+| Direct | 剪掉片尾、修改封装或验收现有成片 | [一次裁剪](examples/production/direct.yaml) |
+| Pipeline | 明确选择固定流程，或恢复原有项目 | [12 条制作流水线](pipeline_defs/) |
+
+例如，可以直接告诉客户端“用 materials 目录里的 PDF 和照片给新客户演示如何切换模式，只用代码做标注动画，不联网，不生成图片或视频。” 客户端先核实材料，保留出处，再用实拍图制作和验收。没有旁白需求时可以跳过配音。对影响结果的歧义会向您确认，其他假设写入计划。
+
+**动态计划默认关闭联网、素材库检索、图像、视频和音频生成，付费额度为零。** 客户端按授权显式开启。指定纯代码时不能自动改用 Seedance。素材索引按文件内容复用提取结果，支持 PDF、DOCX、XLSX、Markdown、文本、CSV、图片和音视频。扫描件需要另做 OCR。使用 `local.yaml` 前把路径指向实际资料。
+
+```bash
+python -m lib.production check examples/production/auto.yaml
+python -m lib.production init savings --plan examples/production/auto.yaml
+python -m lib.production status savings
+python -m backlot open savings
+```
+
+这些命令用于检查和初始化，后续由客户端继续执行。Backlot 读取项目自己的步骤、目标、权限、审核证据和暂停原因。详见[制作协议](skills/meta/adaptive-production.md)和[技能目录](skills/catalog.yaml)。
+
+**验收强度**可选 Lite、Standard（默认）和 Pro。Lite 保留独立成片验收，默认省去观众盲审。Standard 默认增加盲审。两者的普通步骤由主会话检查，关键步骤可启用独立定标、制作和验收。Pro 全程分离这三个角色，成片必须盲审。无需重复相同的联网调研或整段转发对话。
+
+默认每步最多返工两次，阶段之间同一方向最多退回一次，全项目最多退回三次。同一项标准连续两次失败会暂停并要求仲裁或用户决定。达限后保留现有结果，禁止自动增加额度或判定通过。登记的工具和客户端上报的用量计入预算，客户端内部消耗和外部命令需要由客户端约束。
+
 ## 流水线
 
 每条流水线都是一个完整的制作工作流，从创意直到成品视频。
@@ -304,7 +331,7 @@ OpenMontage 会在提案阶段在 Remotion 和 HyperFrames 之间进行选择（
 | **屏幕演示 (Screen Demo)** | 精美打磨的软件屏幕录制和演示 | 产品演示、教程、文档 |
 | **口播 (Talking Head)** | 以真人出镜为主的演讲视频 | 演示文稿、vlog、访谈 |
 
-每个流水线都遵循相同的结构化流程：
+固定流水线各有自己的阶段和审批点。常见组合如下。
 
 ```
 研究 -> 提案 -> 脚本 -> 场景规划 -> 资产生成 -> 剪辑 -> 合成
@@ -312,7 +339,7 @@ OpenMontage 会在提案阶段在 Remotion 和 HyperFrames 之间进行选择（
 
 每个阶段都有专门的 **导演技能 (director skill)** — 一个 Markdown 指令文件，指导智能体如何精确执行该阶段。阶段导演按技能调用工具，独立审查员按证据验收。制片人保存检查点，在需要确认时征求您的批准。
 
-> **网络研究是一等公民（first-class stage）。** 在写下一句脚本之前，智能体会搜索 YouTube、Reddit、Hacker News、新闻网站和学术资源。它会收集数据点、受众问题、热门角度和视觉参考，然后将所有内容记录在结构化的研究简报中。您的视频将立足于真实、当前的信息，而不是幻觉产生的虚假事实。
+> 在固定流水线中，调研要求由各自的清单决定。Auto 和 Direct 按项目资料和授权决定是否需要调研。
 
 ---
 
@@ -329,7 +356,7 @@ OpenMontage 会在提案阶段在 Remotion 和 HyperFrames 之间进行选择（
 - **400 多项智能体技能** — 制作技能、流水线导演、创意技巧、质量检查表以及深厚的技术知识包，教导智能体如何像专家一样使用每一种工具
 - **参考驱动的创作** — 粘贴您喜欢的视频，智能体会将其转换为脚踏实地的、差异化的制作计划，无需您绞尽脑汁去编撰完美的提示词
 - **无需付费视频模型的真实纪录片创作** — 从免费/开源的动态影像和档案材料中制作真正剪辑过的视频，而不仅仅是在图片上加推拉镜头
-- **内置实时网络研究** — 在撰写脚本前，智能体会对 YouTube、Reddit、新闻和学术站点进行 15-25 次网络检索，确保视频基于真实的最新数据
+- **按需调研**。可直接采用本地资料、只核实缺口，或对高风险结论做深入调研。联网需要授权。
 - **兼顾免费/本地与云端提供商** — 每一项功能均支持开源的本地替代方案或高级的 API。根据您已有的资源灵活使用。
 - **没有供应商锁定** — 自由切换提供商。系统根据 7 个维度（任务契合度、输出质量、控制功能、可靠性、成本效益、延迟、连续性）对所有提供商打分并自动选择最佳匹配项。
 - **生产级质量关卡** — 交付承诺强制机制拦截类似 PPT 播放效果的渲染；合成前验证检查避免计划崩溃浪费 GPU 算力；渲染后必须执行技术检查和独立审片（ffprobe + 抽帧 + 音频分析），确保绝不产出垃圾。每一次提供商选择、风格决定和后备方案都会记录在可审计的决策日志中。
@@ -343,7 +370,7 @@ OpenMontage 采用 **智能体优先 (agent-first) 的架构**。这里没有代
 
 ### 谁来制作，谁来验收
 
-12 条制作流水线的新项目默认使用[多智能体协作](skills/meta/multi-agent-orchestration.md)。主会话担任执行制片人，通过独立子任务或全新会话协调以下角色。
+12 条固定流水线的新项目继续使用[多智能体协作](skills/meta/multi-agent-orchestration.md)。动态计划按每一步的审查要求调用以下角色。
 
 | 角色 | 职责 |
 | --- | --- |

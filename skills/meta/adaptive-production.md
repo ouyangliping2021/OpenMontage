@@ -1,0 +1,88 @@
+# Adaptive production
+
+Use this contract for Auto and Direct. When delegated an individual step,
+stay inside the assignment. The host alone handles planning and checkpoints.
+
+## Choose the smallest sufficient plan
+
+Use the project goal, existing assets, audience and constraints. Do not add
+research, a proposal, script, shot list, generation or a separate edit unless
+it resolves a specific risk or produces a needed input. Combine related work.
+Every plan ends in `compose`, which can simply verify an existing render.
+Do not add a release step. Keep the named pipeline guides for fixed mode.
+
+1. Pick [methods](production-method.md) by beat. Inspect [local inputs](materials.md)
+   and choose a [research policy](adaptive-research.md). Default to no searches
+   when evidence is sufficient. Use critical review for consequential facts.
+2. Start from the nearest [example](../../examples/production/). Write YAML
+   with the exact request, viewer intent, audience, constraints, assumptions,
+   core strength and success test. Declare material paths, runtime, output
+   targets, level and limits. Declare each step's goal, short skill IDs, tools,
+   inputs from earlier outputs and unique outputs. A step's tools list is
+   an allowlist. `research` produces `evidence_notes`, `compose` produces
+   `render_report` and `final_review`. Canonical artifact names require their
+   existing schemas. Use compact custom artifacts for other work.
+3. Set `gate: true` for decisions the user needs to approve. Set `critical: true`
+   to separate design, execution and verification on a particular step.
+   Do not infer permission for uploads, generation, paid work or publishing.
+   Set an explicit cost ceiling for authorized spending. Confirm high-impact
+   choices and inferred constraints before freezing the plan.
+4. Check with `python -m lib.production check PLAN.yaml`. For more detail use
+   `catalog` or `schema`. Initialize with `python -m lib.production init ID --plan PLAN.yaml`.
+   The project stores a frozen copy. Use a new ID for a materially changed brief.
+   Never edit a frozen contract in place.
+
+## Execute and resume
+
+`python -m lib.production start ID` starts the current step and prints its scope.
+`status ID` reports the next action. Read only declared inputs. Use short
+summaries, locators and versioned media paths. Resume the latest saved round
+before creating a new one. Never resend entire chat history, logs or inventories.
+
+| Compiled policy | Who works | Who checks |
+| --- | --- | --- |
+| local | Host | Host verifies outputs. No independent claim. |
+| final | Host freezes tests and makes the export | Fresh reviewer, plus a viewer when scheduled |
+| full | Fresh criteria designer and fresh director | Fresh reviewer, plus a viewer when scheduled |
+
+Lite defaults to no blind pass. Standard defaults to blind viewing at delivery.
+Pro requires full separation on all steps and blind viewing at delivery.
+Critical steps and deep research always use full separation. For final and full
+use [host dispatch](multi-agent-orchestration.md). Call `run.criteria_packet()`
+without a brief. For final use `designer=None` and `run.submit(None, artifacts)`.
+For full use real distinct tasks. In either case check `run.blind` before
+calling the viewer. The reviewer must inspect the actual file and reference
+the frozen `target.core_strength` and `target.success_test` verbatim.
+
+Write a checkpoint using `write_checkpoint` or `python -m lib.production save ID FILE.yaml`.
+The file has `stage`, `status`, `artifacts`, the sealed `review` if applicable
+and `human_approved` only after approval. For example, a local step can save
+`{"stage":"balances","status":"completed","artifacts":{"monthly_totals":[480,600]}}`.
+Check `status` after a failure. Preserve approval evidence. A return to an
+earlier step invalidates that step and consumers of its outputs.
+
+## Costs and stops
+
+Use `python -m lib.production tool ID NAME INPUT.json` or
+`lib.production.execute_tool(project, name, inputs)` for registered tools.
+Bind direct calls with `project_scope(project)` or `OPENMONTAGE_PROJECT` set to
+the absolute project directory. Preflight and inspect any authored code.
+Host-native search, model calls, custom code and shell commands are outside
+the Python tool guard. Enforce the same scope in the host. Never use these to
+bypass policy. Do not print secrets.
+
+Before each delegated or external call reserve a bounded estimate with
+`key = lib.execution_limits.reserve(project, stage, tokens=maximum, cost=usd, label=role)`.
+Afterwards call `settle(project, key, tokens=actual, cost=actual_usd)` when known.
+Keep estimates if interrupted or unreported. Do not count registered tool
+execution twice. Report unmetered host usage separately. For hard token limits
+require a known host bound before dispatch. These counters cannot meter a
+client's hidden reasoning or guarantee external billing.
+
+Stop on repeated failure, ambiguity or exhausted limits. Present the best
+available version, remaining gap and cost to continue. A repeated failed test
+requires independent arbitration or a user decision. An arbiter cannot approve
+work. Keep prior attempts. Only for an explicit bounded user extension call
+`authorize_extension(project, stage, user_decision=words, revisions=1)`
+(or add specific `calls`, `cost`, `minutes`, `tokens`, `returns`). Never reset a
+counter, change IDs or drop a required check to escape a pause.

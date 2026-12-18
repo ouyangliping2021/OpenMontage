@@ -1,0 +1,148 @@
+"""Small, model-free commands for a host agent. Run python -m lib.production --help."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+
+import yaml
+
+from lib.checkpoint import get_next_stage, init_project, read_checkpoint, write_checkpoint
+from lib.execution_limits import ProductionPaused, status
+from lib.export_probe import probe_output
+from lib.material_inventory import excerpt, index_materials, inventory
+from lib.paths import PROJECTS_DIR
+from lib.production_plan import DYNAMIC, Plan, catalog, load_plan, step_for
+from lib.production_policy import preflight_plan, project_scope
+
+
+def next_action(project: Path) -> dict:
+    """Bounded handoff for the coordinator. Never send the whole project to a child."""
+    marker = json.loads((project / "project.json").read_text(encoding="utf-8"))
+    pipeline = marker["pipeline_type"]
+    try:
+        stage = get_next_stage(project.parent, project.name)
+    except ProductionPaused as exc:
+        return {"action": "paused", "reason": str(exc)}
+    if not stage:
+        return {"action": "finished"}
+    cp = read_checkpoint(project.parent, project.name, stage) or {}
+    spec = step_for(project, pipeline, stage)
+    action = {"awaiting_human": "wait_for_user", "in_progress": "resume",
+              "failed": "revise"}.get(cp.get("status"), "start")
+    result = {"action": action, "stage": stage, "goal": spec.get("acceptance_challenge"),
+              "skills": spec.get("skills", [spec["skill"]]), "tools": spec.get("tools_available", []),
+              "inputs": spec.get("required_artifacts_in", []), "outputs": spec["produces"],
+              "gate": spec.get("human_approval_default", False),
+              "review": spec.get("review", "full"), "blind": spec.get("blind", stage == "compose")}
+    if marker.get("plan_id") or marker.get("enforce_limits"):
+        result["usage"] = status(project, stage)
+    if pipeline in DYNAMIC:
+        plan = load_plan(project)
+        result["permissions"] = plan.permissions.model_dump()
+        result["research"] = plan.research
+        result["method"] = plan.method
+        result["runtime"] = plan.runtime
+        result["audience"] = plan.audience
+        result["success_test"] = plan.success_test
+    return result
+
+
+def execute_tool(project: Path, name: str, inputs: dict):
+    from tools.tool_registry import registry
+    with project_scope(project):
+        registry.ensure_discovered()
+        tool = registry.get(name)
+        if tool is None:
+            raise ValueError(f"Unknown tool {name}")
+        return tool.execute({**inputs, "project_dir": str(project.resolve())})
+
+
+def _read(path):
+    return yaml.safe_load(sys.stdin if path == "-" else Path(path).read_text(encoding="utf-8"))
+
+
+def run(args):
+    if args.command == "catalog":
+        return catalog()
+    if args.command == "schema":
+        return Plan.model_json_schema()
+    if args.command == "probe":
+        return probe_output(Path(args.path))
+    if args.command == "check":
+        plan = Plan.model_validate(_read(args.path))
+        preflight_plan(plan)
+        return plan.manifest()
+    if Path(args.project).name != args.project or args.project in {"", ".", ".."}:
+        raise ValueError("Expected a project ID")
+    project = PROJECTS_DIR / args.project
+    if args.command == "init":
+        plan = Plan.model_validate(_read(args.plan)) if args.plan else None
+        project = init_project(args.project, title=args.title or args.project, production_plan=plan,
+                               pipeline_type=args.pipeline)
+        if plan and plan.materials:
+            index_materials(project)
+        return next_action(project)
+    if args.command == "materials":
+        return index_materials(project) if args.refresh else inventory(project)
+    if args.command == "excerpt":
+        return excerpt(project, args.identity, query=args.query, start=args.start)
+    if args.command == "tool":
+        result = execute_tool(project, args.tool, _read(args.path))
+        if not result.success:
+            raise ValueError(result.error)
+        return {"files": result.artifacts, "cost": result.cost_usd,
+                "data": result.data if args.full else {k: v for k, v in result.data.items()
+                                                       if k in ("selected_tool", "selection_reason", "output_path")}}
+    info = next_action(project)
+    if args.command == "start" and info["action"] in {"start", "revise"}:
+        write_checkpoint(project.parent, project.name, info["stage"], "in_progress", {})
+        info["action"] = "resume"
+    if args.command == "save":
+        doc = _read(args.path)
+        if info.get("stage") != doc["stage"] or info["action"] not in {"resume", "wait_for_user"}:
+            raise ValueError("Start the current step first or resolve its blocking decision")
+        permitted = {"stage", "status", "artifacts", "human_approved", "review", "error", "cost_snapshot"}
+        if not doc.keys() <= permitted:
+            raise ValueError("Unexpected checkpoint fields")
+        write_checkpoint(project.parent, project.name, **doc)
+        return next_action(project)
+    return info
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("catalog")
+    sub.add_parser("schema")
+    for name in ("check", "probe"):
+        sub.add_parser(name).add_argument("path")
+    init = sub.add_parser("init")
+    init.add_argument("project")
+    init.add_argument("--title")
+    source = init.add_mutually_exclusive_group(required=True)
+    source.add_argument("--plan", help="YAML or JSON path, or - for standard input")
+    source.add_argument("--pipeline", help="Existing fixed pipeline name")
+    for name in ("status", "start", "save", "materials", "excerpt", "tool"):
+        cmd = sub.add_parser(name)
+        cmd.add_argument("project")
+        if name == "materials":
+            cmd.add_argument("--refresh", action="store_true")
+        if name == "excerpt":
+            cmd.add_argument("identity")
+            cmd.add_argument("--start", type=int, default=0)
+            cmd.add_argument("--query", default="")
+        if name == "tool":
+            cmd.add_argument("tool")
+            cmd.add_argument("--full", action="store_true")
+        if name in ("tool", "save"):
+            cmd.add_argument("path")
+    try:
+        print(json.dumps(run(parser.parse_args()), ensure_ascii=False, indent=2, default=str))
+    except (OSError, ValueError, KeyError, yaml.YAMLError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

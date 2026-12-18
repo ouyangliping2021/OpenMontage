@@ -15,7 +15,9 @@ from copy import deepcopy
 from pathlib import Path
 
 from lib.checkpoint import CheckpointValidationError, _enforce_stage_prerequisites
-from lib.pipeline_loader import get_stage_order, load_pipeline_readonly
+from lib.pipeline_loader import get_stage_order
+from lib.production_plan import DYNAMIC, load_plan, manifest_for
+from lib.execution_limits import check_start, check_arbitration
 
 
 def _require(condition, message):
@@ -99,11 +101,14 @@ class StageReview:
         _require(self.marker.get("review_mode") == "multi-agent" and self.marker.get("project_id") == self.project.name,
                  "missing multi-agent project identity")
         self.pipeline = self.marker["pipeline_type"]
-        manifest = load_pipeline_readonly(self.pipeline)
+        manifest = manifest_for(self.project, self.pipeline)
+        self.plan = load_plan(self.project) if self.pipeline in DYNAMIC else None
         self.order = get_stage_order(manifest)
         _require(stage in self.order, "unknown stage")
         self.stage = stage
         self.spec = manifest["stages"][self.order.index(stage)]
+        self.lean = self.spec.get("review") == "final"
+        self.blind = self.spec.get("blind", stage == "compose")
         self.root = self.project / "reviews"
         self.folder = self.root / stage
         self.round = max((int(p.name) for p in self.folder.glob("[0-9]*") if p.name.isdigit()), default=0)
@@ -134,31 +139,51 @@ class StageReview:
                  and all(_text(brief.get(k)) for k in ("request", "intent", "audience"))
                  and all(isinstance(brief.get(k, []), list) and all(map(_text, brief.get(k, [])))
                          for k in ("constraints", "assumptions")), "invalid intake or private context")
+        if self.plan:
+            _require(brief == self.plan.brief(), "intake differs from the frozen plan")
         allowed_inputs = set(self.spec.get("required_artifacts_in", []))
         allowed_inputs.update(self.spec.get("optional_artifacts_in", []))
-        allowed_inputs.add("creative_strategy")
+        if not self.plan:
+            allowed_inputs.add("creative_strategy")
         context = {k: v for artifacts in inputs.values() for k, v in artifacts.items()
                    if k in allowed_inputs and k != "decision_log"}
         strategy = context.get("creative_strategy")
         if strategy:
             _require(all(brief[k] == strategy[k] for k in ("audience", "intent")),
                      "use the approved audience and intent")
+        scope = {}
+        if self.plan:
+            scope["plan_id"] = self.marker["plan_id"]
+            scope["target"] = self.plan.model_dump(include={
+                "method", "runtime", "research", "core_strength", "success_test", "permissions",
+                "duration_seconds", "resolution", "require_audio",
+            })
         return _public({
-            "pipeline": self.pipeline, "stage": self.stage, "brief": brief, "inputs": context,
+            **scope, "pipeline": self.pipeline, "stage": self.stage, "brief": brief, "inputs": context,
             "playbook": self.marker.get("style_playbook"),
             "challenge": self.spec["acceptance_challenge"],
             "review_focus": self.spec["review_focus"], "success_criteria": self.spec["success_criteria"],
         })
 
-    def criteria_packet(self, brief):
+    def criteria_packet(self, brief=None):
         """Send only this packet to the criteria designer, before producing work."""
+        _require(self.spec.get("review") != "local", "Local steps do not require reviewer tasks")
+        check_start(self.project, self.stage, resume=True)
+        if brief is None and self.plan:
+            brief = self.plan.brief()
         return self._base(brief, self._inputs())
 
-    def freeze(self, packet, criteria, *, host, coordinator, designer):
+    def freeze(self, packet, criteria, *, host, coordinator, designer=None):
         """Freeze the designer's falsifiable tests and return the director packet."""
         capabilities = validate_host(host)
         _require(_text(coordinator) and coordinator == coordinator.strip(), "missing coordinator ID")
-        self._actor(designer, coordinator)
+        _require(self.spec.get("review") != "local", "Local step")
+        check_start(self.project, self.stage, new_round=True)
+        if self.lean:
+            _require(designer is None, "Lean criteria belong to the coordinator")
+            designer = {"id": coordinator, "context": "coordinator"}
+        else:
+            self._actor(designer, coordinator)
         inputs = self._inputs()
         _require(isinstance(packet, dict) and packet == self._base(packet.get("brief"), inputs),
                  "criteria packet changed")
@@ -184,11 +209,12 @@ class StageReview:
             "packet": packet, "criteria": criteria, "parents": parents,
         })
         return {**deepcopy(packet), "criteria": deepcopy(criteria), "skill": self.spec["skill"],
+                "skills": self.spec.get("skills", [self.spec["skill"]]),
                 "produces": self.spec["produces"], "tools_available": self.spec.get("tools_available", [])}
 
     def _parents(self):
         return {name: _read(self.project / f"checkpoint_{name}.json")["review"]["packet_id"]
-                for name in self.order[:self.order.index(self.stage)]}
+                for name in (self.plan.parents(self.stage) if self.plan else self.order[:self.order.index(self.stage)])}
 
     def _outputs(self, artifacts, *, prepare=False):
         """Give the viewer neutral media handles. Keep the mapping with the coordinator."""
@@ -207,6 +233,9 @@ class StageReview:
             src = src.resolve()
             _require(src.is_relative_to(self.project) and src.is_file() and src.stat().st_size
                      and output["duration_seconds"] > 0, "missing or invalid project export")
+            if self.plan and prepare:
+                from lib.export_probe import verify_output
+                verify_output(self.plan, src, output)
             alias = f"clip-{i:02d}{src.suffix.lower()}"
             if prepare:
                 try:
@@ -219,7 +248,12 @@ class StageReview:
 
     def submit(self, director, artifacts):
         contract = _read(self.attempt / "criteria.json")
-        self._actor(director, contract["coordinator"])
+        check_start(self.project, self.stage, resume=True)
+        if self.lean:
+            _require(director is None, "Lean work belongs to the coordinator")
+            director = contract["actor"]
+        else:
+            self._actor(director, contract["coordinator"])
         _require(not (self.attempt / "submission.json").exists(), "submission already frozen")
         _require(all(k in artifacts for k in self.spec["produces"] if k != "decision_log"),
                  "missing declared stage output")
@@ -229,7 +263,7 @@ class StageReview:
         })
 
     def blind_packet(self):
-        _require(self.stage == "compose", "blind viewing requires compose")
+        _require(self.blind, "blind viewing not scheduled")
         contract = _read(self.attempt / "criteria.json")
         submission = _read(self.attempt / "submission.json")
         return {"audience": contract["packet"]["brief"]["audience"], "media": list(submission["outputs"])}
@@ -263,7 +297,7 @@ class StageReview:
                  and submission["contract"] == _digest(contract) and contract["round"] == self.round,
                  "frozen contract changed")
         blind = None
-        if self.stage == "compose":
+        if self.blind:
             blind = _read(self.attempt / "blind.json")
             _require(blind["submission"] == _digest(submission), "blind submission changed")
         return contract, submission, blind
@@ -274,9 +308,17 @@ class StageReview:
                   "packet_id": _digest([contract, submission, blind]),
                   "work": _public({k: submission["content"][k] for k in self.spec["produces"]
                                    if k != "decision_log"})}
-        if blind:
+        if self.plan and self.stage == "research":
+            from lib.material_inventory import inventory, validate_findings
+            notes = packet["work"]["evidence_notes"]
+            validate_findings(self.project, notes)
+            ids = {row["source"] for row in notes["findings"]}
+            packet["evidence_sources"] = {entry["id"]: entry["path"] for entry in inventory(self.project)
+                                          if entry["id"] in ids}
+        if self.stage == "compose":
             # Preserve the technical status, omit the proposed disposition.
             packet["work"]["final_review"].pop("recommended_action", None)
+        if blind:
             packet["blind"] = {key: {**item, "path": submission["outputs"][key]["path"]}
                                for key, item in blind["observations"].items()}
         return packet
@@ -304,7 +346,9 @@ class StageReview:
         else:
             _require("return_to" not in result, "pass cannot request a revision")
         if self.stage == "research":
-            claims = {point["claim"] for point in packet["work"]["research_brief"]["data_points"]}
+            points = (packet["work"]["evidence_notes"]["findings"] if self.plan
+                      else packet["work"]["research_brief"]["data_points"])
+            claims = {point["claim"] for point in points}
             sources = result.get("source_checks")
             _require(isinstance(sources, list) and sources and all(
                 isinstance(source, dict) and all(_text(source.get(k)) for k in ("claim", "locator", "finding"))
@@ -312,10 +356,11 @@ class StageReview:
                 and (failed or source["result"] == "supported") for source in sources
             ) and any(source["claim"] in claims for source in sources),
                 "research requires independent source checks tied to the submitted claims")
-        if self.stage == "compose":
+        if self.blind:
             comparison = result.get("comparison")
             _require(isinstance(comparison, dict) and comparison.keys() == packet["blind"].keys()
                      and all(map(_text, comparison.values())), "compare each blind observation with the test")
+        if self.stage == "compose":
             strength = result.get("creative_strength")
             _require(isinstance(strength, dict) and strength.get("verdict") in
                      ("holds", "execution_gap", "strategy_gap"), "missing creative_strength verdict")
@@ -326,7 +371,7 @@ class StageReview:
                   "host": contract["host"], "criteria": packet["criteria"]}
         if "capabilities" in contract:
             review["dispatch"] = contract["capabilities"]["dispatch"]
-        if self.stage == "compose":
+        if self.blind:
             review["observations"] = packet["blind"]
         _save(self.attempt / "verdict.json", review)
         return review
@@ -335,6 +380,7 @@ class StageReview:
         """Record an independent dispute resolution. It cannot turn a rejection into a pass."""
         contract = _read(self.attempt / "criteria.json")
         self._actor(arbiter, contract["coordinator"])
+        check_arbitration(self.project, self.stage)
         verdict = _read(self.attempt / "verdict.json")
         _require(action in ("revise", "redesign", "recheck", "escalate")
                  and _text(reason) and _text(evidence), "invalid arbitration")
@@ -351,6 +397,10 @@ class StageReview:
         contract, submission, blind = self._bundle()
         _require(review.get("packet_id") == _digest([contract, submission, blind]), "review packet changed")
         actors = [contract["actor"], submission["actor"], review["actor"]]
+        if self.lean:
+            coordinator = {"id": contract["coordinator"], "context": "coordinator"}
+            _require(actors[0] == actors[1] == coordinator, "creator changed")
+            actors = actors[2:]
         if blind:
             actors.append(blind["actor"])
         _require(all(actor.get("context") == "fresh" and _text(actor.get("id")) for actor in actors)

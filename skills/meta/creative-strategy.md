@@ -1,5 +1,10 @@
 # Creative strategy and review
 
+> For Auto and Direct, record the chosen strength and observable test in
+> the [plan](adaptive-production.md). Compare treatments only where useful.
+> Skip fixed artifacts and proposal counts. Use the plan’s actual step names
+> when routing failures. Keep the same evidence standard at delivery.
+
 Use this skill throughout every video production. The agent makes the creative
 judgment. Checkpoints remember the approved test and the consequences of the
 agent's verdict. Follow the active manifest, preflight, director skills, budget,

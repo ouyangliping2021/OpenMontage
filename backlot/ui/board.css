@@ -1062,3 +1062,22 @@ body:not(.first) .approval-review { animation: none; }
   .approval-review-foot button { width: 100%; }
   .approval-status { white-space: normal; }
 }
+
+/* Project-specific plan. Long step names stay readable on the rail. */
+.production { margin-top: 18px; }
+.plan-summary {
+  display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(310px, 1fr);
+  gap: 16px 30px; align-items: center; padding: 18px 22px;
+  background: var(--surface-2); border: 1px solid var(--border-soft); border-radius: 12px;
+}
+.plan-target, .plan-step, .plan-facts { overflow-wrap: anywhere; }
+.plan-target h2 { font-size: calc(17px * var(--fs-scale)); margin: 4px 0; }
+.plan-target p, .plan-step p { color: var(--text-2); font-size: calc(12px * var(--fs-scale)); line-height: 1.5; }
+.plan-step { margin-bottom: 12px; }
+.plan-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.plan-facts dt { font: calc(10px * var(--fs-scale)) var(--mono); color: var(--text-3); }
+.plan-facts dd { font-size: calc(13px * var(--fs-scale)); margin-top: 2px; }
+.rail.adaptive { overflow-x: auto; }
+.rail.adaptive .stage { min-width: 96px; }
+.rail.adaptive .stage .name { white-space: normal; overflow-wrap: anywhere; text-align: center; }
+@media (max-width: 800px) { .plan-summary { grid-template-columns: 1fr; padding: 14px; } }

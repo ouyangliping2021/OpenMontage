@@ -94,6 +94,28 @@ def _load_pipeline_meta(pipeline_type: Optional[str]) -> dict[str, Any]:
     }
 
 
+def _project_meta(project, marker, pipeline_type):
+    """Project plans must never share the named-pipeline LRU cache."""
+    from lib.production_plan import DYNAMIC, load_plan
+    if pipeline_type not in DYNAMIC:
+        return _load_pipeline_meta(pipeline_type), None
+    try:
+        plan = load_plan(project)
+    except ValueError:
+        return {"pipeline_type": pipeline_type, "known": False, "stages": []}, {"invalid": True}
+    steps = [{
+        "name": step["name"], "gated": step["human_approval_default"],
+        "produces": step["produces"], "goal": step["acceptance_challenge"],
+        "skills": step["skills"], "tools": step["tools_available"],
+        "review_policy": step["review"], "blind": step["blind"],
+    } for step in plan.manifest()["stages"]]
+    summary = plan.model_dump(include={"level", "method", "runtime", "research", "success_test", "core_strength"})
+    summary["materials"] = len((_read_json(project / "materials.json") or {}).get("files", []))
+    summary["allow_image_generation"] = plan.permissions.allow_image_generation
+    summary["allow_video_generation"] = plan.permissions.allow_video_generation
+    return {"pipeline_type": pipeline_type, "known": True, "stages": steps}, summary
+
+
 def _resolve_artifact(project_dir: Path, value: Any) -> Optional[dict]:
     """Checkpoint artifacts may be inline dicts or path strings — resolve both.
 
@@ -158,6 +180,8 @@ def _build_stage_rail(
         entry: dict[str, Any] = {
             "name": name,
             "gated": stage_def["gated"],
+            **{key: stage_def[key] for key in ("goal", "skills", "tools", "review_policy", "blind")
+               if key in stage_def},
             "produces": list(stage_def.get("produces") or []),
             "status": status or "pending",
             "timestamp": cp.get("timestamp") if cp else None,
@@ -617,7 +641,7 @@ def load_board_state(project_dir: Path) -> dict[str, Any]:
             if pt and pt != "unknown":
                 pipeline_type = pt
                 break
-    pipeline_meta = _load_pipeline_meta(pipeline_type)
+    pipeline_meta, plan = _project_meta(project_dir, marker, pipeline_type)
 
     artifacts = _collect_artifacts(project_dir, checkpoints)
     events = read_events(project_dir, limit=250)
@@ -670,6 +694,23 @@ def load_board_state(project_dir: Path) -> dict[str, Any]:
         "last_activity": last_activity,
         "live": bool(last_activity and (now - last_activity) < LIVE_WINDOW_SECONDS),
     }
+    if plan:
+        state["production_plan"] = plan
+        state["has_pipeline_state"] = True
+    if (marker.get("enforce_limits") or plan) and stages and not (plan or {}).get("invalid"):
+        from lib.execution_limits import status
+        active = next((s for s in stages if s["status"] != "completed"), None)
+        import sqlite3
+        try:
+            usage = status(project_dir, (active or stages[-1])["name"])
+        except (sqlite3.Error, KeyError, OSError, ValueError):
+            usage = {"paused": "Cannot read the execution ledger. Check project files before resuming."}
+        if not active:
+            usage["paused"] = None
+        state["execution"] = usage
+        if "remaining" in usage and not state["cost"] and (plan or usage["cost_usd"]):
+            state["cost"] = {"total_spent_usd": usage["cost_usd"],
+                             "budget_remaining_usd": max(0, usage["remaining"]["cost"])}
     state["poster"] = _find_poster(project_dir, state)
     return state
 

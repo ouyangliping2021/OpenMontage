@@ -50,7 +50,9 @@ applyTheme(currentTheme);
 function renderSlate(s) {
   const board = s.storyboard;
   const chips = [
-    el("span", { class: "chip" }, `${s.pipeline.pipeline_type} pipeline`),
+    el("span", { class: "chip" }, s.production_plan
+      ? humanize(s.pipeline.pipeline_type) + " · " + humanize(s.production_plan.level || "plan")
+      : `${s.pipeline.pipeline_type} pipeline`),
     s.review_mode === "multi-agent" ? el("span", { class: "chip" }, "Multi-agent") : null,
     s.review_mode === "simulation" ? el("span", { class: "chip" }, "Simulation") : null,
     board && board.total_duration_seconds
@@ -63,7 +65,9 @@ function renderSlate(s) {
   const inProgress = s.stages.find((x) => x.status === "in_progress");
   const stalled = s.stages.find((x) => x.stalled);
   let liveEl;
-  if (awaiting) {
+  if (s.execution?.paused || s.production_plan?.invalid) {
+    liveEl = el("span", { class: "live", style: "color:var(--amber)" }, "Ⅱ PAUSED");
+  } else if (awaiting) {
     liveEl = el("span", { class: "live" }, el("span", { class: "dot" }), "◈ AWAITING YOU");
   } else if (stalled) {
     liveEl = el("span", { class: "live", style: "color:var(--red)" },
@@ -132,8 +136,32 @@ function stageSub(st) {
   return "";
 }
 
+function renderPlan(s) {
+  const plan = s.production_plan;
+  if (plan?.invalid) return el("div", { class: "notice" }, "Plan unavailable. Check the project files before resuming.");
+  const usage = s.execution;
+  const block = el("section", { class: "production", "aria-label": "Production plan" });
+  if (usage?.paused) {
+    block.append(el("div", { class: "notice", role: "status" },
+      el("b", {}, "Production paused"), usage.paused, "· Review the last attempt in chat."));
+  }
+  if (plan) {
+    const fact = (label, value) => el("div", {}, el("dt", {}, label), el("dd", {}, value));
+    const generation = [plan.allow_image_generation && "Image", plan.allow_video_generation && "Video"]
+      .filter(Boolean).join(" + ") || "Off";
+    block.append(el("div", { class: "plan-summary" },
+      el("div", { class: "plan-target" }, el("span", { class: "approval-artifact-kicker" }, "Audience goal"),
+        el("h2", {}, plan.core_strength), el("p", {}, plan.success_test)),
+      el("dl", { class: "plan-facts" },
+        fact("Method", humanize(plan.method)), fact("Research", humanize(plan.research)),
+        fact("Generation", generation), fact("Materials", plan.materials),
+        fact("Tracked calls", usage?.calls ?? 0), fact("Rework", usage?.failures ?? 0))));
+  }
+  return block;
+}
+
 function renderRail(s) {
-  const rail = el("nav", { class: "rail" });
+  const rail = el("nav", { class: s.production_plan ? "rail adaptive" : "rail" });
   let pendingIndex = 1;
   for (const st of s.stages) {
     const cls = st.status === "completed" ? "done"
@@ -233,7 +261,13 @@ function renderDrawer(s) {
 
   const body = el("div", { class: "drawer-body" });
 
-  if (st.review) {
+  if (st.goal) {
+    body.append(el("div", { class: "plan-step" }, el("b", {}, st.goal),
+      el("p", {}, ({ local: "Coordinator check", final: "Independent review", full: "Independent criteria & review" })[st.review_policy],
+        st.blind ? " · Blind viewing" : "", st.gated ? " · Human approval" : ""),
+      el("p", {}, st.skills.join(" · ")), st.tools.length ? el("p", {}, st.tools.join(" · ")) : null));
+  }
+  if (st.review && st.review.kind !== "local") {
     const metrics = reviewMetrics(st.review);
     const summary = reviewSummaryText(st.review);
     body.append(el("div", { class: "findings", style: "margin-bottom:12px" },
@@ -1121,6 +1155,7 @@ function render() {
   firstPaint = false;
   app.innerHTML = "";
   app.append(renderSlate(s));
+  if (!replay && (s.production_plan || s.execution?.paused)) app.append(renderPlan(s));
   app.append(renderRail(s));
   const replayBar = renderReplayBar(state);
   if (replayBar) app.append(replayBar);

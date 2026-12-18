@@ -1,7 +1,8 @@
 # Independent reviewer
 
-Work from the review packet in a fresh task. Apply [reviewer](reviewer.md)
-and the frozen tests. Independently inspect referenced evidence. Look for
+Work from the review packet in a fresh task. Apply the frozen tests.
+For Auto or Direct use the packet's challenge, target and scope as the
+manifest baseline. Apply [reviewer](reviewer.md) for fixed pipeline packets. Independently inspect referenced evidence. Look for
 the strongest disconfirming case first. Identify unsupported assumptions,
 missing evidence and actual consequences for this audience. Do not rewrite
 the artifact, read production history or ask the creator for a justification.
@@ -19,15 +20,15 @@ a local correction. Include a concise optional `summary` for the user.
 * **Research** must include `source_checks`, a nonempty list of objects with
   `claim`, `locator` (primary URL and section or source timecode), `finding`
   and `result` (`supported`, `contradicted` or `unverified`). Quote the decisive
-  `research_brief.data_points[].claim` verbatim for traceability. Reopen the
+  `evidence_notes.findings[].claim` (fixed pipeline `research_brief.data_points[].claim`) verbatim for traceability. Reopen the
   original sources independently. Check dates, denominators, selection
   bias and counterexamples. Search counts or the director's citations alone
   cannot establish a claim. Unsupported decisive claims block acceptance.
 * **Planning and production** must cite actual passages, shots, asset IDs,
   rig poses or timeline intervals. Check the audience benefit and feasibility
   against approved constraints and the strongest competing treatment.
-* **Compose** requires separate blind observations first. Independently
-  inspect each actual file. Return `comparison` keyed by **every** media alias,
+* **Compose** requires independent inspection of each actual file. When
+  `blind` is present, return `comparison` keyed by **every** media alias,
   explaining where the unaided reading agrees or conflicts with the approved
   test. Return `creative_strength` exactly as specified in
   [creative strategy](creative-strategy.md), using original reported paths.

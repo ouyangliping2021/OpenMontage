@@ -258,7 +258,10 @@ def create_app() -> FastAPI:
             target.relative_to(project_dir.resolve())
         except ValueError:
             raise HTTPException(status_code=403, detail="path escapes project")
-        if not target.is_file():
+        relative = target.relative_to(project_dir.resolve())
+        if (not target.is_file() or ".materials" in relative.parts
+                or relative.name in {"materials.json", "production_plan.json"}
+                or relative.name.startswith("execution.sqlite3")):
             raise HTTPException(status_code=404, detail="media not found")
         width = min(THUMB_WIDTHS, key=lambda x: abs(x - w))
         cached = await asyncio.to_thread(_thumbnail_for, target, width)
@@ -280,7 +283,10 @@ def create_app() -> FastAPI:
             target.relative_to(project_dir.resolve())
         except ValueError:
             raise HTTPException(status_code=403, detail="path escapes project")
-        if not target.is_file():
+        relative = target.relative_to(project_dir.resolve())
+        if (not target.is_file() or ".materials" in relative.parts
+                or relative.name in {"materials.json", "production_plan.json"}
+                or relative.name.startswith("execution.sqlite3")):
             raise HTTPException(status_code=404, detail="media not found")
         return FileResponse(target)
 
