@@ -216,7 +216,7 @@ class StageReview:
         })
         return {**deepcopy(packet), "criteria": deepcopy(criteria), "skill": self.spec["skill"],
                 "skills": self.spec.get("skills", [self.spec["skill"]]),
-                **({"skill_contracts": self.spec["skill_contracts"]} if self.plan else {}),
+                **{k: self.spec[k] for k in ("craft", "operations", "skill_contracts") if self.spec.get(k)},
                 "produces": self.spec["produces"], "tools_available": self.spec.get("tools_available", [])}
 
     def _parents(self):

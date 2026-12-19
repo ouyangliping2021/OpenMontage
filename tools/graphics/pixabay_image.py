@@ -63,6 +63,8 @@ class PixabayImage(BaseTool):
         "type": "object",
         "required": ["query"],
         "properties": {
+            "acquisition": {"type": "string", "enum": ["search", "download"], "default": "download"},
+            "candidate_index": {"type": "integer", "minimum": 0, "default": 0},
             "query": {"type": "string", "description": "Search term (max 100 chars)"},
             "image_type": {
                 "type": "string",
@@ -99,7 +101,7 @@ class PixabayImage(BaseTool):
         cpu_cores=1, ram_mb=256, vram_mb=0, disk_mb=50, network_required=True
     )
     retry_policy = RetryPolicy(max_retries=2, retryable_errors=["rate_limit", "timeout"])
-    idempotency_key_fields = ["query", "image_type", "orientation", "category", "page"]
+    idempotency_key_fields = ["acquisition", "candidate_index", "query", "image_type", "orientation", "category", "page"]
     side_effects = ["writes image file to output_path", "calls Pixabay API"]
     user_visible_verification = ["Check that downloaded image matches the intended scene"]
 
@@ -158,7 +160,9 @@ class PixabayImage(BaseTool):
                     data={"total_results": data.get("total", 0)},
                 )
 
-            hit = hits[0]
+            if inputs.get("acquisition") == "search":
+                return ToolResult(success=True, data={"candidates": hits, "query": inputs["query"]})
+            hit = hits[inputs.get("candidate_index", 0)]
             # largeImageURL is the best available at standard API tier (1280px)
             image_url = hit.get("largeImageURL", hit.get("webformatURL"))
 

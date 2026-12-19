@@ -133,7 +133,7 @@ class ScreenCaptureSelector(BaseTool):
 
     @property
     def fallback_tools(self) -> list[str]:
-        return list(self._providers().keys())
+        return [tool.name for tool in self._providers().values()]
 
     def get_status(self) -> ToolStatus:
         providers = self._providers()

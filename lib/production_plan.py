@@ -15,6 +15,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from lib.paths import REPO_ROOT
+from lib.operation_contracts import local_only
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Name = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
@@ -64,6 +65,7 @@ class Step(Contract):
     goal: Text
     skills: list[Name] = Field(min_length=1)
     tools: list[Name] = Field(default_factory=list)
+    operations: dict[Name, list[Name]] = Field(default_factory=dict)
     inputs: list[Name] = Field(default_factory=list)
     outputs: list[Name] = Field(default_factory=list)
     gate: bool = False
@@ -149,11 +151,17 @@ class Plan(Contract):
             if "decision_log" in step.outputs:
                 raise ValueError("decision_log is supplemental")
             seen.update(step.outputs)
+            if step.operations.keys() - set(step.tools) or any(
+                not ops or len(ops) != len(set(ops)) for ops in step.operations.values()
+            ):
+                raise ValueError("Declare tools with a nonempty list of distinct operations")
             if set(step.tools) & set(p.denied_tools):
                 raise ValueError("Denied tool in production plan")
+            # Only explicit, policy-checked operations can narrow a tool's default scope.
+            unrestricted = {name for name in step.tools if not local_only(name, step.operations.get(name))}
             for skill, allowed in (("images", p.allow_image_generation), ("video", p.allow_video_generation),
                                    ("code", p.allow_code_animation), ("stock", p.allow_stock_media)):
-                if not allowed and (skill in step.skills or set(step.tools) & set(catalog()[skill].get("tools", []))
+                if not allowed and (skill in step.skills or unrestricted & set(catalog()[skill].get("tools", []))
                                     and skill != "code"):
                     raise ValueError(f"{skill} is disabled")
             if not p.allow_code_animation and set(step.skills) & {"math", "world", "animation"}:
@@ -188,12 +196,13 @@ class Plan(Contract):
             skills = [catalog()[key]["skill"] for key in s.skills]
             stages.append({
                 "name": s.name, "skill": skills[0], "skills": skills, "produces": s.outputs,
+                "craft": s.skills, "operations": s.operations,
                 "required_artifacts_in": s.inputs, "tools_available": s.tools,
                 "human_approval_default": s.gate, "acceptance_challenge": s.goal,
                 "review_focus": [s.goal], "success_criteria": [self.success_test if final else s.goal],
                 "review": review, "blind": final and blind,
                 "skill_contracts": {key: {field: catalog()[key][field]
-                                         for field in ("inputs", "output", "verify")} for key in s.skills},
+                                         for field in ("inputs", "input_fields", "output", "fields", "verify", "revise")} for key in s.skills},
             })
         return {"name": self.mode, "stages": stages, "orchestration": {"mode": "multi-agent"}}
 

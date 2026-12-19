@@ -77,6 +77,8 @@ class PixabayMusic(BaseTool):
         "type": "object",
         "required": ["query"],
         "properties": {
+            "acquisition": {"type": "string", "enum": ["search", "download"], "default": "download"},
+            "candidate_index": {"type": "integer", "minimum": 0, "default": 0},
             "query": {
                 "type": "string",
                 "description": "Search query for music (e.g., 'upbeat corporate background')",
@@ -104,7 +106,7 @@ class PixabayMusic(BaseTool):
         cpu_cores=1, ram_mb=256, vram_mb=0, disk_mb=50, network_required=True
     )
     retry_policy = RetryPolicy(max_retries=2, retryable_errors=["timeout"])
-    idempotency_key_fields = ["query", "min_duration", "max_duration"]
+    idempotency_key_fields = ["acquisition", "candidate_index", "query", "min_duration", "max_duration"]
     side_effects = ["writes audio file to output_path", "scrapes Pixabay website"]
     user_visible_verification = [
         "Listen to downloaded track for mood and quality",
@@ -167,7 +169,9 @@ class PixabayMusic(BaseTool):
                 filtered = tracks
 
             # Step 3: Pick the first matching track
-            track = filtered[0]
+            if inputs.get("acquisition") == "search":
+                return ToolResult(success=True, data={"candidates": filtered, "query": inputs["query"]})
+            track = filtered[inputs.get("candidate_index", 0)]
 
             # Step 4: Download the audio
             output_path = self._download(track, inputs)

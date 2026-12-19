@@ -298,6 +298,9 @@ def _is_cacheable(tool: "BaseTool", inputs: dict[str, Any]) -> bool:
     # materializing an artifact or touching the cache's access metadata.
     if inputs.get("dry_run") and "dry_run" in tool.input_schema.get("properties", {}):
         return False
+    # Discovery and read-only operations must never materialize a cached file.
+    if inputs.get("acquisition") == "search" or inputs.get("operation") in {"list", "inspect", "rank", "stats"}:
+        return False
     if not tool.idempotency_key_fields:
         return False
     if not inputs.get("output_path"):

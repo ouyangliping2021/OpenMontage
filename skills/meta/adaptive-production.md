@@ -72,6 +72,14 @@ and `human_approved` only after approval. For example, a local step can save
 Check `status` after a failure. Preserve approval evidence. A return to an
 earlier step invalidates that step and consumers of its outputs.
 
+## Reuse and revision
+
+For work that should survive unrelated edits, use [independent units](../../docs/ATOMIC_WORK.md).
+Declare the minimum `operations` per listed tool. Reuse accepted outputs through
+`$from` and name other prerequisites in `requires`. Review actual media with a fresh
+task before accepting a unit. Correct stale or rejected results within the existing
+limits. Keep creative approval, blind viewing and final delivery checks intact.
+
 ## Costs and stops
 
 Use `python -m lib.production tool ID NAME INPUT.json` or

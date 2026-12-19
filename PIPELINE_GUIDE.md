@@ -28,6 +28,14 @@ gates. Never substitute a reference-only item for cleared footage.
 
 The intelligence is in the skills, not in improvised code. An agent that reads the director skills and Layer 3 knowledge will produce significantly better output than one that calls tools directly with generic prompts.
 
+## Reuse professional techniques
+
+The current stage’s `craft` lists reusable skill IDs. Resolve only the relevant
+methods with `python -m lib.production catalog --skill ID`. Retain the director's
+genre-specific judgment and handoff obligations. Use [versioned units](docs/ATOMIC_WORK.md)
+for independent checks and targeted corrections without adding stages. A craft ID
+does not expand the permitted tools or authorize web searches.
+
 ## What OpenMontage Is
 
 OpenMontage is an instruction-driven video production system. The AI agent IS the intelligence — it reads instructions (pipeline manifests + stage director skills + meta skills) and drives the pipeline using tools.

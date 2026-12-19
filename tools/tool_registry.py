@@ -64,6 +64,9 @@ class ToolRegistry:
         """Register a tool instance."""
         if not tool.name:
             raise ValueError("Tool must have a non-empty name")
+        if isinstance(tool, BaseTool):
+            from lib.operation_contracts import data_schema
+            tool.output_schema = data_schema(tool)
         self._tools[tool.name] = tool
 
     def clear(self) -> None:

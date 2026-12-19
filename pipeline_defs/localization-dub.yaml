@@ -60,6 +60,7 @@ stages:
   - name: idea
     acceptance_challenge: "Compare alternative angles against the viewer goal and identify any unsupported premise. Does the target-language performance preserve meaning, register and timing?"
     skill: pipelines/localization-dub/idea-director
+    craft: [strategy, long_form, short_form, audience_hook]
     produces:
       - brief
       - decision_log
@@ -79,6 +80,7 @@ stages:
   - name: script
     acceptance_challenge: "Identify the exact line or beat where the intended audience could lose the thread."
     skill: pipelines/localization-dub/script-director
+    craft: [speech, script, evidence_trace, transcript_fix, dub_alignment]
     required_artifacts_in:
       - creative_strategy
       - brief
@@ -103,6 +105,7 @@ stages:
   - name: scene_plan
     acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/localization-dub/scene-director
+    craft: [scenes, edit, subtitles, shot_slots]
     required_artifacts_in:
       - creative_strategy
       - script
@@ -129,6 +132,7 @@ stages:
   - name: assets
     acceptance_challenge: "Inspect the actual media for continuity, provenance and fitness at delivery size."
     skill: pipelines/localization-dub/asset-director
+    craft: [subtitles, voice, lip_sync, asset_binding, rights_check, voice_audition, dub_alignment, caption_layout]
     required_artifacts_in:
       - creative_strategy
       - scene_plan
@@ -161,6 +165,7 @@ stages:
   - name: edit
     acceptance_challenge: "Test the timing of the key beat against actual media lengths and audio cues."
     skill: pipelines/localization-dub/edit-director
+    craft: [edit, audio, join_check]
     required_artifacts_in:
       - creative_strategy
       - scene_plan
@@ -183,6 +188,7 @@ stages:
   - name: compose
     acceptance_challenge: "Compare the unprompted viewing observations with the approved success test for every export. Does the target-language performance preserve meaning, register and timing?"
     skill: pipelines/localization-dub/compose-director
+    craft: [compose, review, encode_delivery, playback_check, mix_balance, dub_alignment]
     required_artifacts_in:
       - creative_strategy
       - edit_decisions
@@ -217,6 +223,7 @@ stages:
   - name: publish
     acceptance_challenge: "Verify the exact reviewed files, destination, metadata and release permissions before distribution."
     skill: pipelines/localization-dub/publish-director
+    craft: [long_form, rights_check]
     required_artifacts_in:
       - render_report
       - final_review

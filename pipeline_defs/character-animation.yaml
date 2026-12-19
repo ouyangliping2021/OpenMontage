@@ -77,6 +77,7 @@ stages:
   - name: research
     acceptance_challenge: "Reopen decisive sources independently. Find contradictory evidence and gaps in relevance. Can a viewer read the character’s intention from pose, silhouette and timing?"
     skill: pipelines/character-animation/research-director
+    craft: [reference, research, motion, evidence_trace]
     produces:
       - research_brief
     tools_available: []
@@ -93,6 +94,7 @@ stages:
   - name: proposal
     acceptance_challenge: "Challenge the chosen treatment against the strongest feasible alternative and cost."
     skill: pipelines/character-animation/proposal-director
+    craft: [strategy, animation, motion, audience_hook, visual_system, feasibility_test]
     required_artifacts_in:
       - research_brief
     produces:
@@ -132,6 +134,7 @@ stages:
   - name: script
     acceptance_challenge: "Identify the exact line or beat where the intended audience could lose the thread."
     skill: pipelines/character-animation/script-director
+    craft: [script, motion, evidence_trace]
     required_artifacts_in:
       - creative_strategy
       - proposal_packet
@@ -155,6 +158,7 @@ stages:
   - name: character_design
     acceptance_challenge: "Test readability at delivery size, including similar silhouettes and expressions."
     skill: pipelines/character-animation/character-design-director
+    craft: [ink, drawing, character_identity]
     required_artifacts_in:
       - creative_strategy
       - script
@@ -177,6 +181,7 @@ stages:
   - name: rig_plan
     acceptance_challenge: "Check extreme poses for joint limits, continuity and missing controls."
     skill: pipelines/character-animation/rig-plan-director
+    craft: [motion, rig_design]
     required_artifacts_in:
       - creative_strategy
       - character_design
@@ -200,6 +205,7 @@ stages:
   - name: scene_plan
     acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/character-animation/scene-director
+    craft: [scenes, motion, shot_slots]
     required_artifacts_in:
       - creative_strategy
       - script
@@ -224,6 +230,7 @@ stages:
   - name: assets
     acceptance_challenge: "Inspect the actual media for continuity, provenance and fitness at delivery size."
     skill: pipelines/character-animation/asset-director
+    craft: [drawing, motion, asset_binding, rights_check]
     required_artifacts_in:
       - creative_strategy
       - character_design
@@ -255,6 +262,7 @@ stages:
   - name: edit
     acceptance_challenge: "Test the timing of the key beat against actual media lengths and audio cues."
     skill: pipelines/character-animation/edit-director
+    craft: [edit, motion, join_check]
     required_artifacts_in:
       - creative_strategy
       - scene_plan
@@ -282,6 +290,7 @@ stages:
   - name: compose
     acceptance_challenge: "Compare the unprompted viewing observations with the approved success test for every export. Can a viewer read the character’s intention from pose, silhouette and timing?"
     skill: pipelines/character-animation/compose-director
+    craft: [compose, review, encode_delivery, playback_check]
     required_artifacts_in:
       - creative_strategy
       - edit_decisions
@@ -317,6 +326,7 @@ stages:
   - name: publish
     acceptance_challenge: "Verify the exact reviewed files, destination, metadata and release permissions before distribution."
     skill: pipelines/character-animation/publish-director
+    craft: [short_form, rights_check]
     required_artifacts_in:
       - render_report
       - final_review

@@ -463,7 +463,11 @@ class TestVeoVideo:
         assert info["capability"] == "video_generation"
         assert info["provider"] == "veo"
 
-    def test_backend_auto_detect(self):
+    def test_backend_auto_detect(self, monkeypatch):
+        # Isolate the API-key cases from ambient Vertex credentials on cloud hosts.
+        for name in ("GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_GENAI_USE_VERTEXAI",
+                     "GOOGLE_GENAI_USE_ENTERPRISE"):
+            monkeypatch.delenv(name, raising=False)
         tool = VeoVideo()
 
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test_key", "FAL_KEY": ""}):

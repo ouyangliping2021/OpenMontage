@@ -62,6 +62,8 @@ class PexelsImage(BaseTool):
         "type": "object",
         "required": ["query"],
         "properties": {
+            "acquisition": {"type": "string", "enum": ["search", "download"], "default": "download"},
+            "candidate_index": {"type": "integer", "minimum": 0, "default": 0},
             "query": {"type": "string", "description": "Search term"},
             "orientation": {
                 "type": "string",
@@ -91,7 +93,7 @@ class PexelsImage(BaseTool):
         cpu_cores=1, ram_mb=256, vram_mb=0, disk_mb=50, network_required=True
     )
     retry_policy = RetryPolicy(max_retries=2, retryable_errors=["rate_limit", "timeout"])
-    idempotency_key_fields = ["query", "orientation", "size", "color", "page"]
+    idempotency_key_fields = ["acquisition", "candidate_index", "query", "orientation", "size", "color", "page"]
     side_effects = ["writes image file to output_path", "calls Pexels API"]
     user_visible_verification = ["Check that downloaded image matches the intended scene"]
 
@@ -145,7 +147,9 @@ class PexelsImage(BaseTool):
                 )
 
             # Pick the first result (agent can refine query if needed)
-            photo = photos[0]
+            if inputs.get("acquisition") == "search":
+                return ToolResult(success=True, data={"candidates": photos, "query": inputs["query"]})
+            photo = photos[inputs.get("candidate_index", 0)]
             download_size = inputs.get("download_size", "large2x")
             image_url = photo["src"].get(download_size, photo["src"]["large2x"])
 

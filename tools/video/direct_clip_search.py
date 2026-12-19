@@ -105,8 +105,11 @@ class DirectClipSearch(BaseTool):
 
     input_schema = {
         "type": "object",
-        "required": ["output_dir", "queries"],
+        "required": ["queries"],
+        "if": {"properties": {"acquisition": {"const": "search"}}, "required": ["acquisition"]},
+        "else": {"required": ["output_dir"]},
         "properties": {
+            "acquisition": {"type": "string", "enum": ["search", "download"], "default": "download"},
             "output_dir": {
                 "type": "string",
                 "description": (
@@ -253,7 +256,8 @@ class DirectClipSearch(BaseTool):
                 source_summary,
             )
 
-            output_dir = Path(inputs["output_dir"])
+            search_only = inputs.get("acquisition") == "search"
+            output_dir = Path(inputs.get("output_dir", ".")) if search_only else Path(inputs["output_dir"])
             queries: list[dict] = list(inputs["queries"])
             source_names: Optional[list[str]] = inputs.get("sources")
             filters_in: dict = inputs.get("filters") or {}
@@ -265,9 +269,10 @@ class DirectClipSearch(BaseTool):
 
             clips_dir = output_dir / "clips"
             thumbs_dir = output_dir / "thumbnails"
-            clips_dir.mkdir(parents=True, exist_ok=True)
-            if extract_thumbs:
-                thumbs_dir.mkdir(parents=True, exist_ok=True)
+            if not search_only:
+                clips_dir.mkdir(parents=True, exist_ok=True)
+                if extract_thumbs:
+                    thumbs_dir.mkdir(parents=True, exist_ok=True)
 
             # --- Resolve sources ---
             if source_names:
@@ -406,6 +411,14 @@ class DirectClipSearch(BaseTool):
                             break
 
                         clip_id = cand.clip_id
+                        if search_only:
+                            downloaded.append({
+                                "clip_id": clip_id, "source": cand.source, "source_url": cand.source_url,
+                                "query": query, "slot_id": slot_id, "kind": cand.kind, "duration": cand.duration,
+                                "creator": cand.creator, "license": cand.license,
+                            })
+                            collected_for_query += 1
+                            continue
                         ext = _guess_ext(cand)
                         clip_path = clips_dir / f"{clip_id}{ext}"
 
@@ -519,6 +532,8 @@ class DirectClipSearch(BaseTool):
                             except Exception:
                                 pass  # thumbnail failure is non-fatal
 
+            if search_only:
+                return ToolResult(success=True, data={"candidates": downloaded, "errors": errors[:25]})
             elapsed = time.time() - start
 
             return ToolResult(

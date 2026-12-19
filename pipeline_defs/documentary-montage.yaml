@@ -61,6 +61,7 @@ stages:
   - name: idea
     acceptance_challenge: "Compare alternative angles against the viewer goal and identify any unsupported premise. Can each implied factual or causal connection be traced back to the source footage?"
     skill: pipelines/documentary-montage/idea-director
+    craft: [strategy, music, long_form, audience_hook]
     produces:
       - brief
       - creative_strategy
@@ -84,6 +85,7 @@ stages:
   - name: scene_plan
     acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/documentary-montage/scene-director
+    craft: [scenes, broll, cinematography, shot_slots]
     required_artifacts_in:
       - creative_strategy
       - brief
@@ -106,6 +108,7 @@ stages:
   - name: assets
     acceptance_challenge: "Inspect the actual media for continuity, provenance and fitness at delivery size."
     skill: pipelines/documentary-montage/asset-director
+    craft: [stock, broll, understand, asset_binding, rights_check, materials, shot_selection, reuse_check]
     required_artifacts_in:
       - creative_strategy
       - scene_plan
@@ -140,6 +143,7 @@ stages:
   - name: edit
     acceptance_challenge: "Test the timing of the key beat against actual media lengths and audio cues."
     skill: pipelines/documentary-montage/edit-director
+    craft: [edit, music, grade, join_check, beat_grid, reuse_check]
     required_artifacts_in:
       - creative_strategy
       - scene_plan
@@ -165,6 +169,7 @@ stages:
   - name: compose
     acceptance_challenge: "Compare the unprompted viewing observations with the approved success test for every export. Can each implied factual or causal connection be traced back to the source footage?"
     skill: pipelines/documentary-montage/compose-director
+    craft: [compose, ffmpeg, audio, remotion, encode_delivery, playback_check, mix_balance, join_check]
     required_artifacts_in:
       - creative_strategy
       - edit_decisions

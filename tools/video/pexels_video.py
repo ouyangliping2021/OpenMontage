@@ -61,6 +61,8 @@ class PexelsVideo(BaseTool):
         "type": "object",
         "required": ["query"],
         "properties": {
+            "acquisition": {"type": "string", "enum": ["search", "download"], "default": "download"},
+            "candidate_index": {"type": "integer", "minimum": 0, "default": 0},
             "query": {"type": "string", "description": "Search term"},
             "orientation": {
                 "type": "string",
@@ -94,7 +96,7 @@ class PexelsVideo(BaseTool):
         cpu_cores=1, ram_mb=256, vram_mb=0, disk_mb=200, network_required=True
     )
     retry_policy = RetryPolicy(max_retries=2, retryable_errors=["rate_limit", "timeout"])
-    idempotency_key_fields = ["query", "orientation", "size", "page"]
+    idempotency_key_fields = ["acquisition", "candidate_index", "query", "orientation", "size", "page"]
     side_effects = ["writes video file to output_path", "calls Pexels API"]
     user_visible_verification = ["Watch downloaded clip to verify it matches the intended scene"]
 
@@ -160,7 +162,9 @@ class PexelsVideo(BaseTool):
                     data={"total_results": data.get("total_results", 0)},
                 )
 
-            video = videos[0]
+            if inputs.get("acquisition") == "search":
+                return ToolResult(success=True, data={"candidates": videos, "query": inputs["query"]})
+            video = videos[inputs.get("candidate_index", 0)]
             preferred_quality = inputs.get("preferred_quality", "hd")
 
             # Pick the best matching video file

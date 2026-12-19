@@ -1,0 +1,20 @@
+mode: direct
+level: standard
+request: Reframe the supplied interview for mobile and burn in the corrected captions.
+intent: Keep the face, gestures and important text readable in portrait framing.
+audience: Mobile viewers watching a muted preview
+core_strength: The viewer follows each line without losing the speaker's expression.
+success_test: The longest caption stays inside the frame without covering the face, including during motion.
+method: provided_assets
+runtime: ffmpeg
+research: none
+permissions:
+  allow_code_animation: false
+steps:
+  - name: compose
+    goal: Use the supplied transcript, reframe, lay out captions, export once and inspect playback.
+    skills: [reframe, transcript_fix, caption_layout, encode_delivery, playback_check, compose]
+    tools: [face_tracker, auto_reframe, subtitle_gen, video_compose, audio_probe, frame_sampler]
+    operations:
+      video_compose: [burn_subtitles, encode]
+      audio_probe: [run]

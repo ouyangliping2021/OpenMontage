@@ -71,7 +71,10 @@ def audit():
             raise ValueError(f"Invalid reusable skill {skill}")
         check_guidance(skill, (REPO_ROOT / "skills" / f"{skill}.md").read_text(encoding="utf-8"))
         check_guidance(name, str(contract))
-        for field in ["inputs", "output", "verify", "use"]:
+        if any(not contract.get(key) or len(set(contract[key])) != len(contract[key])
+               for key in ("input_fields", "fields")):
+            raise ValueError(f"{name} needs distinct result fields")
+        for field in ["inputs", "output", "verify", "use", "revise"]:
             if not contract.get(field):
                 raise ValueError(f"{name} needs {field}")
         for tool in contract.get("tools", []):
@@ -84,6 +87,9 @@ def audit():
     stages = 0
     for name in sorted(set(list_pipelines()) - {"framework-smoke"}):
         manifest = load_pipeline_readonly(name)
+        for spec in manifest["stages"]:
+            if not spec.get("craft") or set(spec["craft"]) - catalog().keys():
+                raise ValueError(f"Invalid craft in {name}/{spec['name']}")
         stages += len(manifest["stages"])
         for item in manifest["stages"] + [manifest["orchestration"]]:
             used[item["skill"]].add(name)
@@ -115,6 +121,22 @@ def report():
     ]
     for guide, (scope, key) in sorted(rows.items()):
         lines.append(f"| [{guide}](../skills/{guide}.md) | {scope} | {key} |")
+    from lib.operation_contracts import operation_map
+    from tools.tool_registry import registry
+    lines += ["", "## Shared craft assignments", "",
+              "Stage IDs select applicable techniques. Director ownership and approval stay in the manifest.",
+              "", "| Pipeline | Stage | Reusable IDs |", "| --- | --- | --- |"]
+    for pipeline in sorted(set(list_pipelines()) - {"framework-smoke"}):
+        for spec in load_pipeline_readonly(pipeline)["stages"]:
+            lines.append(f"| {pipeline} | {spec['name']} | {', '.join(spec['craft'])} |")
+    choices = {name: sorted(operation_map(registry.get(name))) for name in sorted(registry.list_all())}
+    lines += ["", "## Tool operations", "",
+              f"{len(choices)} registered tools expose {sum(map(len, choices.values()))} operation contracts.",
+              "Inspect one with `python -m lib.production contract TOOL OPERATION`.",
+              "See [independent work](ATOMIC_WORK.md) for instructions and limitations.",
+              "", "| Tool | Operations |", "| --- | --- |"]
+    for name, operations in choices.items():
+        lines.append(f"| {name} | {', '.join(operations)} |")
     return "\n".join(lines) + "\n"
 
 

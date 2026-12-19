@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from tools.analysis.audio_probe import probe_duration
 from tools.base_tool import (
     BaseTool,
     Determinism,
@@ -28,7 +29,7 @@ from tools.base_tool import (
 
 class VideoTrimmer(BaseTool):
     name = "video_trimmer"
-    version = "0.1.0"
+    version = "0.2.0"
     tier = ToolTier.CORE
     capability = "video_post"
     provider = "ffmpeg"
@@ -171,6 +172,7 @@ class VideoTrimmer(BaseTool):
             return ToolResult(success=False, error=f"Input not found: {input_path}")
 
         factor = inputs.get("speed_factor", 1.0)
+        duration = probe_duration(input_path)
         output_path = Path(
             inputs.get("output_path", str(input_path.with_stem(f"{input_path.stem}_speed")))
         )
@@ -199,6 +201,13 @@ class VideoTrimmer(BaseTool):
                 "input": str(input_path),
                 "output": str(output_path),
                 "speed_factor": factor,
+                # The ideal mapping drives subtitle timing. The measured container
+                # duration can differ by an encoder frame and is reported separately.
+                "duration_seconds": probe_duration(output_path),
+                "segments": [{
+                    "source_start": 0, "source_end": duration, "speed": factor,
+                    "target_start": 0, "target_end": duration / factor,
+                }] if duration else [],
             },
             artifacts=[str(output_path)],
         )

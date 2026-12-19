@@ -98,6 +98,10 @@
           "name": { "type": "string" },
           "agent": { "type": "string", "description": "Legacy: class name for Python-driven stages" },
           "skill": { "type": "string", "description": "Skill path for instruction-driven stages (e.g., pipelines/explainer/idea-director)" },
+          "craft": {
+            "description": "Reusable catalog IDs available on demand within the director's assignment",
+            "type": "array", "items": {"type": "string"}, "minItems": 1, "uniqueItems": true
+          },
           "required_artifacts_in": {
             "type": "array",
             "items": { "type": "string" },

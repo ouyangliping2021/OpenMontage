@@ -38,6 +38,13 @@ def next_action(project: Path) -> dict:
               "inputs": spec.get("required_artifacts_in", []), "outputs": spec["produces"],
               "gate": spec.get("human_approval_default", False),
               "review": spec.get("review", "full"), "blind": spec.get("blind", stage == "compose")}
+    from lib.units import summary
+    units = summary(project, stage)
+    if units:
+        result["units"] = units
+    for key in ("craft", "operations"):
+        if spec.get(key):
+            result[key] = spec[key]
     if marker.get("plan_id") or marker.get("enforce_limits"):
         result["usage"] = status(project, stage)
     if pipeline in DYNAMIC:
@@ -73,6 +80,20 @@ def _read(path):
 
 
 def run(args):
+    if args.command == "contract":
+        from lib.operation_contracts import contract, operation_map
+        from lib.units import _tool
+        tool = _tool(args.tool)
+        if args.operation:
+            return contract(tool, args.operation)
+        return operation_map(tool)
+    if args.command in ("packet", "validate"):
+        from lib.units import skill_packet, validate_skill
+        payload = _read(args.path)
+        if args.command == "packet":
+            return skill_packet(args.skill, payload)
+        validate_skill(args.skill, payload)
+        return {"structure_valid": True, "review_required": catalog()[args.skill]["verify"]}
     if args.command == "intake":
         from lib.intake import Intake
         return Intake.model_validate(_read(args.path)).prepare()
@@ -91,6 +112,9 @@ def run(args):
     if Path(args.project).name != args.project or args.project in {"", ".", ".."}:
         raise ValueError("Expected a project ID")
     project = PROJECTS_DIR / args.project
+    if args.command == "unit":
+        from lib.units import run as run_unit
+        return run_unit(project, _read(args.path))
     if args.command == "scan":
         index_materials(project, args.roots)
         return material_summary(project)
@@ -150,6 +174,13 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("catalog").add_argument("--skill")
     sub.add_parser("schema")
+    op = sub.add_parser("contract", help="List tool operations or inspect one complete contract")
+    op.add_argument("tool")
+    op.add_argument("operation", nargs="?")
+    for action in ("packet", "validate", "unit"):
+        cmd = sub.add_parser(action)
+        cmd.add_argument("project" if action == "unit" else "skill")
+        cmd.add_argument("path")
     for name in ("check", "probe", "intake"):
         sub.add_parser(name).add_argument("path")
     init = sub.add_parser("init")

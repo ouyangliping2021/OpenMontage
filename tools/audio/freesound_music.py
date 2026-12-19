@@ -73,6 +73,8 @@ class FreesoundMusic(BaseTool):
         "type": "object",
         "required": ["query"],
         "properties": {
+            "acquisition": {"type": "string", "enum": ["search", "download"], "default": "download"},
+            "candidate_index": {"type": "integer", "minimum": 0, "default": 0},
             "query": {
                 "type": "string",
                 "description": "Search query describing desired music mood/genre (e.g., 'dark ambient cinematic underwater')",
@@ -100,7 +102,7 @@ class FreesoundMusic(BaseTool):
         cpu_cores=1, ram_mb=256, vram_mb=0, disk_mb=50, network_required=True
     )
     retry_policy = RetryPolicy(max_retries=2, retryable_errors=["rate_limit", "timeout"])
-    idempotency_key_fields = ["query", "min_duration", "max_duration"]
+    idempotency_key_fields = ["acquisition", "candidate_index", "query", "min_duration", "max_duration"]
     side_effects = ["writes audio file to output_path", "calls Freesound API"]
     user_visible_verification = [
         "Listen to downloaded track for mood and quality",
@@ -140,7 +142,9 @@ class FreesoundMusic(BaseTool):
                 )
 
             # Step 2: Pick the top result (sorted by rating)
-            sound = search_result[0]
+            if inputs.get("acquisition") == "search":
+                return ToolResult(success=True, data={"candidates": search_result, "query": inputs["query"]})
+            sound = search_result[inputs.get("candidate_index", 0)]
 
             # Step 3: Download the HQ MP3 preview
             output_path = self._download(sound, inputs, api_key)

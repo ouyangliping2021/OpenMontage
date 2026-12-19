@@ -58,6 +58,7 @@ stages:
   - name: idea
     acceptance_challenge: "Compare alternative angles against the viewer goal and identify any unsupported premise. Does speech, framing and emphasis make the key point clear to this audience?"
     skill: pipelines/talking-head/idea-director
+    craft: [materials, understand, audience_hook]
     produces:
       - brief
       - decision_log
@@ -77,6 +78,7 @@ stages:
   - name: script
     acceptance_challenge: "Identify the exact line or beat where the intended audience could lose the thread."
     skill: pipelines/talking-head/script-director
+    craft: [speech, script, evidence_trace, transcript_fix]
     required_artifacts_in:
       - creative_strategy
       - brief
@@ -102,6 +104,7 @@ stages:
   - name: scene_plan
     acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/talking-head/scene-director
+    craft: [scenes, broll, type, shot_slots, overlay_layout, reframe]
     required_artifacts_in:
       - creative_strategy
       - script
@@ -131,6 +134,7 @@ stages:
   - name: assets
     acceptance_challenge: "Inspect the actual media for continuity, provenance and fitness at delivery size."
     skill: pipelines/talking-head/asset-director
+    craft: [subtitles, audio, music, asset_binding, rights_check, caption_layout, transcript_fix]
     required_artifacts_in:
       - creative_strategy
       - scene_plan
@@ -160,6 +164,7 @@ stages:
   - name: edit
     acceptance_challenge: "Test the timing of the key beat against actual media lengths and audio cues."
     skill: pipelines/talking-head/edit-director
+    craft: [edit, audio, subtitles, join_check, retime]
     required_artifacts_in:
       - creative_strategy
       - scene_plan
@@ -188,6 +193,7 @@ stages:
   - name: compose
     acceptance_challenge: "Compare the unprompted viewing observations with the approved success test for every export. Does speech, framing and emphasis make the key point clear to this audience?"
     skill: pipelines/talking-head/compose-director
+    craft: [compose, enhancement, subtitles, audio, encode_delivery, playback_check, retime, reframe, chroma_key, overlay_layout, mix_balance, caption_layout]
     required_artifacts_in:
       - creative_strategy
       - edit_decisions
@@ -242,6 +248,7 @@ stages:
   - name: publish
     acceptance_challenge: "Verify the exact reviewed files, destination, metadata and release permissions before distribution."
     skill: pipelines/talking-head/publish-director
+    craft: [short_form, long_form, rights_check]
     required_artifacts_in:
       - render_report
       - final_review

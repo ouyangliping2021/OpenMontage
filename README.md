@@ -387,6 +387,8 @@ These commands initialize and inspect the workspace. Continue production
 in the host. Backlot displays the actual steps, approvals, review evidence,
 permissions and pauses. See [host instructions](skills/meta/adaptive-production.md)
 and the [skill catalog](skills/catalog.yaml).
+See [independent skills and operations](docs/ATOMIC_WORK.md) for scoped plans,
+reusable results, separate acceptance and targeted revisions.
 
 Lite requires independent final review. Standard adds blind viewing by
 default. Both allow local checks on routine work and full separation on

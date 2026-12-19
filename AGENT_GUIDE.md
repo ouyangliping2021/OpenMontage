@@ -52,6 +52,11 @@ permissions and review. Use skill contracts for technique and checks. Ignore
 any fixed proposal, director, research, publishing or stage prerequisites in
 examples. Never import a pipeline director into a dynamic project.
 Use `python -m lib.production catalog --skill ID` for one full contract.
+Use [independent units](docs/ATOMIC_WORK.md) when a skill or tool result needs
+separate approval, reuse or retry. Check `contract TOOL OPERATION` before dispatch.
+Bind accepted results by unit and field. Respect the step's operation list, read
+only the selected craft, and use a fresh task for each independent decision.
+A successful unit still requires the existing stage and delivery checks.
 Discover relevant tools with `registry.ensure_discovered()` and `provider_menu_summary()`.
 Check actual availability, price and user restrictions before selection.
 Read the selected tool's Layer 3 `agent_skills` in `.agents/skills/` before use.

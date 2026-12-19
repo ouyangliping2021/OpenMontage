@@ -61,6 +61,7 @@ stages:
   - name: idea
     acceptance_challenge: "Compare alternative angles against the viewer goal and identify any unsupported premise. Does each clip stand alone without distorting the source or losing its payoff?"
     skill: pipelines/clip-factory/idea-director
+    craft: [strategy, short_form, edit, audience_hook]
     optional_artifacts_in:
       - source_media_review
     produces:
@@ -82,6 +83,7 @@ stages:
   - name: script
     acceptance_challenge: "Identify the exact line or beat where the intended audience could lose the thread."
     skill: pipelines/clip-factory/script-director
+    craft: [speech, script, short_form, evidence_trace]
     required_artifacts_in:
       - creative_strategy
       - brief
@@ -107,6 +109,7 @@ stages:
   - name: scene_plan
     acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/clip-factory/scene-director
+    craft: [scenes, short_form, type, shot_slots]
     required_artifacts_in:
       - creative_strategy
       - script
@@ -132,6 +135,7 @@ stages:
   - name: assets
     acceptance_challenge: "Inspect the actual media for continuity, provenance and fitness at delivery size."
     skill: pipelines/clip-factory/asset-director
+    craft: [subtitles, audio, asset_binding, rights_check, caption_layout]
     required_artifacts_in:
       - creative_strategy
       - scene_plan
@@ -159,6 +163,7 @@ stages:
   - name: edit
     acceptance_challenge: "Test the timing of the key beat against actual media lengths and audio cues."
     skill: pipelines/clip-factory/edit-director
+    craft: [edit, short_form, join_check, reframe]
     required_artifacts_in:
       - creative_strategy
       - scene_plan
@@ -181,6 +186,7 @@ stages:
   - name: compose
     acceptance_challenge: "Compare the unprompted viewing observations with the approved success test for every export. Does each clip stand alone without distorting the source or losing its payoff?"
     skill: pipelines/clip-factory/compose-director
+    craft: [compose, review, encode_delivery, playback_check]
     required_artifacts_in:
       - creative_strategy
       - edit_decisions
@@ -217,6 +223,7 @@ stages:
   - name: publish
     acceptance_challenge: "Verify the exact reviewed files, destination, metadata and release permissions before distribution."
     skill: pipelines/clip-factory/publish-director
+    craft: [short_form, rights_check]
     required_artifacts_in:
       - render_report
       - final_review

@@ -1,0 +1,35 @@
+mode: auto
+level: standard
+request: Cut a short harbor documentary from the supplied interviews and local footage.
+intent: Connect the speaker's account of change to the visible waterfront.
+audience: Residents who know the harbor
+core_strength: The same landmark anchors a clear before and after comparison.
+success_test: A viewer can identify what changed and which footage is archival without narration.
+method: provided_assets
+research: local_only
+runtime: ffmpeg
+permissions:
+  allow_code_animation: false
+steps:
+  - name: coverage
+    goal: Find dated evidence and mark any unsupported claims.
+    skills: [materials, evidence_trace, shot_slots]
+    tools: [audio_probe, frame_sampler]
+    outputs: [slots]
+  - name: selection
+    goal: Check the actual images, timecodes, repetition and licensing of the chosen excerpts.
+    skills: [shot_selection, reuse_check, rights_check]
+    inputs: [slots]
+    outputs: [shot_map]
+    tools: [clip_search, frame_sampler]
+    operations:
+      clip_search: [stats, get]
+  - name: compose
+    goal: Cut the approved ranges, compare the transitions, inspect playback and deliver.
+    skills: [edit, join_check, mix_balance, encode_delivery, playback_check, compose]
+    inputs: [shot_map]
+    tools: [video_trimmer, video_compose, audio_probe, audio_mixer, frame_sampler]
+    operations:
+      video_trimmer: [cut, concat]
+      audio_mixer: [mix, duck]
+      video_compose: [compose, encode]

@@ -1,5 +1,8 @@
 # Reusable skills. Inputs and outputs describe the task, never mandatory stage names.
 intake:
+  input_fields: [request]
+  fields: [brief, open_decisions]
+  revise: Resolve the missing consequential decision and retain confirmed answers
   skill: meta/creative-intake
   use: Resolve intent and consequential unknowns
   category: capability
@@ -7,6 +10,9 @@ intake:
   output: Brief and open decisions
   verify: Separate assumptions from user instructions
 materials:
+  input_fields: [roots]
+  fields: [inventory, usage]
+  revise: Reinspect only changed media IDs and dependent usage decisions
   skill: meta/materials
   use: Read user documents and inspect media
   tools:
@@ -20,6 +26,9 @@ materials:
   verify: Check originals and unresolved rights
   requires: allow_existing_assets
 research:
+  input_fields: [gap]
+  fields: [findings, sources]
+  revise: Replace disputed claims with located evidence or mark the gap
   skill: meta/adaptive-research
   use: Verify a specific knowledge gap
   tools:
@@ -30,6 +39,9 @@ research:
   output: Cited findings
   verify: Reopen decisive sources and locators
 strategy:
+  input_fields: [audience, constraints]
+  fields: [treatment, success_test]
+  revise: Recompare failed alternatives against the audience and constraints
   skill: meta/creative-strategy
   use: Compare ways to achieve the audience effect
   category: method
@@ -37,6 +49,9 @@ strategy:
   output: Strength and observable test
   verify: Compare feasible treatments
 script:
+  input_fields: [intent, facts]
+  fields: [script, timing]
+  revise: Revise the unsupported line or overlong beat and retime adjacent dialogue
   skill: creative/storytelling
   use: Narration and dramatic structure
   category: capability
@@ -44,6 +59,9 @@ script:
   output: Narration or beats
   verify: Time a read and verify claims
 scenes:
+  input_fields: [beats, assets]
+  fields: [beats, methods]
+  revise: Replan infeasible beats without changing approved narrative intent
   skill: meta/production-method
   use: Select a method for each beat
   category: method
@@ -51,6 +69,9 @@ scenes:
   output: Methods by beat
   verify: Check fidelity and feasibility
 cinematography:
+  input_fields: [visual_intent]
+  fields: [framing, camera]
+  revise: Adjust the failed shot and verify both neighboring cuts
   skill: creative/cinematic
   use: Framing and shot language
   category: capability
@@ -58,6 +79,9 @@ cinematography:
   output: Camera and framing choices
   verify: Inspect subject continuity
 stock:
+  input_fields: [shot, license_scope]
+  fields: [shortlist, licenses]
+  revise: Replace the uncleared or mismatched candidate in its slot
   skill: creative/stock-sourcing-usage
   use: Retrieve licensed footage
   tools:
@@ -69,6 +93,9 @@ stock:
   verify: Verify licenses and attribution
   requires: allow_stock_media
 images:
+  input_fields: [brief]
+  fields: [images]
+  revise: Regenerate only rejected images with approved references and budget
   skill: creative/image-gen-usage
   use: Create illustrations
   tools:
@@ -79,6 +106,9 @@ images:
   verify: Inspect anatomy and continuity
   requires: allow_image_generation
 video:
+  input_fields: [brief]
+  fields: [clips]
+  revise: Rerun only failed shots after checking job status and cost
   skill: creative/video-gen-prompting
   use: Generate continuous motion
   tools:
@@ -89,6 +119,9 @@ video:
   verify: Review temporal coherence
   requires: allow_video_generation
 code:
+  input_fields: [design, runtime]
+  fields: [source, render]
+  revise: Patch the affected scene and render its boundaries before export
   skill: meta/bespoke-composition
   use: Author React or HTML motion
   tools:
@@ -100,6 +133,9 @@ code:
   verify: Check timed frames and reproducibility
   requires: allow_code_animation
 animation:
+  input_fields: [motion, constraints]
+  fields: [approach, tradeoffs]
+  revise: Reassess the motion requirement before changing an approved runtime
   skill: meta/animation-runtime-selector
   use: Programmatic movement and timing
   tools:
@@ -111,6 +147,9 @@ animation:
   verify: Test the hardest movement
   requires: allow_code_animation
 math:
+  input_fields: [construction]
+  fields: [animation]
+  revise: Recompute the incorrect transformation and verify endpoints
   skill: creative/manim-usage
   use: Mathematical proof and geometry
   tools:
@@ -121,6 +160,9 @@ math:
   verify: Check each transformation
   requires: allow_code_animation
 data:
+  input_fields: [figures, units]
+  fields: [chart, source]
+  revise: Correct the scale or data binding and retest labels
   skill: creative/data-visualization
   use: Charts and diagrams
   tools:
@@ -131,6 +173,9 @@ data:
   output: Chart design
   verify: Recompute values and read at display size
 world:
+  input_fields: [spatial_brief]
+  fields: [scene]
+  revise: Rebuild changed objects and inspect affected camera views
   skill: creative/3d-world-generation
   use: Build a 3D scene
   tools:
@@ -142,6 +187,9 @@ world:
   verify: Inspect scale and camera motion
   requires: allow_code_animation
 capture:
+  input_fields: [app, demonstration]
+  fields: [recording]
+  revise: Repeat the missing interaction after privacy review
   skill: creative/screen-recording
   use: Demonstrate a real application
   tools:
@@ -152,6 +200,9 @@ capture:
   verify: Check legibility and private data
   requires: allow_existing_assets
 audio:
+  input_fields: [intent, stems]
+  fields: [mix]
+  revise: Remix only failed stems then check headroom and sync
   skill: creative/sound-design
   use: Voice and audio mix
   tools:
@@ -164,6 +215,9 @@ audio:
   output: Sound mix
   verify: Listen for clipping and masking
 edit:
+  input_fields: [footage]
+  fields: [timeline]
+  revise: Recut affected ranges and watch both sides of every changed cut
   skill: creative/video-editing
   use: Arrange existing media
   tools:
@@ -176,6 +230,9 @@ edit:
   output: Timeline or trim
   verify: Check cuts and sync
 compose:
+  input_fields: [timeline_or_export]
+  fields: [render_report, final_review]
+  revise: Re-export the affected version and reopen viewing evidence
   skill: meta/adaptive-production
   use: Render or verify a finished export
   tools:
@@ -189,6 +246,9 @@ compose:
   output: Render report and review
   verify: Probe and view the actual output
 review:
+  input_fields: [packet, evidence]
+  fields: [findings, evidence]
+  revise: Recheck disputed observations in a fresh context against unchanged criteria
   skill: meta/independent-reviewer
   use: Verify evidence in a fresh session
   tools:
@@ -199,6 +259,9 @@ review:
   output: Independent findings
   verify: Test counterexamples and all criteria
 drawing:
+  input_fields: [artwork, gesture]
+  fields: [animation]
+  revise: Redraw failed poses and retest interpolation
   skill: creative/animated-drawing
   use: Animate a drawing
   category: method
@@ -207,6 +270,9 @@ drawing:
   verify: Inspect silhouette and poses
   requires: allow_code_animation
 motion:
+  input_fields: [positions, durations]
+  fields: [motion]
+  revise: Revise timing curves for the affected movement
   skill: creative/animation-pipeline
   use: Design motion graphics
   category: method
@@ -215,6 +281,9 @@ motion:
   verify: Check easing and readability
   requires: allow_code_animation
 cutout:
+  input_fields: [image]
+  fields: [alpha]
+  revise: Repair the mask edge on contrasting backgrounds
   skill: creative/bg-remove-usage
   use: Isolate a subject
   category: capability
@@ -225,6 +294,9 @@ cutout:
   - bg_remove
   requires: allow_existing_assets
 broll:
+  input_fields: [beats]
+  fields: [options]
+  revise: Replace distracting coverage while preserving speech timing
   skill: creative/broll-planning
   use: Select supporting shots
   category: capability
@@ -232,6 +304,9 @@ broll:
   output: Shot options
   verify: Check relevance and provenance
 product:
+  input_fields: [references]
+  fields: [treatment]
+  revise: Correct mismatched product details before regenerating views
   skill: creative/commercial-product-video
   use: Present a real product
   category: method
@@ -239,6 +314,9 @@ product:
   output: Product treatment
   verify: Compare identity and operation
 diagram:
+  input_fields: [relationships, labels]
+  fields: [diagram]
+  revise: Fix the misleading relation then inspect at delivery size
   skill: creative/diagram-gen-usage
   use: Render a diagram
   category: capability
@@ -248,6 +326,9 @@ diagram:
   tools:
   - diagram_gen
 enhancement:
+  input_fields: [source, defect]
+  fields: [plan]
+  revise: Reduce aggressive filters and compare a representative crop
   skill: creative/enhancement-strategy
   use: Repair source defects
   category: method
@@ -255,6 +336,9 @@ enhancement:
   output: Restoration plan
   verify: Compare to original
 face_restore:
+  input_fields: [portrait]
+  fields: [portrait]
+  revise: Restore the rejected frame range with identity reference
   skill: creative/face-restore-usage
   use: Restore an approved portrait
   category: capability
@@ -265,6 +349,9 @@ face_restore:
   - face_restore
   requires: allow_existing_assets
 image_provider:
+  input_fields: [requirements]
+  fields: [parameters]
+  revise: Revise unsupported parameters and recheck provider constraints
   skill: creative/image-provider-usage
   use: Select an image provider
   category: capability
@@ -275,6 +362,9 @@ image_provider:
   - image_selector
   requires: allow_image_generation
 ink:
+  input_fields: [metaphor]
+  fields: [composition]
+  revise: Rebalance brush weight and negative space in the affected region
   skill: creative/ink-theater
   use: Design ink animation
   category: method
@@ -283,6 +373,9 @@ ink:
   verify: Test silhouette contrast
   requires: allow_code_animation
 lip_sync:
+  input_fields: [footage, speech]
+  fields: [shot]
+  revise: Retime drifted phonemes against the original dialogue
   skill: creative/lip-sync-usage
   use: Align approved speech and mouth motion
   category: capability
@@ -293,6 +386,9 @@ lip_sync:
   - lip_sync
   requires: allow_video_generation
 long_form:
+  input_fields: [thesis, audience]
+  fields: [chapters]
+  revise: Reorder weak transitions and verify the narrative payoff
   skill: creative/long-form
   use: Structure longer narratives
   category: method
@@ -300,6 +396,9 @@ long_form:
   output: Chapter outline
   verify: Check payoffs and pacing
 music:
+  input_fields: [mood, duration]
+  fields: [cue]
+  revise: Retime the cue against the approved beat and rights record
   skill: creative/music-gen-usage
   use: Generate a score
   category: capability
@@ -310,6 +409,9 @@ music:
   - music_gen
   requires: allow_audio_generation
 scene_detect:
+  input_fields: [footage]
+  fields: [cuts]
+  revise: Correct missed cuts or false changes at the cited timestamps
   skill: creative/scene-detect-usage
   use: Locate cuts
   category: capability
@@ -320,6 +422,9 @@ scene_detect:
   - scene_detect
   requires: allow_existing_assets
 short_form:
+  input_fields: [audience, duration]
+  fields: [narrative]
+  revise: Shorten the weak beat while preserving the resolution
   skill: creative/short-form
   use: Tell a short story
   category: method
@@ -327,6 +432,9 @@ short_form:
   output: Short narrative
   verify: Check first beat and payoff
 presenter:
+  input_fields: [likeness, speech]
+  fields: [clip]
+  revise: Recreate the failed line with consistent identity and eyeline
   skill: creative/talking-head-gen-usage
   use: Produce a presenter segment
   category: method
@@ -335,6 +443,9 @@ presenter:
   verify: Inspect consent and sync
   requires: allow_video_generation
 type:
+  input_fields: [text, canvas]
+  fields: [hierarchy]
+  revise: Adjust contrast and size on unreadable text layers
   skill: creative/typography
   use: Set readable type
   category: capability
@@ -342,6 +453,9 @@ type:
   output: Type hierarchy
   verify: Check contrast and safe area
 upscale:
+  input_fields: [source]
+  fields: [asset]
+  revise: Reprocess artifact-heavy regions and compare at native size
   skill: creative/upscale-usage
   use: Increase resolution
   category: capability
@@ -351,6 +465,9 @@ upscale:
   tools:
   - upscale
 stitch:
+  input_fields: [clips]
+  fields: [video]
+  revise: Rebuild the broken join and inspect audio continuity
   skill: creative/video-stitching
   use: Join clips
   category: capability
@@ -360,6 +477,9 @@ stitch:
   tools:
   - video_stitch
 understand:
+  input_fields: [footage]
+  fields: [observations]
+  revise: Reinspect contested timestamps on the original media
   skill: creative/video-understand-usage
   use: Interpret footage
   category: capability
@@ -370,6 +490,9 @@ understand:
   - video_understand
   requires: allow_existing_assets
 grade:
+  input_fields: [reference, footage]
+  fields: [footage]
+  revise: Rematch offending shots to the chosen reference
   skill: core/color-grading
   use: Match color
   category: capability
@@ -379,6 +502,9 @@ grade:
   tools:
   - color_grade
 ffmpeg:
+  input_fields: [source, target]
+  fields: [media]
+  revise: Correct the filter or stream mapping then probe the new output
   skill: core/ffmpeg
   use: Process media locally
   category: method
@@ -386,6 +512,9 @@ ffmpeg:
   output: Processed media
   verify: Probe streams and duration
 hyperframes:
+  input_fields: [design]
+  fields: [render]
+  revise: Fix the failing block and rerender affected frames
   skill: core/hyperframes
   use: Compose HTML motion
   category: method
@@ -396,6 +525,9 @@ hyperframes:
   - hyperframes_compose
   requires: allow_code_animation
 remotion:
+  input_fields: [design]
+  fields: [render]
+  revise: Patch the component and rerender the affected frame range
   skill: core/remotion
   use: Compose React motion
   category: method
@@ -406,6 +538,9 @@ remotion:
   - video_compose
   requires: allow_code_animation
 subtitles:
+  input_fields: [transcript, timestamps]
+  fields: [captions]
+  revise: Repair missed cues and retest line lengths at delivery size
   skill: core/subtitle-sync
   use: Align captions
   category: capability
@@ -415,6 +550,9 @@ subtitles:
   tools:
   - subtitle_gen
 speech:
+  input_fields: [audio]
+  fields: [transcript]
+  revise: Retranscribe uncertain words and check their source timestamps
   skill: core/whisperx
   use: Transcribe and align speech
   category: capability
@@ -425,6 +563,9 @@ speech:
   - transcriber
   requires: allow_existing_assets
 taste:
+  input_fields: [preferences]
+  fields: [rules]
+  revise: Revise inconsistent rules against the approved representative frame
   skill: meta/taste-direction
   use: Set visual direction
   category: capability
@@ -432,6 +573,9 @@ taste:
   output: Style rules
   verify: Compare to references
 reference:
+  input_fields: [video]
+  fields: [brief, evidence]
+  revise: Replace speculative claims with observable timecoded evidence
   skill: meta/video-reference-analyst
   use: Analyze a reference
   category: capability
@@ -442,6 +586,9 @@ reference:
   - video_analyzer
   requires: allow_existing_assets
 voice:
+  input_fields: [narration, character]
+  fields: [directions]
+  revise: Revise the difficult phrase and recheck pronunciation and cadence
   skill: meta/voice-performance-director
   use: Direct a performance
   category: method
@@ -449,6 +596,9 @@ voice:
   output: Voice directions
   verify: Listen for phrasing
 grok_prompt:
+  input_fields: [shot, model]
+  fields: [prompt]
+  revise: Revise the unsupported shot instruction and recheck model constraints
   skill: creative/prompting/grok-prompting
   use: Prepare a grok prompt
   category: capability
@@ -457,6 +607,9 @@ grok_prompt:
   verify: Check provider constraints
   requires: allow_video_generation
 hunyuan_prompt:
+  input_fields: [shot, model]
+  fields: [prompt]
+  revise: Revise the unsupported shot instruction and recheck model constraints
   skill: creative/prompting/hunyuan-prompting
   use: Prepare a hunyuan prompt
   category: capability
@@ -465,6 +618,9 @@ hunyuan_prompt:
   verify: Check provider constraints
   requires: allow_video_generation
 ltx_prompt:
+  input_fields: [shot, model]
+  fields: [prompt]
+  revise: Revise the unsupported shot instruction and recheck model constraints
   skill: creative/prompting/ltx-prompting
   use: Prepare a ltx prompt
   category: capability
@@ -473,6 +629,9 @@ ltx_prompt:
   verify: Check provider constraints
   requires: allow_video_generation
 seedance_prompt:
+  input_fields: [shot, model]
+  fields: [prompt]
+  revise: Revise the unsupported shot instruction and recheck model constraints
   skill: creative/prompting/seedance-prompting
   use: Prepare a seedance prompt
   category: capability
@@ -481,6 +640,9 @@ seedance_prompt:
   verify: Check provider constraints
   requires: allow_video_generation
 sora_prompt:
+  input_fields: [shot, model]
+  fields: [prompt]
+  revise: Revise the unsupported shot instruction and recheck model constraints
   skill: creative/prompting/sora-prompting
   use: Prepare a sora prompt
   category: capability
@@ -489,6 +651,9 @@ sora_prompt:
   verify: Check provider constraints
   requires: allow_video_generation
 veo_prompt:
+  input_fields: [shot, model]
+  fields: [prompt]
+  revise: Revise the unsupported shot instruction and recheck model constraints
   skill: creative/prompting/veo-prompting
   use: Prepare a veo prompt
   category: capability
@@ -496,3 +661,333 @@ veo_prompt:
   output: Shot prompt
   verify: Check provider constraints
   requires: allow_video_generation
+
+# Focused craft contracts. Read only the ones needed by the current task.
+evidence_trace:
+  input_fields: [claim, sources]
+  skill: craft/evidence-trace
+  category: capability
+  use: Trace a factual assertion
+  inputs: Claim and available sources
+  output: Claim, locator, assessment
+  fields:
+  - claim
+  - locator
+  - assessment
+  verify: Reopen the locator and try to disprove the claim in context
+  revise: Correct or remove just the contested assertion
+audience_hook:
+  input_fields: [audience, subject, effect]
+  skill: craft/audience-hook
+  category: capability
+  use: Test an opening promise
+  inputs: Audience, subject and promised effect
+  output: Opening, payoff
+  fields:
+  - opening
+  - payoff
+  verify: Compare what a first-time viewer expects with the actual payoff
+  revise: Change the opening or the unsupported promise
+visual_system:
+  input_fields: [display, subject, constraints]
+  skill: craft/visual-system
+  category: capability
+  use: Specify a repeatable visual treatment
+  inputs: Target display, subject and brand constraints
+  output: Palette, layout, motion rules
+  fields:
+  - palette
+  - layout
+  - motion_rules
+  verify: Compare representative frames for consistent hierarchy, identity and readability
+  revise: Revise the failed style rule and its affected scenes
+feasibility_test:
+  input_fields: [challenge, limits, techniques]
+  skill: craft/feasibility-test
+  category: capability
+  use: Test one risky production decision
+  inputs: Representative challenge, limits and permitted techniques
+  output: Test case, observations, decision
+  fields:
+  - test_case
+  - observations
+  - decision
+  verify: Check evidence at the hardest instant and compare measured cost against the limit
+  revise: Retest only the failed technique within the remaining allowance
+shot_slots:
+  input_fields: [beats, time_budget]
+  skill: craft/shot-slots
+  category: capability
+  use: Define independently searchable shots
+  inputs: Narrative beats and time budget
+  output: Slots
+  fields:
+  - slots
+  verify: Check every beat has coverage and feasible screen time without gaps
+  revise: Revise missing or overloaded slots
+shot_selection:
+  input_fields: [slot, candidates]
+  skill: craft/shot-selection
+  category: capability
+  use: Match available footage to a shot
+  inputs: Slot, candidate IDs and preview ranges
+  output: Slot id, asset id, in seconds, out seconds, rationale
+  fields:
+  - slot_id
+  - asset_id
+  - in_seconds
+  - out_seconds
+  - rationale
+  verify: Play the selected range and verify subject, timing, historical context and cut handles
+  revise: Replace the failed range only and rerun duplicate and rights checks
+reuse_check:
+  input_fields: [assignments]
+  skill: craft/reuse-check
+  category: capability
+  use: Detect repeated footage across sequences
+  inputs: Slot assignments with asset IDs and source ranges
+  output: Overlaps, disposition
+  fields:
+  - overlaps
+  - disposition
+  verify: Check every repeat has a narrative purpose or a replacement
+  revise: Replace only accidental repeats and recheck overlaps
+rights_check:
+  input_fields: [asset, license, intended_use]
+  skill: craft/rights-check
+  category: capability
+  use: Verify a proposed media use
+  inputs: Asset source, license, intended platform and territory
+  output: Asset id, decision, evidence
+  fields:
+  - asset_id
+  - decision
+  - evidence
+  verify: Reopen the license or consent record and compare with the planned use
+  revise: Exclude the item or obtain sufficient rights evidence
+beat_grid:
+  input_fields: [track, accents]
+  skill: craft/beat-grid
+  category: capability
+  use: Locate musical edit points
+  inputs: Track and intended narrative accents
+  output: Beats, anchors
+  fields:
+  - beats
+  - anchors
+  verify: Play transitions against the waveform and check for drift
+  revise: Move only misaligned anchors and recheck neighboring cuts
+  tools:
+  - audio_energy
+retime:
+  input_fields: [ranges, speed_factors]
+  skill: craft/retime
+  category: capability
+  use: Map a change of playback speed
+  inputs: Source ranges, speed factors and target length
+  output: Segments, duration seconds
+  fields:
+  - segments
+  - duration_seconds
+  verify: Check monotonic mapping, first and last boundaries and dialogue sync
+  revise: Recompute affected segments and invalidate dependent timings
+  tools:
+  - video_trimmer
+reframe:
+  input_fields: [source, target_ratio, subjects]
+  skill: craft/reframe
+  category: capability
+  use: Recompose footage for another aspect ratio
+  inputs: Original frame, target ratio and protected subjects
+  output: Framing, keyframes
+  fields:
+  - framing
+  - keyframes
+  verify: Watch fast movement and cuts at target size for oscillation, clipped subjects and lost text
+  revise: Adjust failed crop intervals and recheck overlay positions
+  tools:
+  - face_tracker
+  - auto_reframe
+transcript_fix:
+  input_fields: [transcript, source_audio]
+  skill: craft/transcript-fix
+  category: capability
+  use: Correct timed words against source audio
+  inputs: Timed transcript, pronunciation notes and source audio
+  output: Corrections, transcript
+  fields:
+  - corrections
+  - transcript
+  verify: Play disputed phrases and verify no meaning or timing changed
+  revise: Correct only affected cues and downstream captions
+caption_layout:
+  input_fields: [timed_words, frame, protected_areas]
+  skill: craft/caption-layout
+  category: capability
+  use: Fit captions to picture and reading time
+  inputs: Timed words, frame dimensions and protected areas
+  output: Cues, style
+  fields:
+  - cues
+  - style
+  verify: Inspect actual cue boundaries for clipping, overlap, reading speed and speech sync
+  revise: Reflow failed cues and recheck boundaries without new transcription
+  tools:
+  - subtitle_gen
+overlay_layout:
+  input_fields: [frame, protected_areas, timing]
+  skill: craft/overlay-layout
+  category: capability
+  use: Place and time supporting graphic layers
+  inputs: Frame, protected regions and message timing
+  output: Layers
+  fields:
+  - layers
+  verify: Inspect the densest frame and entry and exit times at target size
+  revise: Reposition or retime conflicting layers
+chroma_key:
+  input_fields: [foreground, key_color, background]
+  skill: craft/chroma-key
+  category: capability
+  use: Separate a subject from a keyed background
+  inputs: Foreground sample, key color and target background
+  output: Matte, composite
+  fields:
+  - matte
+  - composite
+  verify: Inspect edge motion on dark and bright backgrounds and check frame sync
+  revise: Refine only the defective matte or composite layer
+  tools:
+  - green_screen_processor
+  - green_screen_composite
+mix_balance:
+  input_fields: [stems, time_map, loudness_target]
+  skill: craft/mix-balance
+  category: capability
+  use: Set dialogue and music balance
+  inputs: Stems, time map and loudness target
+  output: Levels, mix
+  fields:
+  - levels
+  - mix
+  verify: Measure peaks and listen through transitions for intelligibility, pumping and double mixing
+  revise: Adjust affected gains or fades and render the mix once
+  tools:
+  - audio_mixer
+encode_delivery:
+  input_fields: [master, codec, frame_rate, audio]
+  skill: craft/encode-delivery
+  category: capability
+  use: Encode one delivery version
+  inputs: Approved master, target codec, frame rate and audio requirements
+  output: Media, stream report
+  fields:
+  - media
+  - stream_report
+  verify: Probe streams and play the beginning, a busy passage and the tail for truncation or black frames
+  revise: Re-encode from the approved master without regenerating sources
+  tools:
+  - video_compose
+  - audio_probe
+playback_check:
+  input_fields: [export, promise, streams]
+  skill: craft/playback-check
+  category: capability
+  use: Inspect actual rendered frames and audio
+  inputs: Export, promised viewer outcome and expected streams
+  output: Observations, timecodes
+  fields:
+  - observations
+  - timecodes
+  verify: Cite a timestamp and observable evidence for each tested version
+  revise: Reopen the changed export for a fresh check
+  tools:
+  - frame_sampler
+  - audio_probe
+rig_design:
+  input_fields: [parts, actions, joint_limits]
+  skill: craft/rig-design
+  category: capability
+  use: Plan articulated movement and poses
+  inputs: Character part IDs, actions and joint limits
+  output: Rig plan, pose library
+  fields:
+  - rig_plan
+  - pose_library
+  verify: Check every joint, required action and contact pose for coverage and plausible limits
+  revise: Repair failed joints or poses and retest dependent actions
+  tools:
+  - svg_rig_builder
+  - pose_library_builder
+character_identity:
+  input_fields: [role, silhouette, movements]
+  skill: craft/character-identity
+  category: capability
+  use: Specify a reusable character
+  inputs: Role, silhouette and required movements
+  output: Character design
+  fields:
+  - character_design
+  verify: Compare key views for identity and verify part IDs support all required actions
+  revise: Correct inconsistent views or missing parts
+  tools:
+  - character_spec_generator
+voice_audition:
+  input_fields: [line, listener, timing]
+  skill: craft/voice-audition
+  category: capability
+  use: Compare permitted voice samples
+  inputs: Example line, listener, pronunciation and timing limits
+  output: Selection, observations
+  fields:
+  - selection
+  - observations
+  verify: Hear the chosen sample in context and measure its fit to the cue
+  revise: Replace the rejected take or direction only
+dub_alignment:
+  input_fields: [translation, visual_cues, source_lines]
+  skill: craft/dub-alignment
+  category: capability
+  use: Fit translated dialogue to performance
+  inputs: Translation, visual cues and timed source lines
+  output: Aligned lines, exceptions
+  fields:
+  - aligned_lines
+  - exceptions
+  verify: Watch representative long and short lines and check lip closure, emphasis and duration
+  revise: Adapt failed lines then retime affected cues
+screen_privacy:
+  input_fields: [frames, sensitive_regions, actions]
+  skill: craft/screen-privacy
+  category: capability
+  use: Inspect recorded demonstrations for disclosure
+  inputs: Captured frames, sensitive regions and intended user actions
+  output: Redactions, observations
+  fields:
+  - redactions
+  - observations
+  verify: Check frames immediately before and after every mask and interaction
+  revise: Extend masks or replace only compromised ranges
+asset_binding:
+  input_fields: [references, inventory]
+  skill: craft/asset-binding
+  category: capability
+  use: Resolve scene references to actual files
+  inputs: Scene asset references and authorized inventory
+  output: Bindings, gaps
+  fields:
+  - bindings
+  - gaps
+  verify: Check that each used layer resolves to the intended readable asset with sufficient duration
+  revise: Remap or replace failed references without regenerating valid assets
+join_check:
+  input_fields: [clips, cuts]
+  skill: craft/join-check
+  category: capability
+  use: Inspect adjacent clip boundaries
+  inputs: Ordered clips and proposed in and out points
+  output: Joins
+  fields:
+  - joins
+  verify: Play each boundary at normal speed and step frames around suspect joins
+  revise: Adjust only failed trims or transition handles

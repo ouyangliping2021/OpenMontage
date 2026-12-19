@@ -150,15 +150,13 @@ def get_stage_order(
 
 
 def get_required_tools(manifest: dict) -> set[str]:
-    """Collect tools across stages, sub-stages, and reference-input analysis."""
-    tools: set[str] = set()
+    """Inventory includes conditional tools. Execution still uses the active scope."""
+    tools = set(get_reference_input_config(manifest).get("analysis_tools", []))
     for stage in manifest["stages"]:
-        tools.update(stage.get("preferred_tools", []))
-        tools.update(stage.get("fallback_tools", []))
-        tools.update(stage.get("tools_available", []))
-        for sub_stage in stage.get("sub_stages", []):
-            tools.update(sub_stage.get("tools_available", []))
-    tools.update(get_reference_input_config(manifest).get("analysis_tools", []))
+        tools.update(get_stage_tools(manifest, stage["name"]))
+    for mode in manifest.get("production_modes", []):
+        tools.update(mode.get("required_tools", []))
+        tools.update(mode.get("optional_tools", []))
     return tools
 
 

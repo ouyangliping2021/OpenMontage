@@ -9,6 +9,9 @@ import os
 from pathlib import Path
 
 from lib.production_plan import DYNAMIC, PLAN, load_plan
+from lib.operation_contracts import (
+    SELECTORS, contract, local_only, operation, operation_map, validate, validate_result,
+)
 
 _active = ContextVar("production", default=None)
 _depth = ContextVar("production_depth", default=0)
@@ -98,11 +101,81 @@ def _check_composition(plan, name, inputs):
     ), name)
 
 
-def check_tool(plan, tool, inputs):
+def _local_paths(project, plan, name, inputs):
+    """Local-only exceptions never authorize arbitrary filesystem reads or publication."""
+    roots = [project.resolve(), *(Path(p).resolve() for p in plan.materials)]
+
+    def inside(value):
+        _deny(not isinstance(value, (str, Path)) or not value, f"{name} requires an explicit path")
+        path = Path(value).expanduser().resolve()
+        _deny(not any(path.is_relative_to(root) for root in roots), f"{name} path outside project or materials")
+        return path
+
+    if name == "threejs_asset_catalog" and inputs.get("operation") == "inspect":
+        inside(inside(inputs.get("output_path")) / "catalog-manifest.json")
+    elif name == "clip_search":
+        folder = inside(inputs.get("corpus_dir"))
+        for filename in ("index.jsonl", "embeddings.npy", "tag_embeddings.npy"):
+            inside(folder / filename)
+    elif name == "music_library":
+        folder = inside(inputs.get("library_dir"))
+        _deny(not folder.is_dir(), "missing local music folder")
+        for item in folder.rglob("*"):
+            _deny(item.is_symlink(), "symbolic link in local music folder")
+    elif name == "export_bundle":
+        # A fresh project-local directory prevents overwrites and symlink escapes.
+        for key in ("video_path", "subtitles_path", "thumbnail_path"):
+            if inputs.get(key):
+                inside(inputs[key])
+        target = inside(inputs.get("export_dir"))
+        _deny(not target.is_relative_to(project.resolve() / "exports") or target.exists(),
+              "local bundle requires a new project exports directory")
+
+
+def _metadata_rank(tool, inputs, plan):
+    """Deterministic offline comparison. Do not call availability, pricing or upload hooks."""
+    from tools.base_tool import ToolResult
+    from tools.tool_registry import registry
+
+    target = inputs.get("target_operation")
+    candidates = []
+    for option in registry.get_by_capability(tool.capability):
+        if option.name == tool.name or option.name in plan.permissions.denied_tools:
+            continue
+        if inputs.get("allowed_providers") and option.provider not in inputs["allowed_providers"]:
+            continue
+        choices = option.input_schema.get("properties", {}).get("operation", {}).get("enum", [])
+        if target and choices and target not in choices:
+            continue
+        score = int(option.name == inputs.get("preferred_tool")) * 4
+        score += int(option.provider == inputs.get("preferred_provider")) * 2
+        score += int(bool(target and target in choices))
+        candidates.append({"tool": option.name, "provider": option.provider, "score": score})
+    candidates.sort(key=lambda item: (-item["score"], item["tool"]))
+    return ToolResult(success=True, data={"rankings": candidates, "metadata_only": True,
+                      "explanation": "Declared preferences and operation support only. Availability, cost "
+                                     "and execution permissions have not been checked."})
+
+
+def check_tool(plan, tool, inputs, *, allowed=None, project=None):
     """Resolved providers must pass these checks even if their selector was allowed."""
     p = plan.permissions
     name, cap = tool.name, tool.capability
-    _deny(name in p.denied_tools or cap == "publish", name)
+    _deny(name in p.denied_tools, name)
+    if allowed is not None:
+        try:
+            op = operation(tool, inputs, allowed)
+        except ValueError as exc:
+            raise PolicyDenied(str(exc)) from exc
+        if local_only(name, [op]):
+            if name not in SELECTORS and (name, op) != ("threejs_asset_catalog", "list"):
+                _deny(not p.allow_existing_assets or plan.method == "code_only", name)
+                if project is not None:
+                    _local_paths(project, plan, name, inputs)
+            return
+    _deny(cap == "publish", name)
+    if name == "video_analyzer" and inputs.get("source"):
+        _deny(not p.allow_network and tool._is_url(inputs["source"]), "online source analysis")
     stock = cap in {"clip_acquisition", "clip_retrieval", "corpus_population", "music_search",
                     "music_library", "3d_asset_acquisition"} or (
         tool.tier == "source" and cap in {"image_generation", "video_generation"})
@@ -140,15 +213,25 @@ def preflight_plan(plan):
     guard rechecks the actual runtime, provider, inputs and estimated price.
     """
     from tools.tool_registry import registry
-    names = {t for step in plan.steps for t in step.tools} - {"web_search", "web_fetch"}
-    if not names:
+    if not any(s.tools for s in plan.steps):
         return
     registry.ensure_discovered()
-    for name in sorted(names):
-        tool = registry.get(name)
-        if tool is None:
-            raise ValueError(f"Unknown tool {name}")
-        check_tool(plan, tool, {"render_runtime": plan.runtime})
+    for step in plan.steps:
+        for name in step.tools:
+            allowed = step.operations.get(name)
+            if name in {"web_search", "web_fetch"} and not allowed:
+                continue
+            tool = registry.get(name)
+            if tool is None:
+                raise ValueError(f"Unknown tool {name}")
+            if allowed:
+                operations = operation_map(tool)
+                for op in allowed:
+                    if op not in operations:
+                        raise ValueError(f"Unknown operation {name}.{op}")
+                    check_tool(plan, tool, operations[op], allowed=allowed)
+            else:
+                check_tool(plan, tool, {"render_runtime": plan.runtime})
 
 
 def permitted_providers(tools):
@@ -179,9 +262,17 @@ def guarded(fn):
         marker = json.loads((project / "project.json").read_text())
         dynamic = marker["pipeline_type"] in DYNAMIC or (project / PLAN).exists()
         outer = _depth.get() == 0
+        scoped_contract = None
         if dynamic:
             plan = load_plan(project)
-            check_tool(plan, tool, inputs)
+            stage = get_next_stage(project.parent, project.name)
+            _deny(not stage, "tools on a completed project")
+            step = next(s for s in plan.steps if s.name == stage)
+            allowed = step.operations.get(tool.name)
+            check_tool(plan, tool, inputs, allowed=allowed, project=project)
+            if allowed:
+                scoped_contract = contract(tool, operation(tool, inputs, allowed))
+                validate(scoped_contract["inputs"], inputs)
             if tool.name == "remotion_caption_burn" and not inputs.get("force_ffmpeg"):
                 inputs = {**inputs, "require_remotion": True}
             # Resolve a missing engine from the frozen plan before caching. Never
@@ -198,24 +289,28 @@ def guarded(fn):
         with project_scope(project):
             reservation = None
             if outer:
-                stage = get_next_stage(project.parent, project.name)
-                if dynamic:
-                    _deny(not stage, "tools on a completed project")
-                    step = next(s for s in plan.steps if s.name == stage)
+                if not dynamic:
+                    stage = get_next_stage(project.parent, project.name)
+                else:
                     _deny(tool.name not in step.tools, f"{tool.name} during {stage}")
                     cp = project / f"checkpoint_{stage}.json"
                     _deny(not cp.is_file() or json.loads(cp.read_text())["status"] != "in_progress",
                           f"work outside active step {stage}")
-                rank = tool.name in {"video_selector", "image_selector", "tts_selector"} and inputs.get("operation") == "rank"
+                rank = tool.name in SELECTORS and inputs.get("operation") == "rank"
                 cost = 0 if rank else tool.estimate_cost(inputs)
                 _deny(cost is None, "unpriced call")
                 reservation = reserve(project, stage or "post", cost=cost, label=tool.name)
             token = _depth.set(_depth.get() + 1)
             try:
-                result = fn(tool, inputs, *args, **kwargs)
+                if dynamic and allowed and tool.name in SELECTORS and inputs.get("operation") == "rank":
+                    result = _metadata_rank(tool, inputs, plan)
+                else:
+                    result = fn(tool, inputs, *args, **kwargs)
             finally:
                 _depth.reset(token)
             if reservation and (result.success or result.cost_usd):
                 settle(project, reservation, cost=0 if result.from_cache else result.cost_usd or cost)
+            if scoped_contract and result.success:
+                validate_result(scoped_contract, result.data, result.artifacts)
             return result
     return invoke

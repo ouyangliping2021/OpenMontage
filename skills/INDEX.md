@@ -2,6 +2,9 @@
 
 For Auto or Direct start with [adaptive production](meta/adaptive-production.md) and [the compact catalog](catalog.yaml). Load only the skills for the current step.
 
+[Independent work](../docs/ATOMIC_WORK.md) explains input fields, result fields,
+operation permissions, evidence and targeted revision.
+
 [Skill coverage and routing](../docs/SKILL_COVERAGE.md) lists all guides.
 Run `python -m lib.skill_audit` after changing a scope. Register new capabilities
 and methods in `skills/catalog.yaml` with inputs, output, checks and relevant

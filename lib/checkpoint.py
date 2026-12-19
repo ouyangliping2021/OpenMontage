@@ -449,6 +449,9 @@ def _local_record(project, stage, artifacts):
 def _verify_stage(project, checkpoint, inputs):
     from lib.independent_review import StageReview
     stage = checkpoint["stage"]
+    if checkpoint.get("status") in {"completed", "awaiting_human"}:
+        from lib.units import check_units
+        check_units(project, stage)
     pipeline = checkpoint["pipeline_type"]
     if pipeline in DYNAMIC and step_for(project, pipeline, stage)["review"] == "local":
         if checkpoint.get("review") != _local_record(project, stage, checkpoint["artifacts"]):
@@ -754,6 +757,9 @@ def write_checkpoint(
     validate_checkpoint(checkpoint, project=project)
 
     advancing = status in {"completed", "awaiting_human"}
+    if advancing and not independent:
+        from lib.units import check_units
+        check_units(project, stage)
     reviewing_render = (
         stage == "compose" and status == "failed"
         and "creative_strength" in artifacts.get("final_review", {}).get("checks", {})

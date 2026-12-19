@@ -89,6 +89,15 @@ class VideoAnalyzer(BaseTool):
                     "deep: + intra-scene sampling + detailed style extraction."
                 ),
             },
+            "transcript": {
+                "type": "object", "required": ["segments"],
+                "properties": {"segments": {"type": "array", "items": {"type": "object"}}},
+                "description": "Existing timed transcript for this source. Skip transcription.",
+            },
+            "scenes": {
+                "type": "array", "items": {"type": "object", "required": ["start_seconds", "end_seconds"]},
+                "description": "Existing cut list for this source. Skip scene detection.",
+            },
             "max_keyframes": {
                 "type": "integer",
                 "default": 20,
@@ -112,7 +121,7 @@ class VideoAnalyzer(BaseTool):
         cpu_cores=2, ram_mb=2048, vram_mb=0, disk_mb=3000,
         network_required=False,  # Only needed for URL sources
     )
-    idempotency_key_fields = ["source", "analysis_depth"]
+    idempotency_key_fields = ["source", "analysis_depth", "max_keyframes", "transcript", "scenes"]
     side_effects = [
         "downloads video to output_dir (if URL)",
         "writes keyframe images to output_dir/keyframes/",
@@ -151,6 +160,20 @@ class VideoAnalyzer(BaseTool):
         source = inputs["source"]
         depth = inputs.get("analysis_depth", "standard")
         max_keyframes = inputs.get("max_keyframes", 20)
+
+        transcript_data = inputs.get("transcript")
+        scenes = inputs.get("scenes")
+        if transcript_data is not None and (
+            not isinstance(transcript_data, dict) or not isinstance(transcript_data.get("segments"), list)
+            or not all(isinstance(s, dict) for s in transcript_data["segments"])
+        ):
+            return ToolResult(success=False, error="Expected timed transcript segments")
+        if scenes is not None and (not isinstance(scenes, list) or not all(
+            isinstance(s, dict) and isinstance(s.get("start_seconds"), (int, float))
+            and isinstance(s.get("end_seconds"), (int, float))
+            and 0 <= s["start_seconds"] < s["end_seconds"] for s in scenes
+        )):
+            return ToolResult(success=False, error="Expected positive scene ranges")
 
         # Setup output directory
         if inputs.get("output_dir"):
@@ -196,7 +219,10 @@ class VideoAnalyzer(BaseTool):
         audio_path = None
         metadata = {}
 
-        if is_url:
+        if is_url and depth == "transcript_only" and transcript_data is not None:
+            # No need to fetch even metadata for a supplied transcript.
+            pass
+        elif is_url:
             try:
                 from tools.analysis.video_downloader import VideoDownloader
                 downloader = VideoDownloader()
@@ -256,10 +282,14 @@ class VideoAnalyzer(BaseTool):
                 steps_failed.append(f"metadata: {e}")
 
         # ─── STEP 2: Get transcript ───
-        transcript_data = None
-
-        # Try youtube-transcript-api first (instant, for YouTube)
-        if self._is_youtube(platform):
+        if transcript_data is not None:
+            segments = transcript_data["segments"]
+            text = transcript_data.get("full_text") or " ".join(s.get("text", "") for s in segments)
+            brief["narration_transcript"] = {
+                **transcript_data, "full_text": text, "word_count": len(text.split()),
+            }
+            steps_completed.append("transcript_reused")
+        elif self._is_youtube(platform):
             try:
                 from youtube_transcript_api import YouTubeTranscriptApi
 
@@ -380,8 +410,10 @@ class VideoAnalyzer(BaseTool):
             )
 
         # ─── STEP 3: Scene detection (standard + deep) ───
-        scenes = []
-        if video_path:
+        if scenes is not None:
+            steps_completed.append("scenes_reused")
+        elif video_path:
+            scenes = []
             try:
                 from tools.analysis.scene_detect import SceneDetect
                 detector = SceneDetect()
@@ -397,6 +429,8 @@ class VideoAnalyzer(BaseTool):
             except Exception as e:
                 steps_failed.append(f"scene_detect: {e}")
 
+        # A failed download can leave both video_path and scenes unset.
+        scenes = scenes or []
         # Build scene list for the brief
         if scenes:
             brief["structure_analysis"]["total_scenes"] = len(scenes)
