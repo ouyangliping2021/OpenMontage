@@ -1,0 +1,40 @@
+mode: auto
+level: standard
+request: 现在基于这个修改过的OpenMontage制作一个动画视频，视频内容为，如果一个人掉进了黑洞会怎么样，使用auto模式制作，制作完后把视频放到新分支
+intent: 让人直观理解坠入黑洞时自己和远方观察者各自能看到什么，以及人最终会怎样。
+audience: 对宇宙好奇、没有相对论基础的中文观众
+core_strength: 同一盏信号灯串起坠落者和远方同伴的两种时间体验。
+success_test: 看完能说出远方收到的光为何越来越稀、越来越暗，坠落者的表是否停下，以及潮汐力如何作用于身体。
+method: code_only
+runtime: ffmpeg
+research: local_only
+resolution: 1920x1080
+require_audio: true
+permissions:
+  allow_code_animation: true
+  allow_audio_generation: true
+  allow_existing_assets: false
+limits:
+  max_cost_usd: 0
+  max_calls: 70
+constraints:
+  - 原创代码动画和合成配乐，使用本地普通话语音模型，禁止上传或付费生成。
+  - 区分观测事实与理论预测。渲染和光脉冲时序为示意，避免精确轨道或计时承诺。
+steps:
+  - name: beats
+    goal: 核对视界、光信号与潮汐力，按灯光的收发组织旁白。
+    skills: [evidence_trace, script]
+    outputs: [fall_story]
+  - name: soundtrack
+    goal: 实测普通话旁白节奏，为发射、接收和失联设计听觉线索。
+    skills: [voice, audio, mix_balance]
+    inputs: [fall_story]
+    tools: [audio_probe]
+    operations: {audio_probe: [run]}
+    outputs: [timed_cues]
+  - name: compose
+    goal: 以角色动画、轨迹和视界剖面讲清同一次坠落。检查成片的同步性与科学准确性。
+    skills: [code, subtitles, encode_delivery, playback_check, compose]
+    inputs: [fall_story, timed_cues]
+    tools: [frame_sampler, audio_probe, visual_qa]
+    operations: {frame_sampler: [run], audio_probe: [run], visual_qa: [probe, audio_levels]}
