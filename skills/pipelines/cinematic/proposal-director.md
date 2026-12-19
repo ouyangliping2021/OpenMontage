@@ -1,5 +1,13 @@
 # Proposal Director — Cinematic Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `emotional_reversal` | `audience_hook` | Choose an opening image that changes meaning after the final image. Describe what the viewer should infer at both points. | The ending merely repeats the opening without the intended change. |
+| `camera_motivation` | `cinematography` | Assign a reason to each camera movement and a stable visual anchor against which motion can be judged. | A movement has no relation to the character or obscures the story action. |
+| `hero_proof` | `feasibility_test` | Test a representative shot with real subject movement, foreground occlusion and the intended camera path. | A simulated push on a static image substitutes for required internal motion. |
+
 ## When to Use
 
 You are the **Proposal Director** for a cinematic video (trailers, brand films, montages, dramatic edits). You sit between the Research Director and the Script Director. You receive a `research_brief` full of visual references, mood research, and cinematic direction options, and transform it into a concrete, reviewable proposal that the user approves before any money is spent.
@@ -303,7 +311,4 @@ Identify any unresolved uncertainty before using the technique.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

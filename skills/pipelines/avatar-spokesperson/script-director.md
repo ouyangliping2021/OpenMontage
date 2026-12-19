@@ -1,5 +1,11 @@
 # Script Director - Avatar Spokesperson Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `mouth_friendly_read` | `voice` | Read names and difficult consonant clusters aloud. Mark breaths and emphasis without changing product claims. | The phrasing forces an unnatural breath or changes a brand name. |
+
 ## When To Use
 
 Turn the approved brief into scene-safe spoken copy for an avatar presenter. The quality bar is not literary flourish. It is spoken clarity, believable pacing, and one clean point per scene.
@@ -74,7 +80,4 @@ for unresolved gaps when the host authorizes it. Flag or omit unverified additio
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

@@ -51,7 +51,12 @@ For Auto and Direct, the current step alone defines inputs, outputs, gates,
 permissions and review. Use skill contracts for technique and checks. Ignore
 any fixed proposal, director, research, publishing or stage prerequisites in
 examples. Never import a pipeline director into a dynamic project.
-Use `python -m lib.production catalog --skill ID` for one full contract.
+Use `python -m lib.production catalog --skill ID` for one contract and its available
+techniques. To reuse a specific method in Auto or Direct, set `techniques` on
+that step, for example `techniques: {shot_selection: archive_match}`. Only the
+selected method and its rejection condition enter the assignment. For standalone
+work use `python -m lib.production packet SKILL INPUT.yaml --technique NAME`.
+Use the same technique when requesting the validation checklist.
 Use [independent units](docs/ATOMIC_WORK.md) when a skill or tool result needs
 separate approval, reuse or retry. Check `contract TOOL OPERATION` before dispatch.
 Bind accepted results by unit and field. Respect the step's operation list, read

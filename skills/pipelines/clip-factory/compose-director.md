@@ -1,5 +1,11 @@
 # Compose Director - Clip Factory Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `clip_boundaries` | `playback_check` | Play the first and last seconds of every variant and compare them to the intended source interval. | An output starts mid-word, carries an unrelated tail or uses another clip's captions. |
+
 ## When To Use
 
 Render each clip and platform variant independently. The important behaviors here are consistency, batch resilience, and clear reporting of partial failures.

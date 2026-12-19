@@ -1,5 +1,11 @@
 # Script Director — Talking Head Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `proper_names` | `transcript_fix` | Verify ambiguous brand names, acronyms and names against the audio and supplied glossary. Apply replacements only in matching contexts. | A homophone is changed everywhere or a correction changes the speaker's meaning. |
+
 ## When to Use
 
 You have a brief and raw talking-head footage. Your job is to transcribe the footage and structure it into a script artifact with timestamped sections.
@@ -66,7 +72,4 @@ for unresolved gaps when the host authorizes it. Flag or omit unverified additio
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

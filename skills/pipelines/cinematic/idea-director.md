@@ -1,5 +1,13 @@
 # Idea Director - Cinematic Pipeline
 
+Historical example. Only the technique below is reusable. The old workflow is inactive.
+
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `scale_contrast` | `cinematography` | Contrast a wide establishing view with a specific detail that reveals the character's situation. | The detail cannot be located within the established space. |
+
 ## When To Use
 
 Use this pipeline for trailers, brand films, dramatic montages, or mood-led short videos where rhythm, atmosphere, and emotional escalation matter more than direct explanation.
@@ -131,7 +139,4 @@ Record the decision in `brief.metadata.music_strategy` with the chosen source an
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

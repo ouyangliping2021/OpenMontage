@@ -1,5 +1,11 @@
 # Publish Director - Clip Factory Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `ranked_release` | `short_form` | Order excerpts by standalone strength and audience fit. Adapt copy to each destination and retain a source link per item. | An entry lacks its ranked clip identity or repeats unrelated platform copy. |
+
 ## When To Use
 
 This stage packages the clip batch into a distribution plan. The goal is not just exported files. The goal is a usable content engine.
@@ -63,7 +69,4 @@ Store in `publish_log.metadata`:
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

@@ -1,5 +1,11 @@
 # Edit Director - Podcast Repurpose Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `pause_edit` | `retime` | Map each removed pause to its source interval. Preserve laughter, hesitation and breaths that change the listener's interpretation. | A shortened pause implies a response that was never immediate. |
+
 ## When To Use
 
 This stage creates the actual timeline logic for short clips and any optional full-episode companion asset. The audio remains the primary content.

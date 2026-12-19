@@ -1,5 +1,11 @@
 # Executive Producer — Talking Head Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `interview_chain` | `feasibility_test` | Track which repairs affect the picture, which change time and which alter both. Preserve accepted source identity and note dependent captions. | A speed or cut change reuses old word timings. |
+
 Follow [multi-agent orchestration](../../meta/multi-agent-orchestration.md)
 at every stage. Coordinate fresh designers, directors and independent reviewers.
 Record blind observations before compose review. Treat the checks below as

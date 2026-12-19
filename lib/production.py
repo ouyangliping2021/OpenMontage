@@ -17,6 +17,7 @@ from lib.material_inventory import (
 from lib.paths import PROJECTS_DIR
 from lib.production_plan import DYNAMIC, Plan, catalog, load_plan, step_for
 from lib.production_policy import preflight_plan, project_scope
+from lib.techniques import available, choices
 
 
 def next_action(project: Path) -> dict:
@@ -42,6 +43,8 @@ def next_action(project: Path) -> dict:
     units = summary(project, stage)
     if units:
         result["units"] = units
+    if techniques := choices(spec):
+        result["techniques"] = techniques
     for key in ("craft", "operations"):
         if spec.get(key):
             result[key] = spec[key]
@@ -88,18 +91,18 @@ def run(args):
             return contract(tool, args.operation)
         return operation_map(tool)
     if args.command in ("packet", "validate"):
-        from lib.units import skill_packet, validate_skill
+        from lib.units import acceptance, skill_packet, validate_skill
         payload = _read(args.path)
         if args.command == "packet":
-            return skill_packet(args.skill, payload)
+            return skill_packet(args.skill, payload, args.technique)
         validate_skill(args.skill, payload)
-        return {"structure_valid": True, "review_required": catalog()[args.skill]["verify"]}
+        return {"structure_valid": True, "review_required": acceptance(args.skill, args.technique)}
     if args.command == "intake":
         from lib.intake import Intake
         return Intake.model_validate(_read(args.path)).prepare()
     if args.command == "catalog":
         if args.skill:
-            return catalog()[args.skill]
+            return {**catalog()[args.skill], "techniques": available(args.skill)}
         return {key: entry["use"] for key, entry in catalog().items()}
     if args.command == "schema":
         return Plan.model_json_schema()
@@ -179,6 +182,8 @@ def main():
     op.add_argument("operation", nargs="?")
     for action in ("packet", "validate", "unit"):
         cmd = sub.add_parser(action)
+        if action != "unit":
+            cmd.add_argument("--technique")
         cmd.add_argument("project" if action == "unit" else "skill")
         cmd.add_argument("path")
     for name in ("check", "probe", "intake"):

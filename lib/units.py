@@ -15,6 +15,7 @@ from uuid import uuid4
 from pydantic import Field, TypeAdapter
 
 from lib.checkpoint import CheckpointValidationError, get_next_stage
+from lib.techniques import choices, resolve
 from lib.execution_limits import ProductionPaused, _entries, _event, _journal, _limits, check_start
 from lib.operation_contracts import contract, operation as resolve_operation, validate, validate_result
 from lib.production_plan import Contract, Name, Text, catalog, digest, step_for
@@ -24,6 +25,7 @@ class Request(Contract):
     unit: Name
     actor: Text
     skill: Name | None = None
+    technique: Name | None = None
     tool: Name | None = None
     operation: Name | None = None
     inputs: dict
@@ -41,16 +43,29 @@ def _tool(name):
     return tool
 
 
-def skill_packet(key, inputs):
+def acceptance(key, technique=None):
+    check = catalog()[key]["verify"]
+    if technique:
+        failure = resolve(key, technique)["reject_when"]
+        check = f"{check.rstrip('.')}. Reject when {failure[0].lower()}{failure[1:]}"
+    return check
+
+
+def skill_packet(key, inputs, technique=None):
     """An unbound creative assignment can also be used outside a project."""
     if not isinstance(inputs, dict) or not inputs:
         raise ValueError("Supply the source inputs for this skill")
     entry = catalog()[key]
     validate({"type": "object", "required": entry["input_fields"],
               "properties": {k: {"not": {"enum": [None, ""]}} for k in entry["input_fields"]}}, inputs)
-    return {"skill": key, "guide": "skills/" + entry["skill"] + ".md", "inputs": inputs,
+    packet = {"skill": key, "guide": "skills/" + entry["skill"] + ".md", "inputs": inputs,
             "contract": {k: entry[k] for k in ("use", "inputs", "input_fields", "output", "verify", "revise", "fields")},
             "requires": entry.get("requires"), "tools": entry.get("tools", [])}
+    if technique:
+        item = resolve(key, technique)
+        packet["technique"] = item
+        packet["contract"]["verify"] = acceptance(key, technique)
+    return packet
 
 
 def validate_skill(key, output):
@@ -192,6 +207,9 @@ def start(project, request):
         raise ValueError("Skill outside this step")
     if req.tool and req.tool not in spec.get("tools_available", []):
         raise ValueError("Tool outside this step")
+    technique = choices(spec).get(req.skill) if req.skill else None
+    if req.technique and req.technique != technique:
+        raise ValueError("Technique outside this step")
     operation = (req.operation or "run") if req.tool else None
     if operation and operation not in spec.get("operations", {}).get(req.tool, [operation]):
         raise ValueError("Operation outside this step")
@@ -223,8 +241,9 @@ def start(project, request):
         if req.unit in ancestors:
             raise ValueError("Cyclic unit dependency")
         if req.skill:
-            packet = skill_packet(req.skill, inputs)
+            packet = skill_packet(req.skill, inputs, technique)
             verify = packet["contract"]["verify"]
+            revise = packet["contract"]["revise"]
         else:
             tool = _tool(req.tool)
             definition = contract(tool, operation)
@@ -232,6 +251,7 @@ def start(project, request):
             resolve_operation(tool, inputs, [operation])
             validate(definition["inputs"], inputs)
             verify = definition["verify"]
+            revise = definition["revise"]
         # Hash declared originals and local input paths, never output destinations.
         sources = set(req.source_files)
         for k in ("input_path", "audio_path", "video_path", "image_path", "subtitle_path", "source"):
@@ -239,8 +259,9 @@ def start(project, request):
                 sources.add(inputs[k])
         row = _record(db, {}, unit=req.unit, stage=stage, revision=(req.retry or 0) + 1,
                       state="working", actor=req.actor, skill=req.skill, tool=req.tool, operation=operation,
+                      technique=technique,
                       parents={k: rows[k]["revision"] for k in sorted(parents)}, inputs=inputs,
-                      hashes=_hashes(sources), verify=verify)
+                      hashes=_hashes(sources), verify=verify, revise=revise)
     if req.skill:
         return {**packet, "unit": req.unit, "revision": row["revision"]}
     # Commit the working attempt first. A crash or ambiguous provider outcome
@@ -249,8 +270,10 @@ def start(project, request):
         result = execute_tool(project, req.tool, inputs)
         if not result.success:
             raise ValueError(result.error or "Tool failed")
-        validate_result(definition, result.data, result.artifacts)
-        files = [str(f) for f in result.artifacts if Path(f).is_file()]
+        files = validate_result(definition, result.data, result.artifacts)
+        # An explicit no-op may return the original file. It is already hashed
+        # as an input and must not be claimed as a newly written deliverable.
+        files = [f for f in files if str(Path(f).resolve()) not in row["hashes"]]
         return _submit(project, stage, row, result.data, files, cost_usd=result.cost_usd)
     except Exception as exc:
         with _journal(project) as db:
@@ -276,6 +299,8 @@ def review_packet(row):
     # Do not send revision history, production dialogue or creator identity.
     packet = {k: row[k] for k in ("stage", "unit", "revision", "skill", "tool", "operation",
                                  "inputs", "output", "files", "verify")}
+    if row.get("technique"):
+        packet["technique"] = row["technique"]
     return {**packet, "receipt": digest(packet)}
 
 
@@ -301,7 +326,7 @@ def run(project, message):
     if action == "inspect" and state in {"review", "accepted"}:
         return review_packet(row)
     if action == "feedback":
-        return {k: row[k] for k in ("unit", "revision", "evidence", "error") if k in row} | {"state": state}
+        return {k: row[k] for k in ("unit", "revision", "evidence", "error", "revise") if k in row} | {"state": state}
     if action != "review" or state != "review" or message["receipt"] != review_packet(row)["receipt"]:
         raise ValueError("Review requires the current output receipt")
     if message.get("context") != "fresh":

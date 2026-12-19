@@ -1,5 +1,11 @@
 # Edit Director - Character Animation Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `pose_spacing` | `motion` | Inspect holds, acceleration and recoil around the key action. Separate a deliberate pause from repeated frames. | A limb accelerates through contact without reacting. |
+
 ## Goal
 
 Produce `edit_decisions` and `action_timeline`.

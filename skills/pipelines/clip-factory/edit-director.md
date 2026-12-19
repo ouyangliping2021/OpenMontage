@@ -1,5 +1,11 @@
 # Edit Director - Clip Factory Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `speaker_switch` | `reframe` | Switch focus only after the active speaker changes. Preserve simultaneous reactions with a wider frame if needed. | The crop oscillates between faces or follows an off-camera voice. |
+
 ## When To Use
 
 This stage turns the approved clips into independent mini-edits. Each clip must work alone, but the collection should still feel like a coherent series.

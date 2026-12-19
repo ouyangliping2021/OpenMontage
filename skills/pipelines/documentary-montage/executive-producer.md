@@ -1,5 +1,11 @@
 # Executive Producer - Documentary Montage Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `archive_coverage` | `feasibility_test` | Match the thesis to dated visual evidence, rights and rhythm. Count unfilled, questionable and repeated images separately. | A decisive comparison depends on unidentified or unusable footage. |
+
 Follow [multi-agent orchestration](../../meta/multi-agent-orchestration.md)
 at every stage. Coordinate fresh designers, directors and independent reviewers.
 Record blind observations before compose review. Treat the checks below as

@@ -1,5 +1,11 @@
 # Scene Director - Clip Factory Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `excerpt_handles` | `shot_slots` | Mark usable entry and exit ranges around each high-value excerpt with spare room for natural breaths. | The range truncates a word or includes the next unrelated thought. |
+
 ## When To Use
 
 You are planning how each selected clip will be framed and packaged for its destination platform. This is where clip viability gets proven or disproven.
@@ -79,7 +85,4 @@ Each scene should map to one clip variant or one clip family deliverable. Keep `
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

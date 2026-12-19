@@ -1,5 +1,11 @@
 # Script Director - Podcast Repurpose Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `quote_context` | `evidence_trace` | Compare each quotation to the recording immediately before and after the cut. Retain qualifications, interruptions and attribution. | Removing the question or a qualifier changes the answer. |
+
 ## When To Use
 
 This stage creates the transcript truth, speaker attribution, highlight set, and chapter structure that every later stage depends on.
@@ -80,7 +86,4 @@ for unresolved gaps when the host authorizes it. Flag or omit unverified additio
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

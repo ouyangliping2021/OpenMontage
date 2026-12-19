@@ -1,5 +1,11 @@
 # Script Director - Clip Factory Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `excerpt_integrity` | `short_form` | Keep the original speaker, qualifier and conclusion together. Compare the cut transcript to the uninterrupted answer. | Removing context reverses the meaning or attributes the statement to the wrong person. |
+
 ## When To Use
 
 This stage converts the long-form source into a ranked candidate list and then into the final clip selections. You are mining for standout moments, not summarizing the entire source.
@@ -100,7 +106,4 @@ for unresolved gaps when the host authorizes it. Flag or omit unverified additio
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

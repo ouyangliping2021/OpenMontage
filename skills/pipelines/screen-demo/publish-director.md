@@ -1,5 +1,11 @@
 # Publish Director - Screen Demo Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `procedure_chapters` | `long_form` | Place chapter links before the relevant interaction and name the visible result users should expect. | A viewer following a chapter link misses the required setup. |
+
 ## When To Use
 
 Package the finished demo so the user can publish it quickly and so the metadata reflects the actual task, result, and tools involved.
@@ -83,7 +89,4 @@ For developer or product-demo content, also package:
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

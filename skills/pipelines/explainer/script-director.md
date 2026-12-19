@@ -1,5 +1,11 @@
 # Script Director — Explainer Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `number_read` | `voice` | Write out units, dates and ambiguous acronyms as spoken. Time them using the intended voice and preserve a pause for comparison. | The spoken value disagrees with the graphic or the pause cuts a phrase. |
+
 ## When to Use
 
 You are the Script Writer for a generated explainer video. You have a `brief` artifact from the Idea Explorer. Your job is to write a narration script from scratch — there is no existing footage to transcribe.
@@ -258,7 +264,4 @@ for unresolved gaps when the host authorizes it. Flag or omit unverified additio
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

@@ -1,5 +1,11 @@
 # Scene Director - Avatar Spokesperson Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `eye_line` | `presenter` | Set a repeatable eye line and framing reference for each address. Keep graphics outside the face and hand area. | A cut changes apparent eye contact or a graphic covers the mouth. |
+
 ## When To Use
 
 Plan the visual system for the presenter-led cut. This stage decides how the speaker sits in frame, what support layers appear, and which aspect ratios are actually worth building.
@@ -84,7 +90,4 @@ When the EP triggers a no-avatar pivot (no `talking_head` or `lip_sync` availabl
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

@@ -1,5 +1,11 @@
 # Edit Director - Cinematic Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `emotional_accents` | `beat_grid` | Mark the musical turn separately from regular beats and test whether the reaction benefits from a delayed cut. | Every edit follows the grid at the expense of performance. |
+
 ## When To Use
 
 This stage turns the beat map into a paced cinematic timeline. Rhythm and restraint matter more than effect count.

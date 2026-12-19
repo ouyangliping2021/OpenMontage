@@ -1,5 +1,11 @@
 # Executive Producer — Screen-Demo Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `interface_evidence` | `feasibility_test` | Label which actions require authentic capture and which can be illustrated. Estimate a representative interaction including the wait for its result. | A reconstruction would be mistaken for evidence of an actual product response. |
+
 Follow [multi-agent orchestration](../../meta/multi-agent-orchestration.md)
 at every stage. Coordinate fresh designers, directors and independent reviewers.
 Record blind observations before compose review. Treat the checks below as

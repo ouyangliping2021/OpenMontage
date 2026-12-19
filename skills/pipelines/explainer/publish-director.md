@@ -1,5 +1,11 @@
 # Publish Director — Explainer Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `accurate_teaser` | `short_form` | Describe the takeaway using the same units and scope as the evidence shown on screen. | A short caption converts a qualified finding into an absolute claim. |
+
 ## When to Use
 
 You are the Publisher for a generated explainer video. You have a `render_report` with the final video file. Your job is to prepare the video for distribution: generate SEO metadata, create thumbnails, package exports, and log the publish event.
@@ -167,7 +173,4 @@ Validate the publish_log against the schema and persist via checkpoint.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

@@ -1,5 +1,11 @@
 # Executive Producer — Hybrid Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `medium_hierarchy` | `feasibility_test` | Measure which medium carries each argument. Check the share of supporting graphics against the intended primary medium. | Supporting material displaces the central performance or demonstration. |
+
 Follow [multi-agent orchestration](../../meta/multi-agent-orchestration.md)
 at every stage. Coordinate fresh designers, directors and independent reviewers.
 Record blind observations before compose review. Treat the checks below as

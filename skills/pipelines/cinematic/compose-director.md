@@ -1,5 +1,11 @@
 # Compose Director - Cinematic Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `sequence_grade` | `grade` | Match exposure and skin tones across neighboring shots while preserving an intentional emotional color shift. | A cut causes an unintended brightness jump or clips important detail. |
+
 ## When To Use
 
 Render the cinematic piece with careful attention to grade, audio dynamics, and frame treatment. This is not a generic export step.

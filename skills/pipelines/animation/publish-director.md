@@ -1,5 +1,11 @@
 # Publish Director - Animation Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `loop_preview` | `short_form` | Choose a preview whose opening pose flows into the end pose without losing the main reveal. | Looping exposes an accidental jump or hides the outcome. |
+
 ## When To Use
 
 Package the animation so the metadata, thumbnail concept, and platform framing reflect the actual visual system of the project.
@@ -48,7 +54,4 @@ Store in `publish_log.metadata`:
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

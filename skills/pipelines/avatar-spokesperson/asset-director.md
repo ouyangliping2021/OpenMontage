@@ -1,5 +1,13 @@
 # Asset Director - Avatar Spokesperson Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `consented_voice` | `voice_audition` | Compare approved samples using the same difficult phrase. Record the selected take, language and usage scope. | The voice lacks documented authorization or drops a key pronunciation. |
+| `consonant_alignment` | `lip_sync` | Compare lip closures on bilabial sounds with the waveform at the beginning, middle and end of the shot. | Drift grows through the take or teeth and jaw distort at closure. |
+| `presenter_versions` | `asset_binding` | Bind each presenter view and audio take to a specific version and language. Check identity and background alignment. | Another language's take or an unapproved look enters the version. |
+
 ## When To Use
 
 This stage prepares the actual spokesperson ingredients: narration, avatar or lip-sync footage, subtitle assets, branded backgrounds, and the minimal support graphics needed to complete the cut.
@@ -130,10 +138,7 @@ Identify any unresolved uncertainty before using the technique.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).
 
 ## HeyGen Avatar V
 

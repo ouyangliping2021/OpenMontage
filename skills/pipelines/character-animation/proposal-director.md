@@ -1,5 +1,11 @@
 # Proposal Director - Character Animation Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `silhouette_test` | `feasibility_test` | Test a distinctive movement in silhouette at the intended display size before detailing the character. | The pose cannot be distinguished from the neighboring pose. |
+
 ## Goal
 
 Present character-animation concepts that are honest about local rigged motion,
@@ -64,7 +70,4 @@ Report the difference:
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

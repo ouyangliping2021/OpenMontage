@@ -1,5 +1,11 @@
 # Executive Producer — Avatar Spokesperson Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `presenter_clearance` | `feasibility_test` | Match approved speaker identity, voice permissions and languages to every requested version before scheduling takes. | A version needs a likeness or voice beyond the available consent. |
+
 Follow [multi-agent orchestration](../../meta/multi-agent-orchestration.md)
 at every stage. Coordinate fresh designers, directors and independent reviewers.
 Record blind observations before compose review. Treat the checks below as

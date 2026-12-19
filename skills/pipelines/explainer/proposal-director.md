@@ -1,5 +1,13 @@
 # Proposal Director — Explainer Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `question_payoff` | `audience_hook` | Open with a concrete puzzle the viewer can predict. Locate the later explanation that resolves that exact prediction. | The opening can be removed without changing what the audience learns. |
+| `visual_vocabulary` | `visual_system` | Assign one visual encoding to each recurring quantity. Check those encodings on a sparse and a dense example. | A color or size silently changes meaning between examples. |
+| `dense_example` | `feasibility_test` | Prototype the hardest conceptual transition at spoken speed with labels at phone size. | The viewer has to pause to see what changed. |
+
 ## When to Use
 
 You are the **Proposal Director** for a generated explainer video. You sit between the Research Director and the Script Director. You receive a `research_brief` full of raw findings and transform it into a concrete, reviewable proposal that the user approves before any money is spent.
@@ -551,7 +559,4 @@ Identify any unresolved uncertainty before using the technique.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

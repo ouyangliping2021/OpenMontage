@@ -1,5 +1,11 @@
 # Research Director — Cinematic Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `lens_reference` | `cinematography` | Compare apparent perspective, focus falloff and subject scale at matched action points. Label lens estimates as estimates. | An inferred focal length is treated as an observed fact. |
+
 ## When to Use
 
 You are the **Research Director** for a cinematic video (trailers, brand films, dramatic montages, mood-led edits). Your job is to deeply research the subject to ground the cinematic direction in real references, real moods, and real audience expectations — before any creative decisions or money is spent.

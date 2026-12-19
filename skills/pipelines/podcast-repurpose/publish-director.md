@@ -1,5 +1,11 @@
 # Publish Director - Podcast Repurpose Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `chapter_links` | `long_form` | Derive chapter start times from the finished edit. Match titles and excerpt links back to the original discussion. | A timestamp lands in the wrong topic or links to an unrelated segment. |
+
 ## When To Use
 
 Package podcast-derived clips and companion assets so that every short-form piece points back to the episode instead of drifting as an isolated fragment.
@@ -64,7 +70,4 @@ Recommended metadata keys:
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

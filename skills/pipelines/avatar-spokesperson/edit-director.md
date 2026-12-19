@@ -1,5 +1,11 @@
 # Edit Director - Avatar Spokesperson Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `presenter_cuts` | `join_check` | Place edits at completed phrases or motivated visual interruptions. Compare gaze, head position and room tone. | A blink is cut in half or the background sound jumps. |
+
 ## When To Use
 
 Turn the planned presenter scenes and produced assets into a coherent spokesperson timeline. The quality bar is steady delivery, readable support layers, and a clear CTA landing.

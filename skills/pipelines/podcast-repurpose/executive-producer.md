@@ -1,5 +1,11 @@
 # Executive Producer — Podcast Repurpose Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `episode_lineage` | `feasibility_test` | Connect each excerpt and long version to the episode ID, speaker map and source interval. Check version-specific resources. | A revision cannot be traced back to one source range. |
+
 Follow [multi-agent orchestration](../../meta/multi-agent-orchestration.md)
 at every stage. Coordinate fresh designers, directors and independent reviewers.
 Record blind observations before compose review. Treat the checks below as

@@ -1,5 +1,13 @@
 # Edit Director - Documentary Montage Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `phrase_cut` | `beat_grid` | Mark phrase changes, silence and major accents. Test a sustained shot against a faster cut on the same musical phrase. | Grid alignment shortens the evidence below a readable duration. |
+| `juxtaposition` | `join_check` | Watch the outgoing and incoming shots together muted. Compare the implied time, place and cause with the evidence. | The juxtaposition invents a relationship the footage cannot support. |
+| `archive_texture` | `grade` | Match brightness at archive-to-modern cuts while retaining source texture and labels that distinguish eras. | Grading conceals a historical distinction or crushes important shadow detail. |
+
 ## When To Use
 
 Every slot has a clip. You now have to turn a pile of clips into a
@@ -374,7 +382,4 @@ scale collisions.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

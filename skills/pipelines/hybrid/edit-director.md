@@ -1,5 +1,11 @@
 # Edit Director - Hybrid Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `medium_handoff` | `join_check` | Check that a shared object, direction or sound bridges the switch and that the return shot restores orientation. | An unexplained jump loses the reference object or sound continuity. |
+
 ## When To Use
 
 This stage creates the layered edit logic for a source-led video with support elements. The order matters: anchor cut first, support layers second.

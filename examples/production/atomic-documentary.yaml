@@ -19,6 +19,7 @@ steps:
   - name: selection
     goal: Check the actual images, timecodes, repetition and licensing of the chosen excerpts.
     skills: [shot_selection, reuse_check, rights_check]
+    techniques: {shot_selection: archive_match, reuse_check: cross_act_overlap, rights_check: archive_rights}
     inputs: [slots]
     outputs: [shot_map]
     tools: [clip_search, frame_sampler]

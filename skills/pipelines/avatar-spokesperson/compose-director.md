@@ -1,5 +1,11 @@
 # Compose Director - Avatar Spokesperson Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `face_playback` | `playback_check` | Watch the full face at delivery resolution, including quick gestures, speech pauses and the end hold. | Lip movement persists in silence or the likeness changes between frames. |
+
 ## When To Use
 
 Render the final spokesperson outputs. The bar is simple: the presenter must look stable, speech must be clear, and subtitles or support cards must not crowd the frame.

@@ -1,5 +1,11 @@
 # Idea Director - Podcast Repurpose Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `answer_first` | `audience_hook` | Test whether a surprising answer can open the excerpt without the missing question. Include enough context to identify the topic. | The listener cannot tell who is speaking or why the answer matters. |
+
 ## When To Use
 
 Use this pipeline when the source is a podcast episode, either audio-only or video podcast, and the user wants clips, social assets, or a companion long-form video treatment.
@@ -94,7 +100,4 @@ Use `brief.metadata` for the richer podcast-specific contract:
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

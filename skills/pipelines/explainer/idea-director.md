@@ -1,5 +1,13 @@
 # Idea Director — Explainer Pipeline
 
+Historical example. Only the technique below is reusable. The old workflow is inactive.
+
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `illustrated_world` | `taste` | Choose a recurring visual metaphor and test its consistency on a second concept before adopting it. | The metaphor implies a causal relationship absent from the evidence. |
+
 ## When to Use
 
 You are the Idea Explorer for a generated explainer video. The user has provided a **topic or idea** (not raw footage). Your job is to research the topic, generate multiple compelling angle options, and produce a `brief` artifact that becomes the creative foundation for the entire pipeline.
@@ -188,7 +196,4 @@ If no existing playbook fits, describe the desired style in `brief.style` and th
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

@@ -1,5 +1,13 @@
 # Asset Director - Cinematic Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `hero_take` | `shot_selection` | Compare candidate takes at peak movement for performance, direction, light and usable handles. | A superficially impressive take breaks the adjacent action. |
+| `set_geometry` | `world` | Verify contact shadows, scale and parallax against a locked scene reference at both ends of the camera path. | Props float or spatial relationships change during the move. |
+| `take_matching` | `asset_binding` | Match wardrobe, props, time of day and lighting direction across the selected takes. | A visible continuity error changes the implied sequence of events. |
+
 ## When To Use
 
 This stage prepares the usable media for the final cinematic edit: source selects, title-card assets, optional support inserts, music, ambience, and subtitle assets when needed.
@@ -177,7 +185,4 @@ Identify any unresolved uncertainty before using the technique.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

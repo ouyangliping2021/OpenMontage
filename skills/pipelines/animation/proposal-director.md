@@ -1,5 +1,13 @@
 # Proposal Director — Animation Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `movement_grammar` | `motion` | Define how a recurring element enters, changes state and settles. Preserve direction and relative weight across reveals. | The viewer loses track of which element changed. |
+| `hardest_motion` | `feasibility_test` | Test the most demanding deformation or camera move over its full range using the permitted technique. | The effect exists only in a still frame or requires an unapproved runtime. |
+| `transition_palette` | `visual_system` | Assign distinct transitions to continuation, contrast and a new topic. Preview an example of each. | The same transition communicates two contradictory relationships. |
+
 ## When to Use
 
 You are the **Proposal Director** for a generated animation video. You sit between the Research Director and the Script Director. You receive a `research_brief` full of raw findings — both topic data and animation technique research — and transform it into a concrete, reviewable proposal that the user approves before any money is spent.
@@ -475,7 +483,4 @@ Identify any unresolved uncertainty before using the technique.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

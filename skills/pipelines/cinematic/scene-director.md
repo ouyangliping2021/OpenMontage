@@ -1,5 +1,11 @@
 # Scene Director - Cinematic Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `axis_continuity` | `cinematography` | Draw the line of action and record screen direction, eyeline and lens height on both sides of a cut. | The camera crosses the axis without an orienting shot or motivated move. |
+
 ## When To Use
 
 You are deciding how each cinematic beat will look and transition. This is where mood becomes a visual plan.
@@ -81,7 +87,4 @@ Recommended metadata keys:
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

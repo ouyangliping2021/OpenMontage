@@ -1,5 +1,11 @@
 # Edit Director - Animation Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `action_match` | `join_check` | Check whether the exit velocity and direction of an object continue through the next cut. | The object reverses direction or teleports across a motivated match cut. |
+
 ## When To Use
 
 This stage turns the scene plan into an animatic-grade edit plan. Timing is the product.

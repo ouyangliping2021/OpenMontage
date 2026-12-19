@@ -1,5 +1,11 @@
 # Rig Plan Director - Character Animation Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `articulated_pose` | `rig_design` | Check every moving part for a parent and pivot. Map each required action to named pose changes or a procedural strategy. | A required action is uncovered, a cycle exists or a joint rotates off its attachment. |
+
 ## Goal
 
 Produce `rig_plan` and `pose_library` from `character_design`.

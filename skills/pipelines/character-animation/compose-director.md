@@ -1,5 +1,11 @@
 # Compose Director - Character Animation Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `grounded_action` | `playback_check` | Watch foot plants, object contacts and body weight in the exported motion. Cite a frame range for every slip. | Contact fails in playback even though the structure validates. |
+
 ## Goal
 
 Render the approved character animation and prove it was reviewed.

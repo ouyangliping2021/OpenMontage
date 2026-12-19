@@ -1,5 +1,12 @@
 # Compose Director - Animation Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `motion_cadence` | `playback_check` | Inspect the fastest motion frame by frame, then play it at normal speed with the exported frame rate. | The timing drops a contact pose or a one-frame flash breaks continuity. |
+| `raster_edges` | `encode_delivery` | Compare the rendered edges of moving text at native resolution with the source frame and intended cadence. | Compression destroys thin strokes or a duplicated frame interrupts a steady movement. |
+
 ## When To Use
 
 Render the animation with an emphasis on text sharpness, timing integrity, and consistent output cadence. For `image_animation` approach, this stage also includes building the composition JSON, sourcing music, running pre-render validation, and performing post-render self-review.

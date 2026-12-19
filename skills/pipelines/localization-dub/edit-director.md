@@ -1,5 +1,11 @@
 # Edit Director - Localization Dub Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `replace_dialogue` | `audio` | Keep ambience and effects in place while replacing spoken stems. Inspect both sides of every language edit. | Original speech bleeds through or room tone drops abruptly. |
+
 ## When To Use
 
 Translate the scene plan and localized asset kit into concrete timeline decisions for each language output. The goal is to preserve the source structure where possible without pretending all languages land on the same timing.

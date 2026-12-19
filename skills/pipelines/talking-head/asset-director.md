@@ -1,5 +1,13 @@
 # Asset Director — Talking Head Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `correction_dictionary` | `transcript_fix` | Build one checked dictionary of transcript changes and share it across subtitle formats. Record an empty dictionary when nothing changes. | Two versions disagree on a verified name or a correction lacks source support. |
+| `long_cue_test` | `caption_layout` | Render the longest phrase, fastest phrase and a speaker change at final dimensions before setting the global caption style. | A line leaves the safe area or remains unreadable before the next cue. |
+| `overlay_files` | `asset_binding` | Match each overlay time and aspect ratio to an actual source file and check its transparent edges. | The graphic refers to an absent file or blocks the demonstration. |
+
 ## When to Use
 
 You have a scene plan and script. Your job is to generate the supporting assets for a talking-head video: subtitles, extracted audio, overlay graphics (charts, text cards, stat reveals), and any supplementary visuals.
@@ -207,7 +215,4 @@ Identify any unresolved uncertainty before using the technique.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

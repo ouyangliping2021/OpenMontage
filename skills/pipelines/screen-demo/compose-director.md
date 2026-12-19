@@ -1,5 +1,11 @@
 # Compose Director - Screen Demo Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `ui_readability` | `playback_check` | Read the smallest actionable label on the delivered recording and follow the pointer through the main interaction. | Scaling, cropping or compression obscures the control or outcome. |
+
 ## When To Use
 
 Render the final screen-demo outputs. The quality bar is simple: the UI must be readable, the pacing must feel intentional, and the result must match the planned platform shapes.

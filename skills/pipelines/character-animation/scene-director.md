@@ -1,5 +1,11 @@
 # Scene Director - Character Animation Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `action_envelope` | `shot_slots` | Allocate framing for the outermost pose, props and contact surfaces throughout the shot. | A gesture leaves the frame or loses its contact point. |
+
 ## Goal
 
 Produce a `scene_plan` where each scene is feasible for rigged character
@@ -40,7 +46,4 @@ the user approved that complexity.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

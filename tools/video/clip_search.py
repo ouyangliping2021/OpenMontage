@@ -186,13 +186,17 @@ class ClipSearch(BaseTool):
     def execute(self, inputs: dict[str, Any]) -> ToolResult:
         start = time.time()
         try:
-            from lib.corpus import Corpus
+            from lib.corpus import ClipIndex, Corpus
 
             operation = inputs["operation"]
             corpus_dir = Path(inputs["corpus_dir"])
 
-            corp = Corpus(corpus_dir)
-            corp.load()
+            if operation in {"get", "stats"}:
+                corp = ClipIndex(corpus_dir)
+                corp.load_index()
+            else:
+                corp = Corpus(corpus_dir)
+                corp.load()
 
             if operation == "stats":
                 payload = _op_stats(corp)

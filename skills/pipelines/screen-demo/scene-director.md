@@ -1,5 +1,11 @@
 # Scene Director - Screen Demo Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `control_callout` | `overlay_layout` | Anchor the annotation beside the active control with room for menus, pointer travel and captions. | The callout hides an option or appears over the interaction target. |
+
 ## When To Use
 
 You are planning how the viewer's attention moves through an existing screen capture. The source video already exists; your job is to decide when to stay wide, when to crop in, and when to add minimal guidance.
@@ -134,7 +140,4 @@ If a step cannot survive vertical, say so. The correct answer is sometimes to sh
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

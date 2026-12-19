@@ -261,6 +261,10 @@ def test_fixed_pipeline_exposes_only_its_stage_craft(tmp_path):
     project = init_project("talk", title="Talk", pipeline_type="talking-head", pipeline_dir=tmp_path)
     write_checkpoint(tmp_path, project.name, "idea", "in_progress", {})
     assert "audience_hook" in next_action(project)["craft"]
+    assert next_action(project)["techniques"]["understand"] == "interview_diagnosis"
+    item = start(project, {"unit": "brief", "actor": "host", "skill": "understand",
+                           "inputs": {"footage": "interview.mp4"}})
+    assert item["technique"]["name"] == "interview_diagnosis"
     with pytest.raises(ValueError, match="outside"):
         start(project, {"unit": "layout", "actor": "editor", "skill": "caption_layout", "inputs": {}})
     packet = submit(project, "audience_hook", {"opening": "a", "payoff": "b"})
@@ -319,3 +323,156 @@ def test_failed_tool_cannot_be_replaced_by_manual_result(tmp_path):
         run(project, {"action": "submit", "unit": "check", "revision": 1,
                       "actor": "maker", "output": {"duration_seconds": 1}})
     assert run(project, {"action": "feedback", "unit": "check", "revision": 1})["error"]
+
+
+def test_each_pipeline_technique_is_independent_and_only_extends_its_skill():
+    from lib.techniques import choices, index
+
+    techniques, by_guide = index()
+    assert len(by_guide) == len(list((ROOT / "skills/pipelines").glob("*/*.md"))) >= 103
+    assert len(techniques) >= 140
+    for name, item in techniques.items():
+        key = item["skill"]
+        inputs = {field: "fixture" for field in catalog()[key]["input_fields"]}
+        packet = skill_packet(key, inputs, name)
+        assert packet["technique"] == {"name": name, **item}
+        assert item["reject_when"].lower() in packet["contract"]["verify"].lower()
+        assert "pipelines/" not in str(packet)
+        assert "technique" not in skill_packet(key, inputs)
+    for pipeline in set(list_pipelines()) - {"framework-smoke"}:
+        for stage in load_pipeline_readonly(pipeline)["stages"]:
+            assert choices(stage) == by_guide[stage["skill"]]
+            assert set(choices(stage)) <= set(stage["craft"])
+
+
+@pytest.mark.parametrize("mode", ["auto", "direct"])
+def test_frozen_technique_is_in_review_and_cannot_be_swapped(tmp_path, mode):
+    data = plan(["shot_selection"], {}, mode=mode).model_dump()
+    step = data["steps"][0]
+    for invalid in ({"shot_selection": "speaker_crop"}, {"reframe": "speaker_crop"}):
+        step["techniques"] = invalid
+        with pytest.raises(ValueError, match="technique"):
+            Plan.model_validate(data)
+    step["techniques"] = {"shot_selection": "archive_match"}
+    project = init_project("test", title="Test", pipeline_dir=tmp_path, production_plan=Plan.model_validate(data))
+    write_checkpoint(tmp_path, project.name, "compose", "in_progress", {})
+    assert next_action(project)["techniques"] == step["techniques"]
+    shot = dict(slot_id="opening", asset_id="harbor", in_seconds=2, out_seconds=7, rationale="pier")
+    with pytest.raises(ValueError, match="Technique outside"):
+        submit(project, "shot_selection", shot, technique="speaker_crop")
+    packet = submit(project, "shot_selection", shot)
+    assert packet["technique"] == "archive_match" and "different event" in packet["verify"]
+    review(project, packet, passed=False)
+    feedback = run(project, {"action": "feedback", "unit": "shot_selection", "revision": 1})
+    assert feedback["revise"] == catalog()["shot_selection"]["revise"]
+    revised = submit(project, "shot_selection", dict(shot, in_seconds=3), retry=1)
+    assert revised["technique"] == "archive_match" and revised["receipt"] != packet["receipt"]
+    review(project, revised)
+
+
+def test_every_operation_rejects_unrelated_results_even_with_a_real_artifact(tmp_path):
+    from lib.operation_contracts import validate_result
+
+    registry.ensure_discovered()
+    artifact = tmp_path / "unrelated.txt"
+    artifact.write_text("No evidence")
+    count = 0
+    for name in registry.list_all():
+        tool = registry.get(name)
+        for op, dispatch in operation_map(tool).items():
+            count += 1
+            item = contract(tool, op)
+            with pytest.raises(ValueError):
+                validate_result(item, {"provider": "example", "cost": 0}, [artifact])
+            if tool.idempotency_key_fields:
+                assert dispatch.keys() <= set(item["idempotency_fields"])
+            assert item["inputs"].get("required") or item["inputs"].get("anyOf")
+    assert count >= 337
+
+
+def test_result_contracts_distinguish_negative_results_from_missing_evidence(tmp_path):
+    from lib.operation_contracts import validate_result
+
+    registry.ensure_discovered()
+    lookup = contract(registry.get("clip_search"), "get")
+    validate_result(lookup, {"found": False, "record": None}, [])
+    with pytest.raises(ValueError):
+        validate_result(lookup, {"found": True}, [])
+    with pytest.raises(ValueError, match="Inconsistent"):
+        validate_result(contract(registry.get("frame_sampler"), "run"), {"frames": [], "frame_count": 1}, [])
+    validate_result(contract(registry.get("video_stitch"), "validate"),
+                    {"compatible": False, "mismatches": ["fps"], "clip_count": 2}, [])
+    generation = contract(registry.get("seedance_ark"), "text_to_video")
+    for missing in ({"task_id": "pending"}, {"output": "   "}, {"output": None}):
+        with pytest.raises(ValueError):
+            validate_result(generation, missing, [])
+    sidecar = tmp_path / "receipt.json"
+    sidecar.write_text("{}")
+    with pytest.raises(ValueError, match="Missing or empty"):
+        validate_result(generation, {"output": str(tmp_path / "missing.mp4")}, [sidecar])
+    validate_result(contract(registry.get("seedance_ark"), "create"),
+                    {"task_id": "submitted-id", "status": "submitted"}, [])
+
+
+def test_scoped_scan_and_catalog_reads_skip_probes_and_vector_loading(tmp_path, monkeypatch):
+    import json
+    import numpy as np
+
+    project = active(tmp_path, ["compose"], {"music_library": ["scan"], "clip_search": ["get", "stats"]})
+    folder = project / "imported-media"
+    folder.mkdir()
+    (folder / "intro.wav").write_bytes(b"track")
+    (folder / "index.jsonl").write_text(json.dumps(
+        dict(clip_id="pier", source="user", source_id="one", source_url="", local_path="pier.mp4")))
+    (folder / "embeddings.npy").write_bytes(b"unavailable")
+    monkeypatch.setattr(np, "load", lambda *_: pytest.fail("opened a vector file"))
+    monkeypatch.setattr(registry.get("music_library"), "_probe_duration", lambda *_: pytest.fail("ran ffprobe"))
+    scanned = execute_tool(project, "music_library", {"library_dir": str(folder), "operation": "scan"})
+    assert scanned.data["track_count"] == 1 and scanned.data["tracks"][0]["duration_seconds"] is None
+    with pytest.raises(PolicyDenied):
+        execute_tool(project, "music_library", {"library_dir": str(folder)})
+    stats = execute_tool(project, "clip_search", {"corpus_dir": str(folder), "operation": "stats"})
+    assert stats.data["rows"] == 1
+    record = execute_tool(project, "clip_search",
+                          {"corpus_dir": str(folder), "operation": "get", "clip_id": "pier"})
+    assert record.data["record"]["local_path"] == "pier.mp4"
+
+
+def test_assemble_uses_only_supplied_records_and_half_open_scene_ranges(tmp_path, monkeypatch):
+    project = active(tmp_path, ["compose"], {"video_analyzer": ["assemble"]})
+    tool = registry.get("video_analyzer")
+    monkeypatch.setattr(tool, "_save_brief", lambda *_: pytest.fail("wrote an analysis file"))
+    inputs = dict(source="https://example.invalid/clip", analysis_depth="assemble",
+                  frames=[dict(timestamp_seconds=2, path="frame.png")],
+                  scenes=[dict(start_seconds=0, end_seconds=2), dict(start_seconds=2, end_seconds=4)],
+                  transcript={"segments": [{"text": "A"}]})
+    result = execute_tool(project, "video_analyzer", inputs)
+    assert result.success and not result.artifacts
+    assert result.data["keyframes"][0]["scene_index"] == 1
+    assert result.data["_analysis_meta"]["steps_completed"] == ["scenes_reused", "keyframes_reused", "transcript_reused"]
+    assert not execute_tool(project, "video_analyzer", dict(inputs, scenes=inputs["scenes"][::-1])).success
+    with pytest.raises(PolicyDenied):
+        execute_tool(project, "video_analyzer", dict(inputs, analysis_depth="deep"))
+
+
+def test_quotes_previews_and_source_edits_are_distinct_operations():
+    from lib.operation_contracts import validate
+    registry.ensure_discovered()
+    for name in ("grok_image", "openai_image", "image_selector", "atlas_image"):
+        tool = registry.get(name)
+        generate = contract(tool, "generate")
+        edit = contract(tool, "edit")
+        validate(generate["inputs"], dict(prompt="pier", **generate["dispatch"]))
+        with pytest.raises(ValueError):
+            validate(generate["inputs"], dict(prompt="pier", image_path="src.png", **generate["dispatch"]))
+        with pytest.raises(ValueError):
+            validate(edit["inputs"], dict(prompt="pier", **edit["dispatch"]))
+        validate(edit["inputs"], dict(prompt="pier", image_path="src.png", **edit["dispatch"]))
+    tool = registry.get("ideogram_image")
+    assert tool.estimate_cost({"dry_run": True}) == 0
+    with pytest.raises(ValueError):
+        operation(tool, {"generation_mode": "generate"}, ["quote"])
+    stitch = registry.get("video_stitch")
+    with pytest.raises(ValueError):
+        operation(stitch, {"operation": "stitch"}, ["plan_stitch"])
+    assert stitch.cache_key({"operation": "stitch", "dry_run": True}) != stitch.cache_key({"operation": "stitch"})

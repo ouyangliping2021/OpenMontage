@@ -1,5 +1,11 @@
 # Publish Director - Cinematic Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `trailer_promise` | `short_form` | Select an excerpt that conveys tone and stakes without revealing the resolution. | The packaging implies action the finished piece never delivers. |
+
 ## When To Use
 
 Package the cinematic piece and any cutdowns so the hero version stays clear and the distribution intent is obvious.
@@ -59,7 +65,4 @@ Store in `publish_log.metadata`:
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

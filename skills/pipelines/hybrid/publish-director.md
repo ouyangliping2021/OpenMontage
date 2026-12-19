@@ -1,5 +1,11 @@
 # Publish Director - Hybrid Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `mixed_excerpt` | `short_form` | Retain visible context for each type of media in the short version and describe its origin accurately. | Packaging misrepresents a simulation as recorded evidence. |
+
 ## When To Use
 
 Package the hybrid outputs so the hero cut and its derivatives stay organized and the source/support mix remains clear.
@@ -53,7 +59,4 @@ Recommended metadata keys:
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

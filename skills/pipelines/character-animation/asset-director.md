@@ -1,5 +1,11 @@
 # Asset Director - Character Animation Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `rig_binding` | `asset_binding` | Match layer identifiers against pose channels and confirm the neutral position under the actual renderer. | A channel targets a missing layer or a supposedly neutral pose displaces a joint. |
+
 ## Goal
 
 Produce `asset_manifest` with character parts, backgrounds, props, audio, music,
@@ -60,7 +66,4 @@ blocker unless the action timeline removes the action requiring them.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

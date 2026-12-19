@@ -1,5 +1,13 @@
 # Idea Director - Animation Pipeline
 
+Historical example. Only the technique below is reusable. The old workflow is inactive.
+
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `motion_medium` | `animation` | Classify the essential motion as type, illustration, diagram, mathematics or a mixture. Match it to a feasible technique. | The technique can only deliver a static substitute for necessary motion. |
+
 ## When To Use
 
 Use this pipeline when the video should be built primarily through designed motion: motion graphics, kinetic typography, diagram-led explainers, math visuals, or illustrative animation.
@@ -75,7 +83,4 @@ Recommended metadata keys:
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

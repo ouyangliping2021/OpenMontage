@@ -1,5 +1,11 @@
 # Idea Director - Documentary Montage Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `visual_argument` | `strategy` | Express a change in meaning through the juxtaposition of two documented images. Describe the inference each ordering invites. | The proposed order falsely implies chronology or causation. |
+
 ## When To Use
 
 You are turning a user prompt into the brief artifact that every
@@ -219,7 +225,4 @@ open for the scene director to decide per slot.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

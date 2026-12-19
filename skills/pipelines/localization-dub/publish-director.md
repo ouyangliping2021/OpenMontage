@@ -1,5 +1,11 @@
 # Publish Director - Localization Dub Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `dub_distribution` | `rights_check` | Check territory, voice consent and credited translators for each language and destination. | A language release exceeds its permissions or omits required attribution. |
+
 ## When To Use
 
 Package the completed localization outputs so downstream teams can find the right video, subtitle, and metadata bundle for each language without manual cleanup.
@@ -47,7 +53,4 @@ If a language output has pronunciation caveats, timing warnings, or missing lip 
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

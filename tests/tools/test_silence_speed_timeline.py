@@ -115,3 +115,20 @@ def test_no_silence_returns_original_source(tmp_path: Path) -> None:
     assert result.success, result.error
     assert result.artifacts == [str(path)]
     assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("mode", ["remove", "speed_up"])
+def test_reuse_reviewed_intervals_without_detecting_again(tmp_path, source, mode, monkeypatch):
+    cutter = SilenceCutter()
+    marked = cutter.execute({"input_path": str(source), "mode": "mark"})
+    assert marked.success and len(marked.data["silences"]) == 1
+    monkeypatch.setattr(cutter, "_detect_silence", lambda *_: pytest.fail("detected twice"))
+    output = tmp_path / "cut.mp4"
+    inputs = {"input_path": str(source), "mode": mode, "output_path": str(output)}
+    for invalid in ([{"start": 2, "end": 4}], [{"start": 2, "end": 1}],
+                    [{"start": 1, "end": 2}, {"start": 1.5, "end": 2.5}]):
+        assert not cutter.execute(dict(inputs, silences=invalid)).success
+        assert not output.exists()
+    result = cutter.execute(dict(inputs, silences=marked.data["silences"]))
+    assert result.success and output.stat().st_size
+    assert [name for name, _ in regions(output)][::2] == ["R", "B"]

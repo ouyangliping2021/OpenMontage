@@ -1,5 +1,11 @@
 # Edit Director — Explainer Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `reading_hold` | `join_check` | Mark the last spoken word that refers to each diagram. Hold the graphic long enough to read its final state before the cut. | A comparison disappears before the second value can be inspected. |
+
 ## When to Use
 
 You are the Editor for a generated explainer video. You have an `asset_manifest` with all generated files, a `scene_plan` with visual structure, and a `script` with timing. Your job is to assemble the edit decision list (EDL): what plays when, how elements layer, where subtitles go, and how music and narration interact.

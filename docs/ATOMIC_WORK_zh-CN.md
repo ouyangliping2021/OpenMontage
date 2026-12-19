@@ -8,9 +8,10 @@
 | --- | ---: | --- |
 | 通用 Skill | 80 | 原 55 项补充输入字段、结果字段和返工方法，新增 25 项专业制作能力 |
 | 固定流水线 | 12 | 88 个正式阶段均声明可选的共享技能，继续使用原导演指南 |
-| 专属指南 | 103 | 12 份制片、88 份阶段导演、3 份历史案例。业务流程和历史文档无需作为独立创作任务运行 |
+| 专属指南 | 103 | 12 份制片、88 份阶段导演、3 份历史案例均保留原文中的专业要求，并增加可单独提取的技法表 |
+| 独立技法 | 140 | 每项都绑定一个通用 Skill，有具体做法和拒收条件。沿用该 Skill 的输入、交付字段与返工方法 |
 | 注册 Tool | 164 | 工具可以独立调用，保留提供商和原调用名 |
-| 可选择操作 | 317 | 包含单一操作、分支操作和提供商支持的模型操作，数量随注册表变化 |
+| 可选择操作 | 337 | 每项声明执行参数、最低交付字段、验收方法和返工范围。操作数随注册表变化 |
 
 完整列表见 [SKILL_COVERAGE.md](SKILL_COVERAGE.md)。在仓库根目录运行 `python -m lib.skill_audit` 可重新生成。工具目录给出静态能力，实际可用性取决于本地依赖、账号、模型、权限和预算。
 
@@ -35,12 +36,12 @@ python -m lib.production check examples/production/atomic-talking-head.yaml
 python -m lib.production check examples/production/atomic-documentary.yaml
 ```
 
-前两个示例计划分别演示 Direct 口播重构图和 Auto 本地纪录片。先按用户的项目设置真实素材路径、目标、验收要求与预算，再初始化。检查示例不会启动模型或渲染。
+两个示例计划分别演示 Direct 口播重构图和 Auto 本地纪录片。先按用户的项目设置真实素材路径、目标、验收要求与预算，再初始化。检查示例不会启动模型或渲染。
 
-可以脱离项目单独派发选片任务。
+可以脱离项目单独派发选片任务。例如，选用 `archive_match` 后，制作 Agent 会收到对照地标、年代、运动方向、出处与剪辑余量的要求。验收者会看到拒收条件，避免把语义相似但事件错误的素材当成有效证据。两者都无需读取整份纪录片导演指南。
 
 ```bash
-python -m lib.production packet shot_selection - <<'JSON'
+python -m lib.production packet shot_selection - --technique archive_match <<'JSON'
 {"slot":"片头揭示码头变化","candidates":[{"id":"pier","in":3,"out":7}]}
 JSON
 ```
@@ -48,10 +49,37 @@ JSON
 制作 Agent 需要实际观看素材。下列命令只校验结果结构和片段区间。画面是否符合叙事、年代是否准确等仍需独立判断。
 
 ```bash
-python -m lib.production validate shot_selection - <<'JSON'
+python -m lib.production validate shot_selection - --technique archive_match <<'JSON'
 {"slot_id":"opening","asset_id":"pier","in_seconds":3,"out_seconds":7,"rationale":"转动镜头后可见与历史照片一致的地标"}
 JSON
 ```
+
+## 只取一个专业做法
+
+在 Auto 或 Direct 的步骤内选择。计划会校验技法和 Skill 的对应关系，未声明的技法不能临时替换。省略 `techniques` 时沿用通用技能。固定流水线的导演仍负责原有专业要求，派发单项任务时自动附带本阶段匹配的技法。
+
+```yaml
+skills: [shot_selection, rights_check]
+techniques:
+  shot_selection: archive_match
+  rights_check: archive_rights
+```
+
+## 哪些工作可以分开做
+
+| 需求 | 可单独执行的操作 | 交付与复用方式 |
+| --- | --- | --- |
+| 盘点本地音乐 | `music_library.scan` | 返回文件清单，跳过逐首时长探测。用 `audio_probe.run` 检查选中的音轨 |
+| 查询已有素材 | `clip_search.stats`、`get` | 只读 JSONL 元数据。即使向量索引尚未建好，也可以按 ID 查资料。统计数量不代表向量可用 |
+| 合并已有分析 | `video_analyzer.assemble` | 输入来源标签、按时间排序且互不重叠的镜头，可附已有抽帧与转写。只在内存中组合，跳过联网、下载和抽帧。来源与帧的真实性仍需核对 |
+| 分开检测静音和剪辑 | `silence_cutter.mark`、`remove`、`speed_up` | 先验收区间。若检测单元名为 `pauses`，剪辑同一原片时传入 `silences: {$from: pauses.silences}`，变更剪辑参数无需重新检测 |
+| 单独预检拼接 | `video_stitch.plan_stitch` | 预检只探测素材，需另行授权 `stitch` 才能输出视频 |
+| 图像制作 | `generate`、`edit`、部分提供商的 `precise_edit` 或 `decompose` | 通过 `contract 工具名` 查看可用操作。仅授权生成时不能通过附加参考图触发编辑。Ideogram 的 `quote` 单独询价 |
+| 异步视频任务 | `seedance_ark.create`、`query`、`cancel` | 提交、查询、请求取消分别验收。任务编号和排队状态不能代替成片 |
+
+通过 `unit` 执行的工具，以及动态计划显式限定操作的调用，都会检查返回字段。只有供应商名称、计费信息或无关附件的结果无法过关。零条搜索结果、未命中、检测不通过都可能是有效的检查结果，是否满足创作需要另行判断。
+
+已有计划如果曾对拆出生成和编辑的图片工具显式配置 `run`，请在制定新计划时改用对应操作。不要直接改写已冻结的项目文件。未配置操作子集的原生调用仍沿用工具原接口。
 
 ## 怎样在项目中操作
 

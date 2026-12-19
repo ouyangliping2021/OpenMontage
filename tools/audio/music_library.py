@@ -82,6 +82,10 @@ class MusicLibrary(BaseTool):
     input_schema = {
         "type": "object",
         "properties": {
+            "operation": {
+                "type": "string", "enum": ["run", "scan"], "default": "run",
+                "description": "Scan only file metadata, or run a full scan including duration probes.",
+            },
             "library_dir": {
                 "type": "string",
                 "description": (
@@ -187,7 +191,7 @@ class MusicLibrary(BaseTool):
         total_duration = 0.0
         have_any_duration = False
         for path in track_paths:
-            duration = self._probe_duration(path)
+            duration = None if inputs.get("operation") == "scan" else self._probe_duration(path)
             if duration is not None:
                 have_any_duration = True
                 total_duration += duration

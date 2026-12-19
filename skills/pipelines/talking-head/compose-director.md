@@ -1,5 +1,16 @@
 # Compose Director — Talking Head Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `speech_speed` | `retime` | Divide each retained source interval by its speed factor. Rebuild the destination map and compare the end with the probed duration. | A cue jumps backward or drift grows toward the final line. |
+| `speaker_crop` | `reframe` | Apply the crop to the final repaired picture before captions. Follow natural head movement smoothly and reset tracking at cuts. | The crop hunts during a held shot or cuts off the speaker's chin. |
+| `hair_edges` | `chroma_key` | Compare moving hair and hand edges over both light and dark backgrounds. Match foreground scale and eye height. | Spill, holes or a moving halo remains visible at normal speed. |
+| `dialogue_duck` | `mix_balance` | Listen to the quietest sentence over the loudest music passage and preserve breaths while shaping gain changes. | Speech becomes unintelligible or gain pumps between words. |
+| `word_highlight` | `caption_layout` | Derive dimensions, duration and frame count from the actual output. Place highlights on corrected words after all timing changes. | The active word visibly leads speech or overlaps the mouth. |
+| `interview_tail` | `playback_check` | Play the entire last phrase and inspect the first and last frames of the delivered file. Check that encoding preserved the intended framing. | A final syllable is lost or the last caption outlasts the image. |
+
 ## When to Use
 
 You have edit decisions and an asset manifest. Your job is to render the final talking-head video: apply the enhancement chain, burn subtitles, mix audio, and encode to the target profile.

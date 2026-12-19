@@ -12,10 +12,10 @@ An existing project keeps its checkpoint, Backlot, budget and approval rules.
 python -m lib.production catalog --skill shot_selection
 python -m lib.production contract video_compose
 python -m lib.production contract video_compose burn_subtitles
-python -m lib.production packet shot_selection - <<'JSON'
+python -m lib.production packet shot_selection - --technique archive_match <<'JSON'
 {"slot":"opening reveal","candidates":[{"id":"pier","in":3,"out":7}]}
 JSON
-python -m lib.production validate shot_selection - <<'JSON'
+python -m lib.production validate shot_selection - --technique archive_match <<'JSON'
 {"slot_id":"opening","asset_id":"pier","in_seconds":3,"out_seconds":7,"rationale":"The pan reveals the same landmark as the preceding still."}
 JSON
 ```
@@ -30,6 +30,37 @@ verification, effects, pricing policy and job identity. Native ToolResult also
 carries success, error, artifacts, cost_usd and from_cache. Optional data fields
 depend on the operation or provider. Models can add fields. The chosen endpoint
 also validates its own payload. Do not log credentials or private URLs in requests.
+
+## Reuse a director's technique
+
+Each of the 103 workflow guides includes a short table of methods and rejection
+conditions. The [inventory](SKILL_COVERAGE.md#independent-techniques) lists all
+140 methods. They extend shared skills and use those skills’ input fields,
+deliverables and revision instructions. A dynamic step can opt into one method
+per skill with `techniques: {shot_selection: archive_match}` alongside
+`skills: [shot_selection]`. Undeclared and mismatched methods fail before work.
+Fixed stages inherit their own matches. Never send a workflow's gate instructions
+or the creator's private reasoning to the unit reviewer.
+
+For projects with scoped operations, check the current operation list before
+creating the plan. Image adapters with a generation mode now expose `generate`
+and `edit` explicitly. Replace a previous broad `run` entry for such an adapter
+when authoring a new plan. Use `contract TOOL` to see its exact dispatch fields.
+Unscoped calls retain each adapter's native behavior.
+
+- `music_library.scan` skips duration probes. `clip_search.get` and `stats`
+  read the catalog without loading vectors. Row counts describe metadata,
+  independently of vector index health.
+- `video_analyzer.assemble` accepts a source label, ordered scene ranges and optional
+  frame records and transcript. It reads no media and returns evidence in memory.
+- `silence_cutter.mark` returns `silences`. Pass `silences: {$from: pauses.silences}`
+  to `remove` or `speed_up` on the same source after approval.
+- A stitch preflight such as `plan_stitch` and an Ideogram `quote` each need
+  their own permission. Neither result fulfills a render request.
+
+Every unit tool call and every operation-scoped call validates the result.
+Provider metadata alone fails. A negative finding or an empty search may be
+valid evidence. Review the actual content before accepting it.
 
 ## Choose a plan
 

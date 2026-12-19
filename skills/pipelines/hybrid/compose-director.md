@@ -1,5 +1,11 @@
 # Compose Director - Hybrid Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `layered_balance` | `playback_check` | Inspect the busiest overlapping moment on every target display. Identify the intended first point of attention. | Supporting layers hide the primary action or compete with subtitles. |
+
 ## When To Use
 
 Render the hybrid project so source media, support graphics, and audio all remain coherent across outputs.

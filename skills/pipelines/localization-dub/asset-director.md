@@ -1,5 +1,13 @@
 # Asset Director - Localization Dub Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `locale_audition` | `voice_audition` | Compare one difficult line across authorized voices in the target locale. Listen for emphasis, names and cadence. | The take changes character identity or pronounces a critical term incorrectly. |
+| `translation_length` | `dub_alignment` | Fit the meaning and stress of each line into the original interval. Prefer shorter wording to unnatural compression. | A fast reading sacrifices meaning, emphasis or a necessary pause. |
+| `script_expansion` | `caption_layout` | Test the longest translated cue with the target font, direction and actual line breaks at delivery size. | Missing glyphs, reordered punctuation or overflow obscures a line. |
+
 ## When To Use
 
 This stage produces the localized asset kit: translated subtitle files, dubbed audio, optional lip-sync renders, and any language-specific replacements needed for the final outputs.
@@ -91,7 +99,4 @@ Identify any unresolved uncertainty before using the technique.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

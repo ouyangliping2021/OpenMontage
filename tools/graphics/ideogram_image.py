@@ -81,6 +81,8 @@ class IdeogramImage(BaseTool):
     }
 
     def estimate_cost(self, inputs):
+        if inputs.get("dry_run") is True:
+            return 0.0
         raise PriceQuoteRequired(
             "Use dry_run=true with the exact request to obtain an unbilled Ideogram price quote"
         )

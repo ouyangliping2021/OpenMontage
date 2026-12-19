@@ -1,5 +1,13 @@
 # Asset Director — Explainer Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `chart_truth` | `diagram` | Map source values to plotted positions and re-read the largest and smallest points from the final graphic. | A truncated axis, rounding or label collision changes the ranking. |
+| `technical_line` | `voice_audition` | Compare the same line of jargon and numbers at equal loudness and measure its final syllable against the visual cue. | The chosen reading drops an accent, unit or critical pause. |
+| `diagram_layers` | `asset_binding` | Resolve every spoken reference to the actual graphic layer, including fonts, transparent regions and backing assets. | A referenced layer is missing or changes aspect ratio on load. |
+
 ## When to Use
 
 You are the Asset Producer for a generated explainer video. You have a `scene_plan` with required assets and a `script` with narration text. Your job is to generate every asset needed: narration audio, images, diagrams, code snippets, and background music. Every file must exist on disk before you finish.
@@ -280,7 +288,4 @@ Identify any unresolved uncertainty before using the technique.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

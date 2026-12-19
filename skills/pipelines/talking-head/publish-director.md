@@ -1,5 +1,11 @@
 # Publish Director — Talking Head Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `faithful_title` | `short_form` | Write a short title supported by the recorded statement, preserving any qualifier that changes its meaning. | The title exaggerates the speaker's position. |
+
 ## When to Use
 
 You have a render report with the final video. Your job is to prepare metadata, thumbnails, and an export package for publishing.
@@ -55,7 +61,4 @@ Validate the publish_log against the schema and persist via checkpoint.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

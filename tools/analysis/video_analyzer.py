@@ -81,9 +81,10 @@ class VideoAnalyzer(BaseTool):
             },
             "analysis_depth": {
                 "type": "string",
-                "enum": ["transcript_only", "standard", "deep"],
+                "enum": ["transcript_only", "standard", "deep", "assemble"],
                 "default": "standard",
                 "description": (
+                    "assemble: combine supplied scene ranges, frames and optional transcript in memory. "
                     "transcript_only: transcript + metadata only. "
                     "standard: + scene detection + keyframes + audio energy. "
                     "deep: + intra-scene sampling + detailed style extraction."
@@ -97,6 +98,13 @@ class VideoAnalyzer(BaseTool):
             "scenes": {
                 "type": "array", "items": {"type": "object", "required": ["start_seconds", "end_seconds"]},
                 "description": "Existing cut list for this source. Skip scene detection.",
+            },
+            "frames": {
+                "type": "array",
+                "items": {"type": "object", "required": ["timestamp_seconds", "path"],
+                          "properties": {"timestamp_seconds": {"type": "number", "minimum": 0},
+                                         "path": {"type": "string", "minLength": 1}}},
+                "description": "FrameSampler records for assemble only. Paths are references and are never opened.",
             },
             "max_keyframes": {
                 "type": "integer",
@@ -121,7 +129,7 @@ class VideoAnalyzer(BaseTool):
         cpu_cores=2, ram_mb=2048, vram_mb=0, disk_mb=3000,
         network_required=False,  # Only needed for URL sources
     )
-    idempotency_key_fields = ["source", "analysis_depth", "max_keyframes", "transcript", "scenes"]
+    idempotency_key_fields = ["source", "analysis_depth", "max_keyframes", "transcript", "scenes", "frames"]
     side_effects = [
         "downloads video to output_dir (if URL)",
         "writes keyframe images to output_dir/keyframes/",
@@ -156,6 +164,70 @@ class VideoAnalyzer(BaseTool):
     def _is_youtube(self, platform: str) -> bool:
         return platform in ("youtube", "shorts")
 
+    def _describe_scenes(self, brief, scenes):
+        # Build scene list for the brief
+        if scenes:
+            brief["structure_analysis"]["total_scenes"] = len(scenes)
+            brief_scenes = []
+            for i, scene in enumerate(scenes):
+                brief_scenes.append({
+                    "scene_index": scene.get("index", scene.get("scene_index", i)),
+                    "start_time": scene.get("start_seconds", 0),
+                    "end_time": scene.get("end_seconds", 0),
+                    "description": "",  # Agent fills this via vision
+                    "visual_type": "other",  # Agent classifies via vision
+                    "energy_level": "medium",
+                })
+            brief["structure_analysis"]["scenes"] = brief_scenes
+
+            # Compute pacing profile
+            durations = [
+                s.get("end_seconds", 0) - s.get("start_seconds", 0)
+                for s in scenes
+            ]
+            total_duration = brief["source"]["duration_seconds"] or sum(durations)
+            if durations:
+                brief["structure_analysis"]["pacing_profile"] = {
+                    "avg_scene_duration_seconds": round(sum(durations) / len(durations), 2),
+                    "shortest_scene_seconds": round(min(durations), 2),
+                    "longest_scene_seconds": round(max(durations), 2),
+                    "cuts_per_minute": round(len(durations) / (total_duration / 60), 2) if total_duration > 0 else 0,
+                    "pacing_style": self._classify_pacing(durations),
+                }
+
+    def _assemble(self, source, scenes, frames, transcript):
+        """Combine existing evidence. Source and frame paths are labels, never download targets."""
+        if not scenes or any(a["end_seconds"] > b["start_seconds"] for a, b in zip(scenes, scenes[1:])):
+            return ToolResult(success=False, error="Expected ordered, non-overlapping scenes")
+        if not isinstance(frames, list) or any(
+            not isinstance(f, dict) or not isinstance(f.get("timestamp_seconds"), (int, float))
+            or not isinstance(f.get("path"), str) or not f["path"].strip()
+            or not any(s["start_seconds"] <= f["timestamp_seconds"] < s["end_seconds"] for s in scenes)
+            for f in frames
+        ):
+            return ToolResult(success=False, error="Expected a path and an in-scene timestamp for each frame")
+        steps = ["scenes_reused"]
+        brief = {
+            "version": "1.0",
+            "source": {"type": self._detect_platform(source),
+                       "url" if self._is_url(source) else "local_path": source,
+                       "duration_seconds": scenes[-1]["end_seconds"]},
+            "structure_analysis": {},
+            "keyframes": [{"timestamp": f["timestamp_seconds"], "path": f["path"],
+                           "scene_index": self._timestamp_to_scene(f["timestamp_seconds"], scenes)}
+                          for f in frames],
+        }
+        self._describe_scenes(brief, scenes)
+        if frames:
+            steps.append("keyframes_reused")
+        if transcript is not None:
+            brief["narration_transcript"] = transcript
+            steps.append("transcript_reused")
+        brief["_analysis_meta"] = {"depth": "assemble", "steps_completed": steps, "steps_failed": [],
+                                   "scene_count": len(scenes), "keyframe_count": len(frames),
+                                   "has_transcript": transcript is not None}
+        return ToolResult(success=True, data=brief)
+
     def execute(self, inputs: dict[str, Any]) -> ToolResult:
         source = inputs["source"]
         depth = inputs.get("analysis_depth", "standard")
@@ -174,6 +246,11 @@ class VideoAnalyzer(BaseTool):
             and 0 <= s["start_seconds"] < s["end_seconds"] for s in scenes
         )):
             return ToolResult(success=False, error="Expected positive scene ranges")
+
+        if depth == "assemble":
+            return self._assemble(source, scenes, inputs.get("frames", []), transcript_data)
+        if "frames" in inputs:
+            return ToolResult(success=False, error="Supplied frames require analysis_depth=assemble")
 
         # Setup output directory
         if inputs.get("output_dir"):
@@ -431,35 +508,7 @@ class VideoAnalyzer(BaseTool):
 
         # A failed download can leave both video_path and scenes unset.
         scenes = scenes or []
-        # Build scene list for the brief
-        if scenes:
-            brief["structure_analysis"]["total_scenes"] = len(scenes)
-            brief_scenes = []
-            for scene in scenes:
-                brief_scenes.append({
-                    "scene_index": scene.get("index", scene.get("scene_index", 0)),
-                    "start_time": scene.get("start_seconds", 0),
-                    "end_time": scene.get("end_seconds", 0),
-                    "description": "",  # Agent fills this via vision
-                    "visual_type": "other",  # Agent classifies via vision
-                    "energy_level": "medium",
-                })
-            brief["structure_analysis"]["scenes"] = brief_scenes
-
-            # Compute pacing profile
-            durations = [
-                s.get("end_seconds", 0) - s.get("start_seconds", 0)
-                for s in scenes
-            ]
-            total_duration = brief["source"]["duration_seconds"] or sum(durations)
-            if durations:
-                brief["structure_analysis"]["pacing_profile"] = {
-                    "avg_scene_duration_seconds": round(sum(durations) / len(durations), 2),
-                    "shortest_scene_seconds": round(min(durations), 2),
-                    "longest_scene_seconds": round(max(durations), 2),
-                    "cuts_per_minute": round(len(durations) / (total_duration / 60), 2) if total_duration > 0 else 0,
-                    "pacing_style": self._classify_pacing(durations),
-                }
+        self._describe_scenes(brief, scenes)
 
         # ─── STEP 3b: Motion classification per scene ───
         if video_path and scenes:
@@ -668,11 +717,11 @@ class VideoAnalyzer(BaseTool):
 
     def _timestamp_to_scene(self, ts: float, scenes: list[dict]) -> int:
         """Map a timestamp to its scene index."""
-        for scene in scenes:
+        for i, scene in enumerate(scenes):
             start = scene.get("start_seconds", 0)
             end = scene.get("end_seconds", 0)
-            if start <= ts <= end:
-                return scene.get("index", scene.get("scene_index", 0))
+            if start <= ts < end or (i == len(scenes) - 1 and ts == end):
+                return scene.get("index", scene.get("scene_index", i))
         return 0
 
     def _classify_pacing(self, durations: list[float]) -> str:

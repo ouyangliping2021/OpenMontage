@@ -66,6 +66,7 @@ class Step(Contract):
     skills: list[Name] = Field(min_length=1)
     tools: list[Name] = Field(default_factory=list)
     operations: dict[Name, list[Name]] = Field(default_factory=dict)
+    techniques: dict[Name, Name] = Field(default_factory=dict)
     inputs: list[Name] = Field(default_factory=list)
     outputs: list[Name] = Field(default_factory=list)
     gate: bool = False
@@ -135,6 +136,12 @@ class Plan(Contract):
         for step in self.steps:
             if not set(step.skills) <= catalog().keys():
                 raise ValueError(f"Unknown skill in {step.name}")
+            if step.techniques:
+                from lib.techniques import resolve
+                if step.techniques.keys() - set(step.skills):
+                    raise ValueError("A technique requires its skill in the same step")
+                for key, technique in step.techniques.items():
+                    resolve(key, technique)
             for name in step.skills:
                 required = catalog()[name].get("requires")
                 if required and not getattr(p, required):
@@ -196,7 +203,7 @@ class Plan(Contract):
             skills = [catalog()[key]["skill"] for key in s.skills]
             stages.append({
                 "name": s.name, "skill": skills[0], "skills": skills, "produces": s.outputs,
-                "craft": s.skills, "operations": s.operations,
+                "craft": s.skills, "operations": s.operations, "techniques": s.techniques,
                 "required_artifacts_in": s.inputs, "tools_available": s.tools,
                 "human_approval_default": s.gate, "acceptance_challenge": s.goal,
                 "review_focus": [s.goal], "success_criteria": [self.success_test if final else s.goal],

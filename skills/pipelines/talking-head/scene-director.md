@@ -1,5 +1,12 @@
 # Scene Director — Talking Head Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `gesture_crop` | `reframe` | Compare vertical framing options at the largest gesture and the furthest head movement before fixing the crop. | The preferred framing loses a meaningful gesture or product detail. |
+| `speaker_safe_zone` | `overlay_layout` | Mark protected face, hand and caption regions on representative frames. Place the explanation at the instant its subject is mentioned. | A title covers a gesture or appears after its spoken reference. |
+
 ## When to Use
 
 You have a script (from transcription) and raw footage. Your job is to **watch the footage, understand the content, and propose a creative enhancement plan** — then build a scene plan that transforms raw talking-head footage into an engaging, visually rich video.
@@ -246,7 +253,4 @@ Validate the scene_plan against the schema and persist via checkpoint.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

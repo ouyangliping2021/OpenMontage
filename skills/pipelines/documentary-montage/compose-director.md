@@ -1,5 +1,13 @@
 # Compose Director - Documentary Montage Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `single_music_bed` | `mix_balance` | Trace any audio already mixed into clips. Check each stem once against the intended music start, dialogue and tail. | The same bed plays twice or overlaps a deliberate silence. |
+| `end_tag_timing` | `playback_check` | Compare the final title onset with the intended offset in the exported master. Inspect the last audible and visible frame. | A black tail, clipped note or premature tag changes the ending. |
+| `canvas_continuity` | `join_check` | Compare aspect handling at every change of source format. Inspect borders, cropping, title safety and transition frames. | A crop removes evidence or a temporary black frame appears at a join. |
+
 ## When To Use
 
 The timeline exists. Every cut has an in/out, transitions are

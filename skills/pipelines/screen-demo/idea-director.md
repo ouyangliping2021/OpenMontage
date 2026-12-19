@@ -1,5 +1,11 @@
 # Idea Director - Screen Demo Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `interaction_proof` | `capture` | Identify the exact before state, user action and visible result needed to prove the product benefit. | The visible result cannot be distinguished from a static mock-up. |
+
 ## Runtime Selection (MANDATORY — present all viable runtimes)
 
 Lock `render_runtime` at the idea stage alongside the production mode. Which runtimes are viable depends on the mode:
@@ -137,7 +143,4 @@ Before checkpointing, verify:
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

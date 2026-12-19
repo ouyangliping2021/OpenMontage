@@ -1,5 +1,11 @@
 # Idea Director — Talking Head Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `interview_diagnosis` | `understand` | Inspect the original interview for framing, noise, eye line and recoverable statements before deciding whether to repair a shot. | A claimed improvement lacks an observed source defect. |
+
 ## When to Use
 
 You are starting a talking-head video project. You have raw footage of a person speaking. Your job is to analyze the footage, understand what it contains, and build a brief that captures the content's essence and production goals.
@@ -68,7 +74,4 @@ Validate the brief against the schema and persist via checkpoint.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

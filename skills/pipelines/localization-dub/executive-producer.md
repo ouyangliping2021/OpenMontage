@@ -1,5 +1,11 @@
 # Executive Producer — Localization Dub Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `language_dependencies` | `feasibility_test` | Track source cuts, approved speakers and permitted voices separately by language. Identify which versions depend on a changed source line. | A correction in one language would unnecessarily regenerate other approved tracks. |
+
 Follow [multi-agent orchestration](../../meta/multi-agent-orchestration.md)
 at every stage. Coordinate fresh designers, directors and independent reviewers.
 Record blind observations before compose review. Treat the checks below as

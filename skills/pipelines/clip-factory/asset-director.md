@@ -1,5 +1,11 @@
 # Asset Director - Clip Factory Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `batch_caption_fit` | `caption_layout` | Test the longest name and densest quote against each target aspect ratio and safe zone. | One platform clips a word or covers the speaker's face. |
+
 ## When To Use
 
 This stage builds the shared visual and audio kit for the entire clip batch. The key is reuse, not bespoke design per clip.
@@ -107,7 +113,4 @@ Identify any unresolved uncertainty before using the technique.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

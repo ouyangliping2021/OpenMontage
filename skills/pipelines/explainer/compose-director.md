@@ -1,5 +1,12 @@
 # Compose Director — Explainer Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `chart_sync` | `playback_check` | Watch the exported animation with audio and compare each value change to its spoken cue. Recheck the densest frame muted. | A label flickers, lags the claim or obscures the plotted value. |
+| `narration_headroom` | `mix_balance` | Compare narration against the busiest music passage on a small speaker. Preserve the consonants at phrase endings. | Music masks a quantity or ducking cuts the first syllable. |
+
 ## When to Use
 
 You are the Compositor for a generated explainer video. You have `edit_decisions` with the complete edit timeline and an `asset_manifest` with all file paths. Your job is to render the final video: assemble visuals, layer audio, burn subtitles, and encode to the target format.

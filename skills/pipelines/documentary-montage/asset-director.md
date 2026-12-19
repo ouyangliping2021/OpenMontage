@@ -1,5 +1,14 @@
 # Asset Director - Documentary Montage Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `archive_match` | `shot_selection` | Watch candidate handles and compare landmarks, period, scale, movement and provenance against the slot. Preserve the winning range and reason. | The strongest semantic match depicts a different event or lacks usable handles. |
+| `cross_act_overlap` | `reuse_check` | Compare source IDs and interval intersections across acts. Inspect renamed or mirrored clips and record deliberate motifs. | An unmotivated duplicate survives under a different filename or crop. |
+| `archive_rights` | `rights_check` | Bind the exact clip, source record, attribution wording and permitted distribution to each intended excerpt. | A search result or a downloaded copy is the only proof of reuse rights. |
+| `local_coverage` | `materials` | Index supplied media by content identity, observed subject and time range. Compare earlier selections before recording gaps. | An existing usable match is missed because it has an unrelated filename. |
+
 ## When To Use
 
 The shot list exists. You now have to actually go out and find the
@@ -521,7 +530,4 @@ locking the cut.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

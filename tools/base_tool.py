@@ -299,7 +299,9 @@ def _is_cacheable(tool: "BaseTool", inputs: dict[str, Any]) -> bool:
     if inputs.get("dry_run") and "dry_run" in tool.input_schema.get("properties", {}):
         return False
     # Discovery and read-only operations must never materialize a cached file.
-    if inputs.get("acquisition") == "search" or inputs.get("operation") in {"list", "inspect", "rank", "stats"}:
+    if (inputs.get("acquisition") == "search" or inputs.get("task_action") in {"create", "query", "cancel"}
+            or inputs.get("operation") in {"list", "inspect", "rank", "stats", "get", "scan", "list_voices",
+                                           "list_looks", "inspect_look", "validate", "doctor", "check", "lint"}):
         return False
     if not tool.idempotency_key_fields:
         return False
@@ -574,9 +576,21 @@ class BaseTool(ABC):
 
     # ---- Idempotency ----
 
+    def _identity_fields(self):
+        """A cached result belongs to one dispatch route, even for older adapters."""
+        if not self.idempotency_key_fields:
+            return []
+        from lib.operation_contracts import operation_map
+        routes = operation_map(self)
+        return sorted(set(self.idempotency_key_fields).union(*routes.values()))
+
+    def _identity_values(self, inputs):
+        # Normal rendering is the same request with an omitted or explicit false dry_run.
+        return {k: inputs.get(k, False if k == "dry_run" else None) for k in self._identity_fields()}
+
     def idempotency_key(self, inputs: dict[str, Any]) -> str:
         """Compute a cache key from idempotency fields."""
-        key_data = {k: inputs.get(k) for k in self.idempotency_key_fields}
+        key_data = self._identity_values(inputs)
         raw = json.dumps(key_data, sort_keys=True)
         return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
@@ -599,10 +613,7 @@ class BaseTool(ABC):
             "tool": self.name,
             "version": self.version,
             "output_suffix": Path(inputs.get("output_path") or "").suffix.lower(),
-            "fields": {
-                k: _fingerprint_value(inputs.get(k))
-                for k in self.idempotency_key_fields
-            },
+            "fields": {k: _fingerprint_value(v) for k, v in self._identity_values(inputs).items()},
         }
         raw = json.dumps(key_data, sort_keys=True, default=str)
         return hashlib.sha256(raw.encode()).hexdigest()

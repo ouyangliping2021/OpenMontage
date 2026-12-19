@@ -1,5 +1,11 @@
 # Compose Director - Podcast Repurpose Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `episode_variants` | `playback_check` | Compare the full version and each short at their actual delivered aspect ratios and loudness. | An excerpt loses its context, has mismatched levels or repeats another export. |
+
 ## When To Use
 
 Render the podcast-derived outputs with audio fidelity as the top priority. The visuals need to support the speech, not compete with it.

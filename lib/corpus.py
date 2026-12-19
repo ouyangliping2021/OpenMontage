@@ -70,7 +70,43 @@ class ClipRecord:
     added_at: float = 0.0              # unix timestamp
 
 
-class Corpus:
+class ClipIndex:
+    """Read-only catalog for lookups and counts. No vector loads or mutation API."""
+
+    def __init__(self, corpus_dir: Path):
+        self.corpus_dir = Path(corpus_dir)
+        self.records: list[ClipRecord] = []
+        self._id_to_row: dict[str, int] = {}
+
+    @property
+    def index_path(self) -> Path:
+        return self.corpus_dir / "index.jsonl"
+
+    def load_index(self) -> None:
+        self.records = []
+        self._id_to_row = {}
+        if self.index_path.is_file():
+            with open(self.index_path, encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    data = json.loads(line)
+                    rec = ClipRecord(**data)
+                    self.records.append(rec)
+                    self._id_to_row[rec.clip_id] = len(self.records) - 1
+
+    def get(self, clip_id: str) -> Optional[ClipRecord]:
+        idx = self._id_to_row.get(clip_id)
+        if idx is None:
+            return None
+        return self.records[idx]
+
+    def __len__(self) -> int:
+        return len(self.records)
+
+
+class Corpus(ClipIndex):
     """Append-only local clip corpus with vector search.
 
     Usage::
@@ -88,11 +124,9 @@ class Corpus:
     """
 
     def __init__(self, corpus_dir: Path):
-        self.corpus_dir = Path(corpus_dir)
-        self.records: list[ClipRecord] = []
+        super().__init__(corpus_dir)
         self.clip_embeddings: np.ndarray = np.zeros((0, EMBED_DIM), dtype=np.float32)
         self.tag_embeddings: np.ndarray = np.zeros((0, EMBED_DIM), dtype=np.float32)
-        self._id_to_row: dict[str, int] = {}
 
     # ------------------------------------------------------------------
     # Paths
@@ -105,10 +139,6 @@ class Corpus:
     @property
     def thumbs_dir(self) -> Path:
         return self.corpus_dir / "thumbnails"
-
-    @property
-    def index_path(self) -> Path:
-        return self.corpus_dir / "index.jsonl"
 
     @property
     def embed_path(self) -> Path:
@@ -128,20 +158,8 @@ class Corpus:
     # ------------------------------------------------------------------
 
     def load(self) -> None:
-        """Load existing corpus from disk. Silently starts empty if absent."""
-        self.records = []
-        self._id_to_row = {}
-        if self.index_path.is_file():
-            with open(self.index_path, encoding="utf-8") as f:
-                for i, line in enumerate(f):
-                    line = line.strip()
-                    if not line:
-                        continue
-                    data = json.loads(line)
-                    rec = ClipRecord(**data)
-                    self.records.append(rec)
-                    self._id_to_row[rec.clip_id] = i
-
+        """Load and reconcile the catalog and both vector indexes for retrieval."""
+        self.load_index()
         if self.embed_path.is_file():
             self.clip_embeddings = np.load(self.embed_path)
         else:
@@ -217,15 +235,6 @@ class Corpus:
         self.tag_embeddings = np.vstack(
             [self.tag_embeddings, tag_embedding.reshape(1, -1).astype(np.float32)]
         )
-
-    def get(self, clip_id: str) -> Optional[ClipRecord]:
-        idx = self._id_to_row.get(clip_id)
-        if idx is None:
-            return None
-        return self.records[idx]
-
-    def __len__(self) -> int:
-        return len(self.records)
 
     # ------------------------------------------------------------------
     # Vector math (the named retrieval operations)

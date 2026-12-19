@@ -1,5 +1,13 @@
 # Asset Director - Screen Demo Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `recording_range` | `capture` | Capture enough lead-in to locate the control and enough tail to show success or failure. Preserve the real sequence. | The recording cuts away before the state change. |
+| `moving_mask` | `screen_privacy` | Track addresses, credentials and notifications through scrolling, transitions and open menus. | A sensitive string is exposed even for a single frame. |
+| `terminal_reconstruction` | `code` | Use supplied commands and verified output in a clearly labeled reconstruction. Time typing and completion independently. | The recreation fabricates output or implies an unperformed action succeeded. |
+
 ## When To Use
 
 This stage produces the minimal but high-leverage assets that make a screen demo easier to follow: subtitles, audio cleanup, reusable overlays, masks, and optional light-weight support cards.
@@ -165,7 +173,4 @@ Identify any unresolved uncertainty before using the technique.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

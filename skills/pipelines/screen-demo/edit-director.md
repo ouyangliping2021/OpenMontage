@@ -1,5 +1,11 @@
 # Edit Director - Screen Demo Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `interaction_order` | `join_check` | Compare each cut with the source recording to confirm the action and outcome still appear in causal order. | The edit skips an essential choice or disguises a wait as instant feedback. |
+
 ## When To Use
 
 This stage turns the plan into a concrete, schema-valid edit: trims, speeds, overlays, subtitles, and transitions. Keep the edit simple enough to execute with the current tooling and explicit enough that composition is predictable.

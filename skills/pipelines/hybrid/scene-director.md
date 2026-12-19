@@ -1,5 +1,11 @@
 # Scene Director - Hybrid Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `medium_switch` | `scenes` | Specify the cue, visual bridge and return point for each change between live action and graphics. | The viewer loses the speaker, subject or chronology during a switch. |
+
 ## When To Use
 
 You are translating the hybrid structure into a visual system that keeps the source visible and the support layers under control.
@@ -65,7 +71,4 @@ Recommended metadata keys:
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

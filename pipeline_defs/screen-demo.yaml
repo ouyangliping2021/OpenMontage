@@ -142,7 +142,7 @@ stages:
   - name: scene_plan
     acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/screen-demo/scene-director
-    craft: [scenes, capture, type, shot_slots]
+    craft: [scenes, capture, type, shot_slots, overlay_layout]
     required_artifacts_in:
       - creative_strategy
       - script

@@ -1,5 +1,11 @@
 # Executive Producer — Explainer Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `explainer_capacity` | `feasibility_test` | Time the densest spoken passage over a rough visual. Compare required illustrations, screen reading time and permitted cost with that passage. | The proposed pace hides a number or the design depends on unaffordable shots. |
+
 Follow [multi-agent orchestration](../../meta/multi-agent-orchestration.md)
 at every stage. Coordinate fresh designers, directors and independent reviewers.
 Record blind observations before compose review. Treat the checks below as

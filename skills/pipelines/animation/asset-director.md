@@ -1,5 +1,13 @@
 # Asset Director - Animation Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `repeat_model` | `character_identity` | Check the same character at both pose extremes against its silhouette, palette and invariant features. | A pose changes proportions or swaps a defining detail. |
+| `layer_pivots` | `drawing` | Separate independently moving parts, fill hidden areas and specify pivot locations before interpolation. | Motion exposes a hole or a limb rotates around an implausible joint. |
+| `motion_inventory` | `asset_binding` | Verify every animated layer has the expected canvas, anchor, opacity and duration at both endpoints. | Layer reuse changes registration or leaves a missing frame. |
+
 ## When To Use
 
 This stage prepares the actual animated ingredients: narration, diagrams, math renders, motion backgrounds, code visuals, and reusable type or layout systems.
@@ -170,7 +178,4 @@ Identify any unresolved uncertainty before using the technique.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

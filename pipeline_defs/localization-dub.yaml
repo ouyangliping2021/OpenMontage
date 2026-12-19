@@ -105,7 +105,7 @@ stages:
   - name: scene_plan
     acceptance_challenge: "Trace the key beat to feasible shots and identify missing visual evidence."
     skill: pipelines/localization-dub/scene-director
-    craft: [scenes, edit, subtitles, shot_slots]
+    craft: [scenes, edit, subtitles, shot_slots, dub_alignment]
     required_artifacts_in:
       - creative_strategy
       - script

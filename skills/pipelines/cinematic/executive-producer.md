@@ -1,5 +1,11 @@
 # Executive Producer — Cinematic Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `hero_shot_risk` | `feasibility_test` | Prioritize shots carrying the emotional turn. Compare attainable movement, reference needs and recovery budget for the hardest shot. | The emotional turn rests on an untested action with no viable fallback. |
+
 Follow [multi-agent orchestration](../../meta/multi-agent-orchestration.md)
 at every stage. Coordinate fresh designers, directors and independent reviewers.
 Record blind observations before compose review. Treat the checks below as

@@ -1,5 +1,11 @@
 # Compose Director - Localization Dub Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `language_version` | `playback_check` | Play the beginning, a rapid exchange and the ending of each localized output. Compare voice, text and stream metadata. | A version mixes languages or drifts out of sync at the end. |
+
 ## When To Use
 
 Render the localized outputs. The quality bar is intelligibility, timing coherence, and clear version labeling across every language package.

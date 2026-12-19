@@ -1,5 +1,11 @@
 # Character Design Director - Character Animation Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `part_identity` | `character_identity` | Name movable pieces independently of species. Separate permanent markings from expression changes and record front-to-back order. | A changed view loses a named piece or reverses a defining asymmetry. |
+
 ## Goal
 
 Produce `character_design`: a small cast with clear silhouettes, roles,
@@ -37,7 +43,4 @@ expressions, and actions must exist.
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

@@ -1,5 +1,11 @@
 # Edit Director — Talking Head Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `speech_cuts` | `retime` | Listen across shortened pauses. Map retained speech intervals and translate word, graphic and overlay timings through the same map. | Words are clipped or overlays retain a removed pause. |
+
 ## When to Use
 
 You have a scene plan and asset manifest. Your job is to assemble the edit decision list for a talking-head video: primarily keeping the full footage with subtitle overlay and optional enhancements.

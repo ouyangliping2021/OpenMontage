@@ -1,5 +1,11 @@
 # Executive Producer — Clip Factory Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `batch_isolation` | `feasibility_test` | Assign unique clip and revision identifiers. Compare rollout cost for a single rejected clip against a full batch rerender. | One failed variant forces unrelated accepted clips to be produced again. |
+
 Follow [multi-agent orchestration](../../meta/multi-agent-orchestration.md)
 at every stage. Coordinate fresh designers, directors and independent reviewers.
 Record blind observations before compose review. Treat the checks below as

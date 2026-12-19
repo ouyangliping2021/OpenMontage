@@ -33,7 +33,7 @@ from tools.base_tool import (
 
 class SilenceCutter(BaseTool):
     name = "silence_cutter"
-    version = "0.1.1"
+    version = "0.2.0"
     tier = ToolTier.CORE
     capability = "video_post"
     provider = "ffmpeg"
@@ -63,6 +63,13 @@ class SilenceCutter(BaseTool):
                 "enum": ["remove", "speed_up", "mark"],
                 "default": "remove",
                 "description": "remove=jump cut, speed_up=fast-forward silence, mark=detect only",
+            },
+            "silences": {
+                "description": "Accepted mark intervals on the same source. Bypass detection for remove or speed_up.",
+                "type": "array",
+                "items": {"type": "object", "required": ["start", "end"],
+                          "properties": {"start": {"type": "number", "minimum": 0},
+                                         "end": {"type": "number", "exclusiveMinimum": 0}}},
             },
             "silence_threshold_db": {
                 "type": "number",
@@ -99,7 +106,7 @@ class SilenceCutter(BaseTool):
     retry_policy = RetryPolicy(max_retries=1, retryable_errors=["FFmpeg error"])
     resume_support = ResumeSupport.FROM_START
     idempotency_key_fields = [
-        "input_path", "mode", "silence_threshold_db", "min_silence_duration",
+        "input_path", "mode", "silences", "silence_threshold_db", "min_silence_duration",
         "padding_seconds", "silence_speed_factor", "codec", "crf",
     ]
     side_effects = ["writes cut video to output_path"]
@@ -121,10 +128,29 @@ class SilenceCutter(BaseTool):
         min_dur = inputs.get("min_silence_duration", 0.5)
         padding = inputs.get("padding_seconds", 0.08)
 
-        try:
-            silences = self._detect_silence(input_path, threshold_db, min_dur)
-        except Exception as exc:
-            return ToolResult(success=False, error=f"Silence detection failed: {exc}")
+        if "silences" in inputs:
+            if mode not in ("remove", "speed_up") or not isinstance(inputs["silences"], list):
+                return ToolResult(success=False, error="Supply marked intervals only for remove or speed_up")
+            total_duration = self._get_duration(input_path)
+            if total_duration <= 0:
+                return ToolResult(success=False, error="Cannot verify interval bounds on this source")
+            silences = []
+            cursor = 0.0
+            for interval in inputs["silences"]:
+                if not isinstance(interval, dict):
+                    return ToolResult(success=False, error="Expected silence interval records")
+                lo, hi = interval.get("start"), interval.get("end")
+                if (type(lo) not in (int, float) or type(hi) not in (int, float)
+                        or not cursor <= lo < hi <= total_duration + 0.001 or lo >= total_duration):
+                    return ToolResult(success=False, error="Invalid, overlapping or out-of-range silence interval")
+                cursor = min(hi, total_duration)
+                silences.append({"start": lo, "end": cursor, "duration": cursor - lo})
+        else:
+            try:
+                silences = self._detect_silence(input_path, threshold_db, min_dur)
+            except Exception as exc:
+                return ToolResult(success=False, error=f"Silence detection failed: {exc}")
+            total_duration = self._get_duration(input_path) if silences else 0.0
 
         if not silences:
             elapsed = time.time() - start
@@ -133,15 +159,13 @@ class SilenceCutter(BaseTool):
                 data={
                     "message": "No silence detected — video unchanged",
                     "silence_segments": 0,
+                    "silences": [],
                     "input": str(input_path),
                     "output": str(input_path),
                 },
                 artifacts=[str(input_path)],
                 duration_seconds=round(elapsed, 2),
             )
-
-        # Get total duration
-        total_duration = self._get_duration(input_path)
 
         # Step 2: Compute speech segments (inverse of silence)
         speech_segments = self._compute_speech_segments(
@@ -167,6 +191,7 @@ class SilenceCutter(BaseTool):
                 success=True,
                 data={
                     "mode": "mark",
+                    "silences": silences,
                     "silence_segments": len(silences),
                     "speech_segments": len(speech_segments),
                     "silence_duration_seconds": round(result_data["silence_duration"], 2),

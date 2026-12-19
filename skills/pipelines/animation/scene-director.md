@@ -1,5 +1,11 @@
 # Scene Director - Animation Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `pose_extremes` | `motion` | Record starting pose, contact, extreme and resting pose. Reserve screen space for the complete trajectory. | A moving part clips the frame or collides without narrative intent. |
+
 ## When To Use
 
 You are converting the script into a feasible animation plan. This is the stage that decides whether the project feels designed or chaotic.
@@ -115,7 +121,4 @@ Recommended metadata keys:
 
 ## Gate Reminder (Binding)
 
-This stage gates on human approval (`human_approval_default: true`). After review passes:
-checkpoint with `status="awaiting_human"`, present the summary (the Backlot board renders
-the artifact), and **END YOUR TURN**. Do not start the next stage in the same response.
-Approval is per-gate — an earlier "go ahead" does not cover this gate.
+After independent acceptance, stop at `awaiting_human`. Follow the [per-stage approval rule](../../../PIPELINE_GUIDE.md#per-stage-approval).

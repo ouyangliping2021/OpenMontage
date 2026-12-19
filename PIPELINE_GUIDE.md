@@ -16,7 +16,7 @@ gates. Never substitute a reference-only item for cleared footage.
 3. **Run preflight.** Discover available tools via the registry. Present the capability menu.
    For `mode: multi-agent`, read [multi-agent orchestration](skills/meta/multi-agent-orchestration.md)
    and verify independent tasks or isolated sessions with distinct IDs before production or spending.
-4. **Read `skills/meta/creative-strategy.md` and execute stage by stage.** For EACH stage, read the stage director skill (`skills/pipelines/<pipeline>/<stage>-director.md`) BEFORE doing any work in that stage.
+4. **Read `skills/meta/creative-strategy.md` and execute stage by stage.** The stage director reads the relevant director skill before starting that stage. Give each specialist only the approved inputs, its selected technique and its skill contract. Keep orchestration and approval instructions with the director.
 5. **Read Layer 3 skills before calling tools.** Before using any tool with an `agent_skills` field, read the referenced skill in `.agents/skills/`. These contain provider-specific prompting guidance, parameter optimization, and quality techniques that dramatically improve output.
 
 **Do NOT:**
@@ -28,10 +28,19 @@ gates. Never substitute a reference-only item for cleared footage.
 
 The intelligence is in the skills, not in improvised code. An agent that reads the director skills and Layer 3 knowledge will produce significantly better output than one that calls tools directly with generic prompts.
 
+## Per-stage approval
+
+A stage with human approval enabled must stop after independent acceptance.
+Save `awaiting_human`, present the artifact on Backlot and end the turn.
+Wait for approval of this specific version before advancing. Prior approvals
+never cover a new gate or a revision.
+
 ## Reuse professional techniques
 
 The current stage’s `craft` lists reusable skill IDs. Resolve only the relevant
-methods with `python -m lib.production catalog --skill ID`. Retain the director's
+methods with `python -m lib.production catalog --skill ID`. Named techniques
+from the current director are included automatically in matching skill units.
+A specialist working on one unit does not need the full pipeline guide. Retain the director's
 genre-specific judgment and handoff obligations. Use [versioned units](docs/ATOMIC_WORK.md)
 for independent checks and targeted corrections without adding stages. A craft ID
 does not expand the permitted tools or authorize web searches.

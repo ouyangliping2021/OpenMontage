@@ -1,5 +1,11 @@
 # Research Director - Character Animation Pipeline
 
+## Independent techniques
+
+| Technique | Skill | Method | Reject when |
+| --- | --- | --- | --- |
+| `anatomy_reference` | `motion` | Track the support limb and center of mass before, during and after a weight transfer. | A grounded foot slides or an unsupported body remains suspended. |
+
 ## Goal
 
 Ground the character-animation plan in real references and current technique.
