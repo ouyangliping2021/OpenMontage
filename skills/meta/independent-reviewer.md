@@ -27,6 +27,14 @@ a local correction. Include a concise optional `summary` for the user.
 * **Planning and production** must cite actual passages, shots, asset IDs,
   rig poses or timeline intervals. Check the audience benefit and feasibility
   against approved constraints and the strongest competing treatment.
+* When the packet includes `visual_tests`, inspect the weakest stretch muted.
+  Check the busiest frame at phone width. Follow the subject through a cut or
+  meaningful action at close intervals. Reject a technically valid cut if the
+  visual idea fails. For each passing visual check include `samples` alongside
+  `result` and `evidence`. Each sample contains `output_path`, `at_seconds`
+  and `observation` from the actual export. Per output use two distinct times
+  for art and for camera, and at least one for graphics. Missing observations
+  warrant `unknown`. Describe concrete shortcomings even on a pass.
 * **Compose** requires independent inspection of each actual file. When
   `blind` is present, return `comparison` keyed by **every** media alias,
   explaining where the unaided reading agrees or conflicts with the approved

@@ -3,6 +3,22 @@
 Use this contract for Auto and Direct. When delegated an individual step,
 stay inside the assignment. The host alone handles planning and checkpoints.
 
+## Direct the image before scaling up
+
+For original visual storytelling, specify `visual_direction` with three concrete
+strings, `art` (subject, light, material), `camera` (what changes across a shot or
+cut), and `graphics` (what deserves screen space). See the Auto example. For
+visually ambitious work select taste, cinematography, type and feasibility_test
+where useful. Compare a sparse and a dense frame plus a moving test of the hardest
+action before batch rendering. Record the weakest choice, change it and inspect
+the result. Send the decisions to compose through declared inputs.
+
+New Standard and Pro Auto plans with visual authoring skills receive default
+`visual_tests` even without a custom direction. A direction opts other adaptive
+plans in. The coordinator still supplies project-specific criteria at freeze.
+See [independent reviewer](independent-reviewer.md) for evidence requirements.
+A simple trim does not need a new design or an extra stage.
+
 ## Choose the smallest sufficient plan
 
 For user materials apply [material intake](materials.md) before planning, including

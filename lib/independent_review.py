@@ -15,6 +15,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from lib.file_digest import fingerprint
+from lib.visual_review import supported, visual_tests
 from lib.checkpoint import CheckpointValidationError, _enforce_stage_prerequisites
 from lib.pipeline_loader import get_stage_order
 from lib.production_plan import DYNAMIC, PLAN, load_plan, manifest_for
@@ -150,6 +151,8 @@ class StageReview:
         scope = {}
         if self.plan:
             scope["plan_id"] = self.marker["plan_id"]
+            if self.stage == "compose" and (checks := visual_tests(self.plan)):
+                scope["visual_tests"] = checks
             if self.bind_materials and (self.stage == "compose" or "meta/materials" in self.spec["skills"]):
                 from lib.material_inventory import approved_media_digest
                 scope["approved_media"] = approved_media_digest(self.project)
@@ -191,6 +194,9 @@ class StageReview:
         for key, item in criteria.items():
             _require(_text(key) and isinstance(item, dict) and set(item) == {"test", "failure", "evidence"}
                      and all(map(_text, item.values())), "each criterion needs a test, failure and evidence")
+        for key, test in packet.get("visual_tests", {}).items():
+            _require(key not in criteria or criteria[key] == test, f"cannot replace frozen {key}")
+        criteria = {**criteria, **packet.get("visual_tests", {})}
         # Bind to predecessor versions too, even when a revision produced identical text.
         parents = self._parents()
         if self.round:
@@ -345,6 +351,13 @@ class StageReview:
         for check in checks.values():
             _require(isinstance(check, dict) and check.get("result") in ("pass", "fail", "unknown")
                      and _text(check.get("evidence")), "missing result or evidence")
+        visual = packet.get("visual_tests", {})
+        if visual:
+            outputs = _read(self.attempt / "submission.json")["outputs"]
+        for key in visual:
+            if checks[key]["result"] == "pass":
+                _require(supported(key, checks[key].get("samples"), outputs),
+                         f"{key} requires distinct timed samples for each export")
         failed = sum(c["result"] != "pass" for c in checks.values())
         decision = result.get("decision")
         _require(decision in ("pass", "revise", "needs_evidence") and (decision == "pass") == (failed == 0),

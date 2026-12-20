@@ -62,6 +62,9 @@ def next_action(project: Path) -> dict:
         result["runtime"] = plan.runtime
         result["audience"] = plan.audience
         result["success_test"] = plan.success_test
+        from lib.visual_review import visual_tests
+        if checks := visual_tests(plan):
+            result["visual_tests"] = checks
     if (project / "materials.json").exists():
         result["materials"] = material_summary(project, plan if pipeline in DYNAMIC else None)
         if stage == "compose" and result["materials"]["gaps"] and action in {"start", "revise"}:

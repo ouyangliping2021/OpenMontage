@@ -80,6 +80,12 @@ class Step(Contract):
     critical: bool = False
 
 
+class VisualDirection(Contract):
+    art: Text
+    camera: Text
+    graphics: Text
+
+
 class Plan(Contract):
     version: Literal["1.0"] = "1.0"
     mode: Literal["auto", "direct"] = "auto"
@@ -91,6 +97,7 @@ class Plan(Contract):
     constraints: list[Text] = Field(default_factory=list)
     core_strength: Text
     success_test: Text
+    visual_direction: VisualDirection | None = None
     method: Literal["auto", "code_only", "provided_assets", "code_with_assets",
                     "stock_footage", "generative", "hybrid"] = "auto"
     runtime: Literal["remotion", "hyperframes", "ffmpeg"] | None = None

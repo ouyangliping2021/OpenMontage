@@ -240,10 +240,15 @@ def test_durable_stops(tmp_path):
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="Requires FFmpeg")
-@pytest.mark.parametrize("level", ["lite", "standard", "pro"])
-def test_dispatch_and_actual_export(tmp_path, level):
-    project = create(tmp_path, {**example("direct"), "level": level, "duration_seconds": 1,
-                                "resolution": "160x90", "require_audio": False})
+@pytest.mark.parametrize("level,authored", [("lite", False), ("standard", False), ("pro", False),
+                                              ("standard", True), ("pro", True)])
+def test_dispatch_and_actual_export(tmp_path, level, authored):
+    data = {**example("direct"), "level": level, "duration_seconds": 1,
+            "resolution": "160x90", "require_audio": False}
+    if authored:
+        data.update(mode="auto", method="code_only",
+                    steps=[dict(name="compose", goal="Show the pattern", skills=["code", "compose"])])
+    project = create(tmp_path, data)
     plan = load_plan(project)
     run = StageReview(project, "compose")
     full = level == "pro"
@@ -281,6 +286,22 @@ def test_dispatch_and_actual_export(tmp_path, level):
         reply["comparison"] = {"clip-01.mp4": "Observed expected bars"}
     with pytest.raises(Invalid):
         run.record(agent("producer"), reply)
+    if authored:
+        assert set(packet["visual_tests"]) == {"visual_art", "visual_camera", "visual_graphics"}
+        with pytest.raises(Invalid, match="cover the manifest"):
+            run.record(agent("critic"), reply)
+        for k in packet["visual_tests"]:
+            reply["checks"][k] = {"result": "pass", "evidence": "Read the bars",
+                                  "samples": [{"output_path": output["path"], "at_seconds": t,
+                                               "observation": "Bars change at this time"} for t in (.1, .6)]}
+        second = reply["checks"]["visual_camera"]["samples"][1]
+        for bad in (.1, 1, -1, False, float("nan")):
+            second["at_seconds"] = bad
+            with pytest.raises(Invalid, match="visual_camera"):
+                run.record(agent("critic"), reply)
+        second["at_seconds"] = .6
+    else:
+        assert "visual_tests" not in packet
     verdict = run.record(agent("critic"), reply)
     checks["creative_strength"] = strength
     save(run, work, verdict)
@@ -366,3 +387,24 @@ def test_refresh_reopens_research_without_losing_prior_results(tmp_path):
     index_materials(project)
     assert next_action(project)["stage"] == "research"
     assert list((project / "history").glob("checkpoint_research_*.json"))
+
+
+def test_direction_handoff_and_legacy_plans(tmp_path):
+    from lib.visual_review import visual_tests, supported
+    data = example("direct")
+    data["visual_direction"] = example()["visual_direction"]
+    project = create(tmp_path, data)
+    run = StageReview(project, "compose")
+    packet = run.criteria_packet()
+    assert next_action(project)["visual_tests"] == packet["visual_tests"]
+    assert packet["visual_tests"]["visual_art"]["test"] == data["visual_direction"]["art"]
+    with pytest.raises(Invalid, match="cannot replace"):
+        run.freeze(packet, {"visual_art": TESTS["pulse"]}, host=capabilities(), coordinator="producer")
+    legacy = example()
+    del legacy["visual_direction"]
+    assert not visual_tests(Plan.model_validate(legacy))
+    outputs = {k: {"path": k, "duration": 1} for k in ("A", "B")}
+    samples = [dict(output_path="A", at_seconds=.3, observation="contrast")]
+    assert not supported("visual_graphics", samples, outputs)
+    assert not supported("visual_graphics", samples + [dict(samples[0], output_path="C")], outputs)
+    assert supported("visual_graphics", samples + [dict(samples[0], output_path="B")], outputs)

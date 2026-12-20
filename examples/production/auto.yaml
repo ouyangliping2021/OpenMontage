@@ -5,6 +5,10 @@ intent: Help a first-time saver see the cumulative difference over a year.
 audience: People opening their first savings account
 core_strength: Two balances diverge visibly month by month.
 success_test: A viewer can name the difference at month twelve with the sound off.
+visual_direction:
+  art: Two distinct lines grow from the same baseline against an uncluttered field.
+  camera: Hold the scale fixed while the gap opens, then focus on month twelve.
+  graphics: The final difference must be readable on a phone without a legend.
 method: code_only
 runtime: remotion
 research: none
