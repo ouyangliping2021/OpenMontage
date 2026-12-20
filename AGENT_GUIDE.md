@@ -33,6 +33,10 @@ export. Backlot usage decisions apply to all modes.
    Follow [adaptive production](skills/meta/adaptive-production.md) for the plan,
    gates, tool scope, cost ceiling and handoffs. The host authors the plan.
    Python validates it and returns the next action without calling a model.
+   When check reports a visual_preview_stage, put three concrete choices in
+   visual_direction. Rehearse the hardest beat in that step before making
+   batches or the full export. Follow the preview command in adaptive production.
+   Keep the accepted camera, art and graphic choices in subsequent shots.
 5. Check fresh task support and real IDs with [host dispatch](skills/meta/multi-agent-orchestration.md)
    before production or spending. MiniMax Code uses [mcode](skills/meta/minimax-code.md).
    Other clients can export a role with `python scripts/agent_roles.py --role om-reviewer`.

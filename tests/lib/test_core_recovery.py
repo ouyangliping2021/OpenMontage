@@ -236,6 +236,8 @@ def test_missing_total_uses_largest_known_lower_bound(project):
 
 def test_pending_approval_blocks_host_reservation(project):
     write_checkpoint(project.parent, "film", "balances", "completed", {"monthly_totals": [1]})
+    from tests.lib.test_visual_preview import rehearse
+    rehearse(project, "visual_test")
     write_checkpoint(project.parent, "film", "visual_test", "awaiting_human", {"frame_design": "A"})
     assert production.next_action(project)["action"] == "wait_for_user"
     with pytest.raises(ProductionPaused, match="approval"):

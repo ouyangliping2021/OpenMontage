@@ -1,0 +1,10 @@
+# Example for auto.yaml. Replace the path, times and observations after inspecting the actual clip.
+clip: previews/balances.mp4
+times: [0.2, 1.8]
+observations:
+  art: The two traces remain distinct against the dark baseline.
+  camera: The axis stays fixed as the gap opens from month one to twelve.
+  graphics: The final difference of 120 is clear at phone width and does not cover either endpoint.
+decision: use
+# If the trial fails, replace use with revise and specify the correction.
+# change: Move the final value above the upper line and inspect just the end again.

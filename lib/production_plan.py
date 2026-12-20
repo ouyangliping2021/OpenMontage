@@ -227,13 +227,19 @@ class Plan(Contract):
         return {"name": self.mode, "stages": stages, "orchestration": {"mode": "multi-agent"}}
 
 
+def plan_identity(data, marker):
+    """Bind the scheduled rehearsal as well as the plan. Preserve older project IDs."""
+    stage = marker.get("visual_preview_stage")
+    return digest([data, stage]) if stage else digest(data)
+
+
 def load_plan(project: Path) -> Plan:
     from lib.checkpoint import CheckpointValidationError
     try:
         marker = json.loads((project / "project.json").read_text(encoding="utf-8"))
         data = json.loads((project / PLAN).read_text(encoding="utf-8"))
         plan = Plan.model_validate(data)
-        if (marker["plan_id"] != digest(data) or marker["pipeline_type"] != plan.mode
+        if (marker["plan_id"] != plan_identity(data, marker) or marker["pipeline_type"] != plan.mode
                 or marker["project_id"] != project.name or marker["review_mode"] != "multi-agent"):
             raise ValueError("identity or digest mismatch")
         return plan

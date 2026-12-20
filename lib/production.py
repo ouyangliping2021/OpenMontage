@@ -62,9 +62,12 @@ def next_action(project: Path) -> dict:
         result["runtime"] = plan.runtime
         result["audience"] = plan.audience
         result["success_test"] = plan.success_test
-        from lib.visual_review import visual_tests
-        if checks := visual_tests(plan):
-            result["visual_tests"] = checks
+        from lib.visual_preview import assignment
+        result.update(assignment(project, marker, stage, spec["craft"], plan))
+        if stage == "compose" or not marker.get("visual_preview_stage"):
+            from lib.visual_review import visual_tests
+            if checks := visual_tests(plan):
+                result["visual_tests"] = checks
     if (project / "materials.json").exists():
         result["materials"] = material_summary(project, plan if pipeline in DYNAMIC else None)
         if stage == "compose" and result["materials"]["gaps"] and action in {"start", "revise"}:
@@ -115,12 +118,19 @@ def run(args):
     if args.command == "check":
         plan = Plan.model_validate(_read(args.path))
         preflight_plan(plan)
-        return plan.manifest()
+        from lib.visual_preview import preview_stage
+        manifest = plan.manifest()
+        if first := preview_stage(plan):
+            manifest["visual_preview_stage"] = first
+        return manifest
     if Path(args.project).name != args.project or args.project in {"", ".", ".."}:
         raise ValueError("Expected a project ID")
     project = PROJECTS_DIR / args.project
     if args.command == "usage":
         return usage_report(project, details=args.details)
+    if args.command == "preview":
+        from lib.visual_preview import record_preview
+        return record_preview(project, _read(args.path))
     if args.command == "unit":
         from lib.units import run as run_unit
         return run_unit(project, _read(args.path))
@@ -165,7 +175,10 @@ def run(args):
     info = next_action(project)
     if args.command == "status" and getattr(args, "brief", False):
         keep = {"action", "stage", "reason", "next", "gate", "review", "blind", "mode", "materials", "usage"}
-        return {k: v for k, v in info.items() if k in keep}
+        brief = {k: v for k, v in info.items() if k in keep}
+        if "visual_preview" in info:
+            brief["visual_preview"] = info["visual_preview"]["state"]
+        return brief
     if args.command == "start" and info["action"] in {"start", "revise"}:
         write_checkpoint(project.parent, project.name, info["stage"], "in_progress", {})
         info["action"] = "resume"
@@ -197,6 +210,9 @@ def main():
         cmd.add_argument("path")
     for name in ("check", "probe", "intake"):
         sub.add_parser(name).add_argument("path")
+    trial = sub.add_parser("preview", help="Record a short visual rehearsal before full production")
+    trial.add_argument("project")
+    trial.add_argument("path", help="Preview observations in YAML or JSON, or - for stdin")
     init = sub.add_parser("init")
     init.add_argument("project")
     init.add_argument("--title")

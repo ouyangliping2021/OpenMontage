@@ -16,7 +16,7 @@ import jsonschema
 
 from schemas.validation import validate as validate_schema
 
-from lib.production_plan import DYNAMIC, PLAN, Plan, digest, load_plan, manifest_for, step_for
+from lib.production_plan import DYNAMIC, PLAN, Plan, digest, load_plan, manifest_for, plan_identity, step_for
 from schemas.artifacts import ARTIFACT_NAMES, validate_artifact
 
 # All known stages across all pipelines (used only for artifact name lookup).
@@ -306,7 +306,13 @@ def init_project(
             data = plan.model_dump()
             with (project_dir / PLAN).open("x", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
-            marker.update(plan_id=digest(data), review_mode="multi-agent", creative_review_required=True)
+            # Opt in only on initial creation. Never retrofit an existing frozen project.
+            from lib.visual_preview import preview_stage
+            if first := preview_stage(plan):
+                marker["visual_preview_stage"] = first
+                (project_dir / "previews").mkdir(exist_ok=True)
+            marker.update(plan_id=plan_identity(data, marker), review_mode="multi-agent",
+                          creative_review_required=True)
     elif not marker_path.exists() and not any(project_dir.glob("checkpoint_*.json")):
         from lib.pipeline_loader import get_stage_order, load_pipeline_readonly
 
@@ -804,6 +810,9 @@ def write_checkpoint(
         if (previous.get("status") not in {"awaiting_human", "completed"}
                 or previous.get("artifacts") != artifacts or previous.get("review") != review or not human_approved):
             raise CheckpointValidationError("Approve exactly the submitted work after the human gate")
+    if advancing and stage != "compose" and stage == marker.get("visual_preview_stage"):
+        from lib.visual_preview import require_preview
+        require_preview(project, marker)
     # Do not persist decisions from rejected gate or review transitions.
     if "decision_log" in artifacts and isinstance(artifacts["decision_log"], dict):
         _merge_decision_log(pipeline_dir, project_id, artifacts["decision_log"])

@@ -22,7 +22,7 @@ steps:
     outputs: [monthly_totals]
   - name: visual_test
     goal: Make the two trajectories legible on a phone and show the 120 difference.
-    skills: [code, data]
+    skills: [code, data, feasibility_test]
     inputs: [monthly_totals]
     outputs: [frame_design]
     gate: true

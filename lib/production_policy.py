@@ -296,6 +296,12 @@ def guarded(fn):
                     cp = project / f"checkpoint_{stage}.json"
                     _deny(not cp.is_file() or json.loads(cp.read_text())["status"] != "in_progress",
                           f"work outside active step {stage}")
+                    if marker.get("visual_preview_stage"):
+                        from lib.visual_preview import guard_render
+                        try:
+                            guard_render(project, marker, tool, inputs)
+                        except ValueError as exc:
+                            raise PolicyDenied(str(exc)) from exc
                 rank = tool.name in SELECTORS and inputs.get("operation") == "rank"
                 cost = 0 if rank else tool.estimate_cost(inputs)
                 _deny(cost is None, "unpriced call")

@@ -247,6 +247,10 @@ def start(project, request):
             raise ValueError("Cyclic unit dependency")
         if req.skill:
             packet = skill_packet(req.skill, inputs, technique)
+            if marker.get("visual_preview_stage"):
+                from lib.visual_preview import assignment
+                from lib.production_plan import load_plan
+                packet.update(assignment(project, marker, stage, [req.skill], load_plan(project), unit=True))
             verify = packet["contract"]["verify"]
             revise = packet["contract"]["revise"]
         else:
@@ -255,6 +259,9 @@ def start(project, request):
             inputs = {**definition["dispatch"], **inputs}
             resolve_operation(tool, inputs, [operation])
             validate(definition["inputs"], inputs)
+            if marker.get("visual_preview_stage"):
+                from lib.visual_preview import guard_render
+                guard_render(project, marker, tool, inputs)
             verify = definition["verify"]
             revise = definition["revise"]
         # Hash declared originals and local input paths, never output destinations.

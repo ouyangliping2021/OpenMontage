@@ -5,19 +5,40 @@ stay inside the assignment. The host alone handles planning and checkpoints.
 
 ## Direct the image before scaling up
 
-For original visual storytelling, specify `visual_direction` with three concrete
-strings, `art` (subject, light, material), `camera` (what changes across a shot or
-cut), and `graphics` (what deserves screen space). See the Auto example. For
-visually ambitious work select taste, cinematography, type and feasibility_test
-where useful. Compare a sparse and a dense frame plus a moving test of the hardest
-action before batch rendering. Record the weakest choice, change it and inspect
-the result. Send the decisions to compose through declared inputs.
+For original visual work, write three short decisions in `visual_direction`
+before the first shot. Tie them to this viewer and the core strength. Name the
+subject, light and materials in `art`, the change in attention through a move,
+cut or deliberate hold in `camera`, and the hierarchy and omissions in
+`graphics`. For each distinct setup, adapt those choices in the existing shot
+instructions or generator prompt. Reuse a setup across related shots. Do not
+send the entire review rubric to each image, audio or research task.
 
-New Standard and Pro Auto plans with visual authoring skills receive default
-`visual_tests` even without a custom direction. A direction opts other adaptive
-plans in. The coordinator still supplies project-specific criteria at freeze.
-See [independent reviewer](independent-reviewer.md) for evidence requirements.
-A simple trim does not need a new design or an extra stage.
+New Standard and Pro Auto projects with authored visuals get a
+`visual_preview_stage` in `check`. Prefer a `feasibility_test` in the first
+visual step when making original footage. Otherwise use the scheduled step,
+which may be compose itself. No new stage, model or role is required.
+
+1. After `start` and any required criteria freeze, read `visual_preview`. If
+   needed, make one short, cheap trial in the project's `previews/` folder.
+   Use an absolute output_path with tools. For example, inspect two seconds
+   at low resolution or animate rough blocking locally within permissions.
+   Keep sparse and crowded moments visible. Watch muted at phone width.
+2. Have the host run `python -m lib.production preview ID FILE.yaml` using
+   the actual clip, two distinct in-range seconds and three observations.
+   See [the example](../../examples/production/preview.yaml). If the shot
+   fails, use `decision: revise` and name the smallest fix in `change`.
+   Stop at the existing revision or budget limit. Never relabel a rejected
+   clip. Retest only the affected section.
+3. Once ready, carry the `reuse` notes into production. Check each new setup
+   for drift against the accepted sample. Reuse it for audio-only fixes.
+   Keep the trial file intact, outside renders. A changed file, approved
+   media selection or rejected visual criterion requires a fresh check.
+   Apply the same rule before running custom code outside the tool guard.
+
+The rehearsal is production work. Independent final review still requires
+timed evidence from the actual export. A custom direction can opt Lite or
+Direct into the final checks without adding a rehearsal. See
+[independent reviewer](independent-reviewer.md).
 
 ## Choose the smallest sufficient plan
 

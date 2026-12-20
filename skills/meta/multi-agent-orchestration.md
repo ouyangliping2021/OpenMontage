@@ -94,6 +94,7 @@ request = run.criteria_packet() if run.plan else run.criteria_packet(brief)
 assignment = run.freeze(request, criteria, host=host, coordinator=session_id,
                         designer=designer)  # host is the validated capability report
 # For full, dispatch om-director. For final the EP creates the work and director is None.
+# When visual_preview is requested, the EP records the trial before full rendering.
 run.submit(director, artifacts)
 if run.blind:
     viewing = run.blind_packet()
@@ -122,7 +123,12 @@ write_checkpoint(project.parent, project.name, stage, status, artifacts,
   own acceptance tests.
 * **om-director** reads the assignment's director skill, Layer 3 skills, and
   [creative strategy](creative-strategy.md). Respect the supplied production
-  limits. Ask the EP for missing inputs or consequential choices before
+  limits. Apply the supplied visual direction while planning shots. When
+  visual_preview is needed, send the EP the short clip and observations
+  from [adaptive production](adaptive-production.md) before scaling up.
+  Continue with the accepted choices in the same assignment. Do not include
+  production notes in a blind packet.
+  Ask the EP for missing inputs or consequential choices before
   acting. Produce the declared artifacts including custom deliverables.
   Return the renderer's technical review unchanged. Leave the final
   creative verdict to the independent reviewer. Do not publish externally.

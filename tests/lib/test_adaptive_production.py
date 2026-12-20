@@ -19,6 +19,7 @@ from lib.production_plan import Plan, catalog, load_plan
 from lib.production_policy import PolicyDenied, project_scope
 from tests.contracts.test_phase0_contracts import sample_artifact
 from tests.lib.test_independent_review import TESTS, agent, capabilities, result, save
+from tests.lib.test_visual_preview import rehearse
 from tools.base_tool import BaseTool, ToolResult
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -76,6 +77,9 @@ def test_local_steps_approval_and_frozen_plan(tmp_path):
     art = {"frame_design": {"comparison": "120"}}
     with pytest.raises(Invalid, match="human gate"):
         write_checkpoint(tmp_path, "film", "visual_test", "completed", art, human_approved=True)
+    with pytest.raises(Invalid, match="preview needed"):
+        write_checkpoint(tmp_path, "film", "visual_test", "awaiting_human", art)
+    rehearse(project, "visual_test")
     write_checkpoint(tmp_path, "film", "visual_test", "awaiting_human", art)
     assert next_action(project)["action"] == "wait_for_user"
     with pytest.raises(Invalid):
@@ -263,6 +267,10 @@ def test_dispatch_and_actual_export(tmp_path, level, authored):
     strength["evidence"][0]["at_seconds"] = .4
     checks["technical_probe"]["duration_seconds"] = 1
     director = agent("director") if full else None
+    if authored:
+        with pytest.raises(Invalid, match="preview needed"):
+            run.submit(director, work)
+        rehearse(project, "compose")
     with pytest.raises(Invalid, match="ffprobe"):
         run.submit(director, work)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10",

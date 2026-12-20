@@ -214,7 +214,10 @@ class StageReview:
             "packet": packet, "criteria": criteria, "parents": parents,
         })
         from lib.techniques import choices
-        return {**deepcopy(packet), "criteria": deepcopy(criteria), "skill": self.spec["skill"],
+        # Working notes belong to the director, outside the sealed reviewer and viewer packets.
+        from lib.visual_preview import assignment
+        guidance = assignment(self.project, self.marker, self.stage, self.spec.get("craft", []), self.plan)
+        return {**deepcopy(packet), **guidance, "criteria": deepcopy(criteria), "skill": self.spec["skill"],
                 "techniques": choices(self.spec),
                 "skills": self.spec.get("skills", [self.spec["skill"]]),
                 **{k: self.spec[k] for k in ("craft", "operations", "skill_contracts") if self.spec.get(k)},
@@ -272,8 +275,12 @@ class StageReview:
         _require(not (self.attempt / "submission.json").exists(), "submission already frozen")
         _require(all(k in artifacts for k in self.spec["produces"] if k != "decision_log"),
                  "missing declared stage output")
+        proof = {}
+        if (first := self.marker.get("visual_preview_stage")) and self.stage in (first, "compose"):
+            from lib.visual_preview import require_preview
+            proof["preview_id"] = require_preview(self.project, self.marker)
         _save(self.attempt / "submission.json", {
-            "actor": director, "contract": _digest(contract), "content": _content(artifacts),
+            **proof, "actor": director, "contract": _digest(contract), "content": _content(artifacts),
             "outputs": self._outputs(artifacts, prepare=True),
         })
 
@@ -438,6 +445,10 @@ class StageReview:
         artifacts = checkpoint["artifacts"]
         content = _content(artifacts)
         if self.stage == "compose":
+            if advancing and self.marker.get("visual_preview_stage"):
+                from lib.visual_preview import require_preview
+                _require(submission.get("preview_id") == require_preview(self.project, self.marker),
+                         "visual preview changed")
             check = artifacts["final_review"]["checks"].get("creative_strength")
             _require(check == review["creative_strength"], "creative verdict changed")
             if check.get("return_to"):

@@ -1,4 +1,4 @@
-# Auto 原创视频的视觉验收
+# Auto 原创视频的视觉设计、试片和验收
 
 ## 从一条错误的通过记录说起
 
@@ -23,9 +23,49 @@ visual_direction:
 
 新建的 standard 和 pro 级 Auto 项目只要使用视觉创作类技能，就会获得默认检查。写入上述字段可定制检查，也可让其他 Auto 或 Direct 项目主动启用。既有项目按原冻结记录复验。单纯修剪素材的 Direct 任务和固定流水线保持原流程。
 
-1. 立项时用 `python -m lib.production status 项目名` 查看 `visual_tests`。对高风险动作先试做一个短片段，另看最空、最密的两帧。把试片暴露的问题与修改结论作为声明的输入传给合成。可用的技能有 `taste`、`cinematography`、`type`、`feasibility_test`。
-2. 系统在合成时把三项测试与项目独有的标准一起冻结。观众仅接收匿名媒体和受众描述，不能看到创作目标与测试。
-3. 独立审查者查看实际文件，在 `checks` 中分别提交 `visual_art`、`visual_camera` 和 `visual_graphics`。每个通过项都要给出 `evidence` 和 `samples`，后者为含有 `output_path`、`at_seconds`、`observation` 的数组。美术和镜头各至少给每个版本两个不同时刻，图形至少一个。定位到原始输出路径并使用片内秒数。
-4. 如果只有读得清楚、没有黑帧之类的证据，不能据此断言镜头设计成立。确实失败填 `fail`，缺证据填 `unknown`，并按已有规则退回。程序约束证据是否齐全，具体审美与叙事效果由审查者判断。
+### 在制作中使用这些要求
 
-回归用例见 `tests/lib/test_adaptive_production.py` 中的 `test_dispatch_and_actual_export` 与 `test_direction_handoff_and_legacy_plans`。
+| 时机 | Agent 做什么 | 如何控制返工 |
+| --- | --- | --- |
+| 计划 | 把观众应该看懂的变化写进美术、镜头、图形三项选择 | 让每个选择都能在画面中指出来 |
+| 设计镜头 | 在现有分镜、代码参数或生成提示词里指定视觉焦点、起止机位和文字避让区 | 相同布景复用一套选择，单个 Skill 只接收相关任务 |
+| 试片 | 先做最可能失败的动作，静音缩小看清楚后再扩大制作 | 一次短试验，失败只改这一小段，沿用阶段的返工上限 |
+| 正式制作 | 沿用通过的试片和三条观察，切换新场景时检查光向、视线、字号 | 声音返工可以沿用试片。已验收的独立单元按依赖关系复用 |
+| 成片 | 盲审观众接触匿名媒体，独立审查者核对成片与冻结标准 | 每个通过的视觉项都要提供实际输出路径、时码和画面观察 |
+
+### 最短可执行流程
+
+`python -m lib.production check PLAN.yaml` 返回的 `visual_preview_stage` 是试片所在的已有阶段。新建的 standard 和 pro 级 Auto 原创项目启用这项要求。优先在首次实际制作画面的步骤加入 `feasibility_test`，也可在首个生成或动画步骤执行。没有这些步骤就放在 `compose`。无需单独增加流水线、人工审批或模型调用。Lite 和 Direct 保留原有行为。
+
+执行 `start` 并按原流程冻结必要的验收标准后，查看 `visual_preview`。若状态为 `needed`，就在项目的 `previews/` 下生成一个局部试片。调用工具时用项目内的绝对输出路径。可以用低分辨率代码动画或由关键帧组成的动态草图。仍须遵守项目的素材权限、工具范围和费用上限。
+
+比如，用黑洞片中的两秒潮汐力试镜检查微粒运动。下面的记录仅示范格式，时间和观察需要根据当前工程的真实试片填写。
+
+```yaml
+clip: previews/tide.mp4
+times: [0.16, 1.83]
+observations:
+  art: 人体的白色轮廓与冷色微粒能从暗背景中分开。
+  camera: 人物大小基本稳定，微粒从球形变成细长椭球，能分辨出两侧收拢。
+  graphics: 缩到手机宽度仍能看清变化，术语等动作完成后再出现。
+decision: use
+```
+
+由主控 Agent 记录，命令中的 `ID` 为项目名。示例文件见 [preview.yaml](../examples/production/preview.yaml)。
+
+```bash
+python -m lib.production preview ID preview.yaml
+python -m lib.production status ID --brief
+```
+
+- `revise` 需要填 `change`，说明只改哪一处。退回的文件不能改个名字重新通过，次数计入本阶段限制。组件不会自动启动新的 Agent。
+- `ready` 时后续制作任务可读取 `reuse`，轮询时只返回状态。试片记录不会交给盲审者。
+- `stale` 表示试片丢失或被替换、已批准的素材集合改变，或独立验收退回了视觉项目。重新检查相应片段后再继续。
+
+### 工具边界与最终验收
+
+在项目内调用受管的图片、视频、三维资产生成工具，以及 VideoCompose 的合成、渲染和编码、HyperFrames 的渲染、Blender 动画渲染和 MathAnimate 时，正式制作先查试片再预留费用。试片路径用于小样，仍受工具权限和预算约束。路径不能证明工作量小，主控 Agent 仍需控制实际时长、分辨率和批量。自写程序、直接从 Shell 启动的 FFmpeg 及客户端原生调用由主控 Agent 在启动前执行同样的检查。提交成片时系统仍会核对试片记录。
+
+系统用 ffprobe 和文件摘要核对本地试片及两个时码，无法判断审美，也不能证明 Agent 真的看懂了试片。成片的 `visual_art` 和 `visual_camera` 各需提供每个输出的两个不同时刻，`visual_graphics` 至少一个。每项包括 `evidence` 和 `samples`，后者含有 `output_path`、`at_seconds`、`observation`。缺证据填 `unknown`，失败填 `fail`，按原验收规则退回。
+
+回归用例见 [试片测试](../tests/lib/test_visual_preview.py) 和 [项目交付测试](../tests/lib/test_adaptive_production.py)。
