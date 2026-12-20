@@ -6,6 +6,8 @@ from pathlib import Path
 
 import jsonschema
 
+from schemas.validation import validate as validate_schema
+
 # Successful ToolResult.data fields. The envelope (artifacts, cost_usd, error,
 # from_cache) is separate. Keep provider extensions and original schema constraints.
 _FAMILY = {
@@ -440,7 +442,7 @@ def contract(tool, op):
 
 def validate(schema, value):
     try:
-        jsonschema.validate(value, schema)
+        validate_schema(value, schema)
     except jsonschema.exceptions.ValidationError as exc:
         raise ValueError(f"{exc.json_path}: {exc.message}") from exc
 

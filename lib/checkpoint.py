@@ -14,6 +14,8 @@ from typing import Any, Optional
 
 import jsonschema
 
+from schemas.validation import validate as validate_schema
+
 from lib.production_plan import DYNAMIC, PLAN, Plan, digest, load_plan, manifest_for, step_for
 from schemas.artifacts import ARTIFACT_NAMES, validate_artifact
 
@@ -217,7 +219,7 @@ def validate_checkpoint(checkpoint: dict[str, Any], *, project: Path | None = No
             validate_findings(project, artifacts["evidence_notes"])
 
     try:
-        jsonschema.validate(instance=checkpoint, schema=_load_checkpoint_schema())
+        validate_schema(instance=checkpoint, schema=_load_checkpoint_schema())
     except jsonschema.ValidationError as exc:
         raise CheckpointValidationError(f"Checkpoint failed schema validation: {exc.message}") from exc
 

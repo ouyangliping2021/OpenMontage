@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from collections import Counter
 from contextlib import contextmanager
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,6 +11,7 @@ import subprocess
 import tempfile
 from zipfile import ZipFile
 
+from lib.file_digest import fingerprint
 from lib.checkpoint import CheckpointValidationError
 from lib.material_analysis import INCLUDE, ROLES, analyze_media, classify, transcribe_local
 from lib.production_plan import PLAN, digest, load_plan
@@ -26,14 +26,6 @@ def _write(path: Path, data):
     with tempfile.NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False) as f:
         json.dump(data, f, ensure_ascii=False)
     os.replace(f.name, path)
-
-
-def fingerprint(path):
-    h = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            h.update(block)
-    return h.hexdigest()
 
 
 def _documents(path):

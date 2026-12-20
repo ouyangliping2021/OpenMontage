@@ -14,6 +14,7 @@ import shutil
 from copy import deepcopy
 from pathlib import Path
 
+from lib.file_digest import fingerprint
 from lib.checkpoint import CheckpointValidationError, _enforce_stage_prerequisites
 from lib.pipeline_loader import get_stage_order
 from lib.production_plan import DYNAMIC, PLAN, load_plan, manifest_for
@@ -82,14 +83,6 @@ def _content(artifacts):
     data.get("render_report", {}).pop("decision_log_ref", None)
     data.get("final_review", {}).get("checks", {}).pop("creative_strength", None)
     return data
-
-
-def _file_hash(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 class StageReview:
@@ -255,7 +248,7 @@ class StageReview:
                 except OSError:
                     shutil.copyfile(src, media / alias)
             records[alias] = {"path": output["path"], "duration": output["duration_seconds"],
-                              "sha256": _file_hash(src)}
+                              "sha256": fingerprint(src)}
         return records
 
     def submit(self, director, artifacts):
@@ -295,7 +288,7 @@ class StageReview:
         for alias, item in observations.items():
             output = submission["outputs"][alias]
             media = self.attempt / "media" / alias
-            _require(media.is_file() and _file_hash(media) == output["sha256"], "blind media changed")
+            _require(media.is_file() and fingerprint(media) == output["sha256"], "blind media changed")
             _require(isinstance(item, dict) and _text(item.get("takeaway")) and _text(item.get("observation"))
                      and type(item.get("at_seconds")) in (float, int)
                      and 0 <= item["at_seconds"] < output["duration"], "invalid blind observation or timecode")

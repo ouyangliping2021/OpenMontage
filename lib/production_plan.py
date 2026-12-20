@@ -33,6 +33,13 @@ def catalog() -> dict:
     return yaml.safe_load((REPO_ROOT / "skills/catalog.yaml").read_text(encoding="utf-8"))
 
 
+def skill_contract(key: str) -> dict:
+    """Shared handoff for standalone assignments and planned work."""
+    entry = catalog()[key]
+    return {field: entry[field] for field in
+            ("inputs", "input_fields", "output", "fields", "verify", "revise")}
+
+
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
 
@@ -208,8 +215,7 @@ class Plan(Contract):
                 "human_approval_default": s.gate, "acceptance_challenge": s.goal,
                 "review_focus": [s.goal], "success_criteria": [self.success_test if final else s.goal],
                 "review": review, "blind": final and blind,
-                "skill_contracts": {key: {field: catalog()[key][field]
-                                         for field in ("inputs", "input_fields", "output", "fields", "verify", "revise")} for key in s.skills},
+                "skill_contracts": {key: skill_contract(key) for key in s.skills},
             })
         return {"name": self.mode, "stages": stages, "orchestration": {"mode": "multi-agent"}}
 

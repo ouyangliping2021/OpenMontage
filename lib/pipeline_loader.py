@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import yaml
-import jsonschema
+from schemas.validation import validate
 
 PIPELINE_DEFS_DIR = Path(__file__).resolve().parent.parent / "pipeline_defs"
 SCHEMA_PATH = (
@@ -65,7 +65,7 @@ def load_pipeline(name: str, defs_dir: Optional[Path] = None) -> dict[str, Any]:
         manifest = yaml.safe_load(f)
 
     schema = _load_manifest_schema()
-    jsonschema.validate(instance=manifest, schema=schema)
+    validate(instance=manifest, schema=schema)
 
     return manifest
 

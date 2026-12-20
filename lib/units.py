@@ -6,7 +6,6 @@ automatic retry, stage creation or authority to approve a stage lives here.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -14,11 +13,12 @@ from uuid import uuid4
 
 from pydantic import Field, TypeAdapter
 
+from lib.file_digest import fingerprint
 from lib.checkpoint import CheckpointValidationError, get_next_stage
 from lib.techniques import choices, resolve
 from lib.execution_limits import ProductionPaused, _entries, _event, _journal, _limits, check_start
 from lib.operation_contracts import contract, operation as resolve_operation, validate, validate_result
-from lib.production_plan import Contract, Name, Text, catalog, digest, step_for
+from lib.production_plan import Contract, Name, Text, catalog, digest, skill_contract, step_for
 
 
 class Request(Contract):
@@ -59,7 +59,7 @@ def skill_packet(key, inputs, technique=None):
     validate({"type": "object", "required": entry["input_fields"],
               "properties": {k: {"not": {"enum": [None, ""]}} for k in entry["input_fields"]}}, inputs)
     packet = {"skill": key, "guide": "skills/" + entry["skill"] + ".md", "inputs": inputs,
-            "contract": {k: entry[k] for k in ("use", "inputs", "input_fields", "output", "verify", "revise", "fields")},
+            "contract": {"use": entry["use"], **skill_contract(key)},
             "requires": entry.get("requires"), "tools": entry.get("tools", [])}
     if technique:
         item = resolve(key, technique)
@@ -110,11 +110,7 @@ def _hashes(files):
         file = Path(path).resolve()
         if not file.is_file() or not file.stat().st_size:
             raise ValueError(f"Missing or empty file {path}")
-        h = hashlib.sha256()
-        with file.open("rb") as stream:
-            for block in iter(lambda: stream.read(1024 * 1024), b""):
-                h.update(block)
-        result[str(file)] = h.hexdigest()
+        result[str(file)] = fingerprint(file)
     return result
 
 
