@@ -1,0 +1,244 @@
+{
+  "mode": "auto",
+  "runtime": "ffmpeg",
+  "method": "code_only",
+  "sha256": "ce2691048ff014ac8d00da34dd62fe7f8a400b3130bef7b1578021451fa2b0f9",
+  "openmontage": "8287ba7",
+  "artifacts": {
+    "render_report": {
+      "version": "1.0",
+      "outputs": [
+        {
+          "path": "renders/eclipse.mp4",
+          "format": "mp4",
+          "codec": "h264",
+          "resolution": "1920x1080",
+          "duration_seconds": 128.0,
+          "audio_codec": "aac",
+          "fps": 24,
+          "file_size_bytes": 88448583
+        }
+      ],
+      "render_grammar": "animation-first",
+      "verification_notes": [
+        "FFmpeg 完整解码 3072 帧，逐秒样帧与分段完整音频，无实时同步回放。",
+        "41 条字幕与 36 句台词去标点核对，按时间排序无重叠。核查灯光、潮汐微粒与穿越时刻的密集样帧。",
+        "音频响度 -14.8 LUFS，真峰值 -2.1 dBTP。25.96–26.25、77.75–78.25、112.13–112.83 秒为信号消失、质量切换和终局的有意暗转场。"
+      ]
+    },
+    "final_review": {
+      "version": "1.0",
+      "output_path": "renders/eclipse.mp4",
+      "status": "pass",
+      "checks": {
+        "technical_probe": {
+          "valid_container": true,
+          "duration_seconds": 128,
+          "resolution": "1920x1080",
+          "fps": 24,
+          "has_audio": true,
+          "codec": "h264",
+          "file_size_bytes": 88448583,
+          "issues": []
+        },
+        "visual_spotcheck": {
+          "frames_sampled": 128,
+          "black_frames_detected": true,
+          "broken_overlays": false,
+          "missing_assets": false,
+          "unreadable_text": false,
+          "issues": []
+        },
+        "audio_spotcheck": {
+          "narration_present": true,
+          "music_present": true,
+          "unexpected_silence": false,
+          "clipping_detected": false,
+          "mix_intelligible": true,
+          "issues": []
+        },
+        "promise_preservation": {
+          "delivery_promise_honored": true,
+          "renderer_family_used": "animation-first",
+          "render_runtime_used": "ffmpeg",
+          "runtime_swap_detected": false,
+          "runtime_swap_check": "ok — C++ 和 Skia 逐帧绘制，FFmpeg 合成编码。",
+          "silent_downgrade_detected": false,
+          "issues": []
+        },
+        "subtitle_check": {
+          "subtitles_expected": true,
+          "subtitles_present": true,
+          "coverage_ratio": 1.0,
+          "timing_drift_detected": false,
+          "issues": []
+        },
+        "creative_strength": {
+          "core_strength": "同一盏每秒闪一次的信号灯，远方看到它慢下来、变红、消失，回到坠落者身边却仍在按时闪烁。",
+          "success_test": "观众能解释两个视角为何不同、头脚受力差如何致命，以及大黑洞为何能先越界后被撕裂。",
+          "verdict": "holds",
+          "reason": "灯的反切和接收光弧解释到达延迟，重复使用同一粒球显出两种质量下的受力差异。",
+          "evidence": [
+            {
+              "output_path": "renders/eclipse.mp4",
+              "at_seconds": 22.5,
+              "observation": "远方最后一闪变成暗红。"
+            },
+            {
+              "output_path": "renders/eclipse.mp4",
+              "at_seconds": 29.58,
+              "observation": "面罩旁蓝灯距上次亮起正好一秒。"
+            },
+            {
+              "output_path": "renders/eclipse.mp4",
+              "at_seconds": 75.5,
+              "observation": "界外粒球和人体拉成细条。"
+            },
+            {
+              "output_path": "renders/eclipse.mp4",
+              "at_seconds": 92.58,
+              "observation": "大黑洞的视界线已在头顶，肩灯继续闪。"
+            }
+          ]
+        }
+      },
+      "recommended_action": "present_to_user"
+    }
+  },
+  "blind": {
+    "clip-01.mp4": {
+      "takeaway": "掉向黑洞时，我肩上的灯照常每秒闪一次，远方的人却越等越久，只能收到我越过事件视界前发出的光。小黑洞的潮汐力会提前把我撕碎，超大黑洞可能让我安然越界，但再往里也逃不过。",
+      "at_seconds": 32,
+      "observation": "14～24秒，铃声越来越轻、间隔拉长，光点变红消失，我以为灯灭了。到32秒听见熟悉的铃声、看见肩灯又亮，才明白两边经历不同。35～41秒说光要从更深处爬出来，我仍不明白为什么会变红。68～76秒微粒球拉成细条，头脚受力不同一下就看懂了。91～94秒金线从人身边掠过，几声铃听起来一样，我没认出“刚才那一闪”具体是哪次。听完八段原速音频，看完每秒一帧的全程样帧及六组加密抽帧，短闪和声画同步难以确判。"
+    }
+  },
+  "review": {
+    "packet_id": "c66030f049ddfd390573457d0d5de225e2c4c2a96139cbe30bebca9ba94271ef",
+    "decision": "pass",
+    "checks": {
+      "manifest": {
+        "result": "pass",
+        "evidence": "独立探测原片为128秒、1920×1080、24帧/秒、3072帧、H.264及48 kHz立体声AAC。按逐镜调度、静音缩看、科学性和音画完整性验收。包内记录本机代码绘制及FFmpeg合成，成片本身无法独证成本和素材来源。"
+      },
+      "signal": {
+        "result": "pass",
+        "evidence": "原片13.71、15.71、18.92、22.50秒四次亮峰间隔递增，青白转暗红，铃声降低，23.5秒光点隐没。28.58至32.58秒肩灯连续五次亮起，与约880 Hz铃声同拍。"
+      },
+      "physics": {
+        "result": "pass",
+        "evidence": "43至48秒边界与气盘分开示意。10倍太阳质量时脚朝下，65至76秒微粒纵伸横缩，人在界外消散。400万倍时视界半径约1181万公里，粒球近圆，人完整过界。102至106秒向外光仍向中心移，111秒人消散，117秒承认中心未知。"
+      },
+      "sound": {
+        "result": "pass",
+        "evidence": "听完八段原速音频。0.6秒亮铃，19至23秒铃声渐低，74秒扫声下仍听清撕碎，119至124秒收句完整。普通话偶有生硬断词，简体字幕可辨。原片真峰值−2.1 dBFS。画面按每秒一帧及六段密采、关键闪光逐帧核查，未连续实时联播。"
+      },
+      "visual_art": {
+        "result": "pass",
+        "evidence": "暖色侧光与冷色肩灯区分明确。暗场灯座细节较弱，服装磨损不明显。",
+        "samples": [
+          {
+            "output_path": "renders/eclipse.mp4",
+            "at_seconds": 4.5,
+            "observation": "面罩映出弯曲亮盘，右肩轮廓光将人物从星海中分离。"
+          },
+          {
+            "output_path": "renders/eclipse.mp4",
+            "at_seconds": 27.5,
+            "observation": "灯座沉进黑色，仍能凭护栅及面罩边缘认出近景。"
+          }
+        ]
+      },
+      "visual_camera": {
+        "result": "pass",
+        "evidence": "远方观察切回肩灯建立两种时间经验。接收者视角明确，坠落者主要靠贴身外景呈现。",
+        "samples": [
+          {
+            "output_path": "renders/eclipse.mp4",
+            "at_seconds": 23.5,
+            "observation": "极远景停在黑色弧边，原有红点消失。"
+          },
+          {
+            "output_path": "renders/eclipse.mp4",
+            "at_seconds": 28.58,
+            "observation": "反切肩灯特写，蓝光照亮护栅，随后拉开露出面罩。"
+          }
+        ]
+      },
+      "visual_graphics": {
+        "result": "pass",
+        "evidence": "390像素宽静音看，接收刻度略小，仍能辨出间隔变宽。粒球变形不依赖文字。无常驻仪表。",
+        "samples": [
+          {
+            "output_path": "renders/eclipse.mp4",
+            "at_seconds": 104.5,
+            "observation": "发光位置竖线和中心方向夹住移动光弧，字幕在下方。顶部文字略重复。"
+          }
+        ]
+      }
+    },
+    "counterevidence": "重点查找停钟错觉和越界跳拍。91.58、92.58、93.58秒均亮灯，金线在人物处断开，确实难锁定越界瞬间，但可看清越界前后节拍未变。红移原因只做定性示意。",
+    "comparison": {
+      "clip-01.mp4": "盲看者复述了两种时间经验及两种结局。其对红移成因和具体过界一闪的疑问成立，未妨碍识别信号间隔和潮汐差异。"
+    },
+    "creative_strength": {
+      "core_strength": "同一盏每秒闪一次的信号灯，远方看到它慢下来、变红、消失，回到坠落者身边却仍在按时闪烁。",
+      "success_test": "观众能解释两个视角为何不同、头脚受力差如何致命，以及大黑洞为何能先越界后被撕裂。",
+      "verdict": "holds",
+      "reason": "灯的反切和接收光弧解释到达延迟，重复使用同一粒球显出两种质量下的受力差异。",
+      "evidence": [
+        {
+          "output_path": "renders/eclipse.mp4",
+          "at_seconds": 22.5,
+          "observation": "远方最后一闪变成暗红。"
+        },
+        {
+          "output_path": "renders/eclipse.mp4",
+          "at_seconds": 29.58,
+          "observation": "面罩旁蓝灯距上次亮起正好一秒。"
+        },
+        {
+          "output_path": "renders/eclipse.mp4",
+          "at_seconds": 75.5,
+          "observation": "界外粒球和人体拉成细条。"
+        },
+        {
+          "output_path": "renders/eclipse.mp4",
+          "at_seconds": 92.58,
+          "observation": "大黑洞的视界线已在头顶，肩灯继续闪。"
+        }
+      ]
+    }
+  },
+  "tests": {
+    "signal": {
+      "test": "同一盏灯在外部观测时光信号间隔变长、转红变暗，回到落下者身旁恢复计时。",
+      "failure": "误导观众认为自身时钟停止或远方目睹穿越。",
+      "evidence": "指出前后声画的节拍与颜色及转换机位。"
+    },
+    "physics": {
+      "test": "看清光的单向边界、潮汐纵向拉伸及横向压缩。对比两种质量下能否先活着过界，最终人无法生还。",
+      "failure": "将气盘与事件视界混同、头脚方向错误、把中心未知说成已知。",
+      "evidence": "核对两种质量、过界、微粒、结局和内侧光路。"
+    },
+    "sound": {
+      "test": "普通话、简体字幕、声音设计、16:9 1080p 连续原创动画，声音不盖住旁白。",
+      "failure": "明显错读或错字扭曲事实、剪辑截断声音、镜头冻结或字幕遮挡。",
+      "evidence": "片首、远方听感、动作段和片尾给出具体时码及采样限制。"
+    },
+    "visual_art": {
+      "test": "让一盏小灯、磨损的舱外服与弯曲星海共享有方向的光。眼前的细节和天体的尺度要能互相衬托。",
+      "failure": "Generic interchangeable scenery, inconsistent light or scale, or a weak focal subject.",
+      "evidence": "Inspect the weakest frame as well as the hero treatment. Describe light, scale and depth."
+    },
+    "visual_camera": {
+      "test": "用肩灯和面罩作匹配剪辑，以近景、主观镜头和极远景建立距离，机位的切换揭示两种时间经验。",
+      "failure": "Repeated layout or arbitrary moves substitute for development, or cuts lose orientation.",
+      "evidence": "Trace attention across a transition or continuous action using two distinct times."
+    },
+    "visual_graphics": {
+      "test": "静音看也能跟随信号和头脚变化，字只承担术语、量级和字幕。禁用常驻仪表、重复角标和等分双栏。",
+      "failure": "Labels or controls compete with the action, repeat the narration, or hide the point.",
+      "evidence": "Inspect the busiest moment at reduced size. For unlabelled footage explain the visual cue."
+    }
+  }
+}
