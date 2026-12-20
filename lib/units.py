@@ -295,7 +295,7 @@ def _submit(project, stage, row, output, files, **info):
         rows = _current(db, stage)
         if rows[row["unit"]] != row or _states(rows)[row["unit"]] != "working":
             raise ValueError("Superseded attempt or changed input")
-        record = _record(db, row, state="review", output=output, files=hashes,
+        record = _record(db, row, state="review", review_id=uuid4().hex, output=output, files=hashes,
                          hashes={**row["hashes"], **hashes}, **info)
     return review_packet(record)
 
@@ -304,6 +304,10 @@ def review_packet(row):
     # Do not send revision history, production dialogue or creator identity.
     packet = {k: row[k] for k in ("stage", "unit", "revision", "skill", "tool", "operation",
                                  "inputs", "output", "files", "verify")}
+    # New submissions have an opaque identity, even with identical text in two
+    # projects. Preserve the original digest for in-flight legacy submissions.
+    if "review_id" in row:
+        packet["review_id"] = row["review_id"]
     if row.get("technique"):
         packet["technique"] = row["technique"]
     return {**packet, "receipt": digest(packet)}

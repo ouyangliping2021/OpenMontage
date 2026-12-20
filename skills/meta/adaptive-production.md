@@ -97,6 +97,8 @@ Afterwards call `settle(project, key, tokens=actual, cost=actual_usd)` when know
 Supply only reported fields. Optional `model`, `input_tokens`, `cached_input_tokens`,
 `output_tokens`, `image_tokens` and `audio_tokens` can overlap. Use the provider total for `tokens`.
 Use `python -m lib.production usage ID --details` to reconcile holds and receipts.
+If a charge arrives later, use its original `reservation_id` to settle only
+the missing total. Never dispatch the task again to recover a receipt.
 Use `status ID --brief` for polling only. Read full status before dispatch.
 Keep estimates if interrupted or unreported. Do not count registered tool
 execution twice. Report unmetered host usage separately. For hard token limits

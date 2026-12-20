@@ -183,7 +183,7 @@ def authorize_extension(project, stage, *, user_decision, **extra):
 
 def reserve(project, stage, *, cost=0., tokens=0, label="host", task_id=None, attempt=1):
     """Reserve before a tool or delegated call. Keep reservations on interruption."""
-    if type(tokens) is not int or tokens < 0 or not math.isfinite(cost) or cost < 0:
+    if type(tokens) is not int or tokens < 0 or type(cost) not in (int, float) or not math.isfinite(cost) or cost < 0:
         raise ValueError("Invalid usage")
     if task_id is not None and (not isinstance(task_id, str) or not task_id.strip()):
         raise ValueError("Invalid task ID")
@@ -194,6 +194,11 @@ def reserve(project, stage, *, cost=0., tokens=0, label="host", task_id=None, at
     key = uuid4().hex
     with _journal(project) as db:
         grants = _entries(db, "grant")
+        if not isinstance(stage, str) or not stage or "/" in stage or "\\" in stage:
+            raise ValueError("Invalid stage")
+        checkpoint = project / f"checkpoint_{stage}.json"
+        if checkpoint.is_file() and json.loads(checkpoint.read_text()).get("status") == "awaiting_human":
+            raise ProductionPaused(f"{stage} awaiting human approval")
         if task_id and any(row.get("task_id") == task_id and row["stage"] == stage
                            and row.get("attempt") == attempt for row in _entries(db, "usage")):
             raise ProductionPaused("Task attempt already reserved. Check its result before retrying")
@@ -212,16 +217,17 @@ def reserve(project, stage, *, cost=0., tokens=0, label="host", task_id=None, at
 
 def settle(project, key, *, cost=None, tokens=None, model=None, input_tokens=None,
            cached_input_tokens=None, output_tokens=None, audio_tokens=None, image_tokens=None):
-    """Replace a reservation once with actual usage."""
+    """Record each reported total once. Retain outstanding holds for late receipts."""
     with _journal(project) as db:
         row = db.execute("SELECT payload FROM events WHERE kind='usage' AND id=?", (key,)).fetchone()
         if not row:
             raise ValueError("Unknown reservation")
         usage = json.loads(row[0])
-        if usage.get("settled"):
+        if (usage.get("settled") or cost is not None and "actual_cost_usd" in usage
+                or tokens is not None and "actual_tokens" in usage):
             raise ValueError("Already settled")
         if cost is not None:
-            if not math.isfinite(cost) or cost < 0:
+            if type(cost) not in (int, float) or not math.isfinite(cost) or cost < 0:
                 raise ValueError("Invalid cost")
             usage["cost"] = usage["actual_cost_usd"] = cost
         if tokens is not None:
@@ -234,15 +240,27 @@ def settle(project, key, *, cost=None, tokens=None, model=None, input_tokens=Non
             usage["model"] = model
         # The provider's total is authoritative. Cache and modality counters
         # can overlap input/output and must never be added to that total.
-        for field, count in {"input_tokens": input_tokens, "cached_input_tokens": cached_input_tokens,
-                             "output_tokens": output_tokens, "audio_tokens": audio_tokens,
-                             "image_tokens": image_tokens}.items():
+        components = {"input_tokens": input_tokens, "cached_input_tokens": cached_input_tokens,
+                      "output_tokens": output_tokens, "audio_tokens": audio_tokens,
+                      "image_tokens": image_tokens}
+        for field, count in components.items():
             if count is not None:
                 if type(count) is not int or count < 0:
                     raise ValueError(f"Invalid {field}")
+                if field in usage and usage[field] != count:
+                    raise ValueError(f"Conflicting {field}")
                 usage[field] = count
-        usage["settled"] = True
+        lower_bound = max(usage.get(field, 0) for field in components)
+        if "actual_tokens" in usage and usage["actual_tokens"] < lower_bound:
+            raise ValueError("Total smaller than a reported token component")
+        usage["tokens"] = max(usage["tokens"], lower_bound)
+        usage["settled"] = (
+            ("actual_cost_usd" in usage or usage["cost"] == 0)
+            and ("actual_tokens" in usage or usage["tokens"] == 0)
+            and ("actual_cost_usd" in usage or "actual_tokens" in usage)
+        )
         db.execute("UPDATE events SET payload=? WHERE id=?", (json.dumps(usage), key))
+
 
 def usage_report(project: Path, *, details=False):
     """Expose held budget separately from reported usage, even after a stop."""
@@ -251,7 +269,8 @@ def usage_report(project: Path, *, details=False):
     rows = []
     if (project / "execution.sqlite3").exists():
         with _journal(project, readonly=True) as db:
-            rows = _entries(db, "usage")
+            rows = [{**json.loads(payload), "reservation_id": key} for key, payload in db.execute(
+                "SELECT id, payload FROM events WHERE kind='usage' ORDER BY rowid")]
     stages = {}
     for row in rows:
         stages.setdefault(row["stage"], []).append(row)

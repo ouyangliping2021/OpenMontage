@@ -242,20 +242,33 @@ def describe(project, identity, text, *, suggestion=None):
     return row
 
 
+def _transcription_key(model):
+    # A model can be replaced in place. Include the inference settings and
+    # relevant local files without writing their paths into the media index.
+    folder = Path(model).resolve()
+    files = ("model.bin", "config.json", "tokenizer.json", "preprocessor_config.json",
+             "vocabulary.txt", "vocabulary.json")
+    return digest(["faster-whisper:cpu:int8:vad:v1", str(folder),
+                   {f: fingerprint(folder / f) for f in files if (folder / f).is_file()}])
+
+
 def transcribe(project, identity, model):
     """Store timecoded speech locally, with reuse across rescans."""
     entry = next((e for e in inventory(project) if e["id"] == identity), None)
     if not entry or not entry.get("features", {}).get("has_audio"):
         raise ValueError("Expected an audio stream")
     _, data = _resolve(project, identity)
-    if data.get("parts"):
+    key = _transcription_key(model)
+    if data.get("parts") and data.get("transcription_key") == key:
         return len(data["parts"])
     parts = transcribe_local(Path(entry["path"]), Path(model))
     if not parts:
         raise ValueError("No speech detected")
     with _exclusive(project):
         path, data = _resolve(project, identity)
-        _write(path, {**data, "parts": parts})
+        if data.get("parts") and data["parts"] != parts:
+            _retire_changed_inputs(project, {identity})
+        _write(path, {**data, "parts": parts, "transcription_key": key})
     index_materials(project)
     return len(parts)
 
@@ -336,7 +349,7 @@ def _resolve_entry(project, entry, *, allow_excluded=False):
     if entry.get("role") == "invalid" or entry.get("role") == "excluded" and not allow_excluded:
         raise CheckpointValidationError("Material unavailable for use")
     path = (project / entry["cache"]).resolve()
-    if not path.is_relative_to((project / ".materials").resolve()):
+    if (project / ".materials").is_symlink() or not path.is_relative_to(project.resolve() / ".materials"):
         raise ValueError("Invalid cache reference")
     return path, json.loads(path.read_text(encoding="utf-8"))
 
@@ -356,9 +369,25 @@ def annotate(project, identity, notes):
         _write(path, {**data, "notes": notes})
 
 
+def _catalog_version(project):
+    # Every writer atomically replaces materials.json. A batch must not pass
+    # after a concurrent decision has revoked access to one of its inputs.
+    try:
+        stat = (project / "materials.json").stat()
+    except FileNotFoundError:
+        return None
+    return stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_size
+
+
+def _require_current(project, version):
+    if _catalog_version(project) != version:
+        raise CheckpointValidationError("Material decisions changed during verification. Retry with the current index")
+
+
 def validate_findings(project, notes):
     plan = load_plan(project)
     sources = {}
+    version = _catalog_version(project)
     entries = {item["id"]: item for item in inventory(project)}
     rows = notes.get("findings") if isinstance(notes, dict) else None
     if not isinstance(rows, list) or not rows:
@@ -379,6 +408,7 @@ def validate_findings(project, notes):
             data = sources[row["source"]]
             if "parts" in data and not any(p["locator"] == row["locator"] for p in data["parts"]):
                 raise CheckpointValidationError("Unknown document locator")
+    _require_current(project, version)
 
 
 def inspection_packet(project, identity):
@@ -402,6 +432,7 @@ def verify_materials(project, plan):
     """Configured, required roles must be present before final submission."""
     if not plan.materials and not plan.material_needs:
         return
+    version = _catalog_version(project)
     entries = inventory(project)
     gaps = _summary(entries, plan)["gaps"]
     if gaps:
@@ -409,12 +440,14 @@ def verify_materials(project, plan):
     for entry in entries:
         if entry.get("confirmed") and entry.get("role") in INCLUDE:
             _resolve_entry(project, entry)
+    _require_current(project, version)
 
 
 def check_media_inputs(project, name, inputs):
     """Never substitute reference, pending or excluded media for approved footage."""
     if not (project / "materials.json").exists():
         return
+    version = _catalog_version(project)
     entries = {str(Path(p).resolve()): row for row in inventory(project)
                for p in [row["path"], *row.get("aliases", [])]}
     inspect_only = name in {"audio_probe", "frame_sampler", "scene_detect", "transcriber", "video_analyzer"}
@@ -439,3 +472,4 @@ def check_media_inputs(project, name, inputs):
                 if not path.is_file() or fingerprint(path) != row["id"]:
                     raise PermissionError("Changed material. Refresh before use")
     visit(inputs)
+    _require_current(project, version)
