@@ -87,10 +87,13 @@ def _remaining(limits, meter, grants, created):
     }
 
 
-def _reason(project, stage, limits, failures, grants, remaining, *, new_round=False):
+def _reason(project, stage, limits, failures, grants, remaining, *, new_round=False, finishing=False):
     for key in ("minutes", "tokens", "calls", "cost"):
-        if remaining[key] is not None and (remaining[key] < 0 or remaining[key] == 0 and key != "cost"):
-            return f"{key} limit reached"
+        if remaining[key] is None or remaining[key] > 0:
+            continue
+        if remaining[key] == 0 and (key == "cost" or finishing and key in {"tokens", "calls"}):
+            continue
+        return f"{key} limit reached"
 
     current = [f for f in failures if f["stage"] == stage]
     counts = Counter((f["stage"], f["target"]) for f in failures if f["target"] and f["target"] != f["stage"])
@@ -118,7 +121,7 @@ def _reason(project, stage, limits, failures, grants, remaining, *, new_round=Fa
     return None
 
 
-def status(project: Path, stage: str, *, new_round=False) -> dict:
+def status(project: Path, stage: str, *, new_round=False, finishing=False) -> dict:
     marker = json.loads((project / "project.json").read_text())
     limits = _limits(project, marker)
     if (project / "execution.sqlite3").exists():
@@ -128,7 +131,7 @@ def status(project: Path, stage: str, *, new_round=False) -> dict:
     else:
         failures, grants, meter = [], [], {"calls": 0, "tokens": 0, "cost_usd": 0}
     remaining = _remaining(limits, meter, grants, marker["created_at"])
-    reason = _reason(project, stage, limits, failures, grants, remaining, new_round=new_round)
+    reason = _reason(project, stage, limits, failures, grants, remaining, new_round=new_round, finishing=finishing)
     return {**meter, "remaining": remaining, "failures": len(failures),
             "send_backs": sum(bool(f["target"]) and f["target"] != f["stage"] for f in failures),
             "paused": reason}
@@ -141,20 +144,14 @@ def check_start(project: Path, stage: str, *, resume=False, new_round=False):
     marker = json.loads(path.read_text())
     if marker.get("review_mode") != "multi-agent" or not (marker.get("plan_id") or marker.get("enforce_limits")):
         return
-    if not resume:
-        cp = project / f"checkpoint_{stage}.json"
-        if cp.is_file() and json.loads(cp.read_text()).get("status") == "awaiting_human":
-            # A user may request a revision at this gate. A disputed verdict
-            # still requires a fresh review, never silent approval.
-            if not new_round:
-                raise ProductionPaused(f"{stage} awaiting human approval")
-    reason = status(project, stage, new_round=new_round)["paused"]
-    # The last permitted call can still be submitted and checkpointed. No
-    # new reservation may be made, including on a resumed stage.
-    if resume and reason in {"tokens limit reached", "calls limit reached"}:
-        cp = project / f"checkpoint_{stage}.json"
-        if cp.is_file() and json.loads(cp.read_text()).get("status") in {"in_progress", "awaiting_human"}:
-            return
+    cp = project / f"checkpoint_{stage}.json"
+    state = json.loads(cp.read_text()).get("status") if cp.is_file() else None
+    if not resume and not new_round and state == "awaiting_human":
+        raise ProductionPaused(f"{stage} awaiting human approval")
+    # Saving the last permitted result is allowed. Overruns, time limits and
+    # review stops still apply even when the call count is exactly exhausted.
+    finishing = resume and state in {"in_progress", "awaiting_human"}
+    reason = status(project, stage, new_round=new_round, finishing=finishing)["paused"]
     if reason:
         raise ProductionPaused(reason)
 
@@ -184,15 +181,22 @@ def authorize_extension(project, stage, *, user_decision, **extra):
                                         "decision": user_decision, "time": time.time()})
 
 
-def reserve(project, stage, *, cost=0., tokens=0, label="host"):
+def reserve(project, stage, *, cost=0., tokens=0, label="host", task_id=None, attempt=1):
     """Reserve before a tool or delegated call. Keep reservations on interruption."""
     if type(tokens) is not int or tokens < 0 or not math.isfinite(cost) or cost < 0:
         raise ValueError("Invalid usage")
+    if task_id is not None and (not isinstance(task_id, str) or not task_id.strip()):
+        raise ValueError("Invalid task ID")
+    if type(attempt) is not int or attempt < 1:
+        raise ValueError("Invalid attempt")
     marker = json.loads((project / "project.json").read_text())
     limits = _limits(project, marker)
     key = uuid4().hex
     with _journal(project) as db:
         grants = _entries(db, "grant")
+        if task_id and any(row.get("task_id") == task_id and row["stage"] == stage
+                           and row.get("attempt") == attempt for row in _entries(db, "usage")):
+            raise ProductionPaused("Task attempt already reserved. Check its result before retrying")
         remaining = _remaining(limits, _meter(db), grants, marker["created_at"])
         reason = _reason(project, stage, limits, _entries(db, "failure"), grants, remaining)
         if label == "om-arbiter" and reason and "requires arbitration" in reason:
@@ -200,11 +204,14 @@ def reserve(project, stage, *, cost=0., tokens=0, label="host"):
             reason = None
         if reason or cost > remaining["cost"] or remaining["tokens"] is not None and tokens > remaining["tokens"]:
             raise ProductionPaused(reason or "Estimated call exceeds remaining budget")
-        _event(db, key, "usage", {"tokens": tokens, "cost": cost, "label": label, "stage": stage})
+        _event(db, key, "usage", {"tokens": tokens, "cost": cost, "label": label, "stage": stage,
+                                  "reserved_tokens": tokens, "reserved_cost_usd": cost,
+                                  "task_id": task_id, "attempt": attempt})
     return key
 
 
-def settle(project, key, *, cost=None, tokens=None):
+def settle(project, key, *, cost=None, tokens=None, model=None, input_tokens=None,
+           cached_input_tokens=None, output_tokens=None, audio_tokens=None, image_tokens=None):
     """Replace a reservation once with actual usage."""
     with _journal(project) as db:
         row = db.execute("SELECT payload FROM events WHERE kind='usage' AND id=?", (key,)).fetchone()
@@ -216,10 +223,55 @@ def settle(project, key, *, cost=None, tokens=None):
         if cost is not None:
             if not math.isfinite(cost) or cost < 0:
                 raise ValueError("Invalid cost")
-            usage["cost"] = cost
+            usage["cost"] = usage["actual_cost_usd"] = cost
         if tokens is not None:
             if type(tokens) is not int or tokens < 0:
                 raise ValueError("Invalid token count")
-            usage["tokens"] = tokens
+            usage["tokens"] = usage["actual_tokens"] = tokens
+        if model is not None:
+            if not isinstance(model, str) or not model.strip():
+                raise ValueError("Invalid model")
+            usage["model"] = model
+        # The provider's total is authoritative. Cache and modality counters
+        # can overlap input/output and must never be added to that total.
+        for field, count in {"input_tokens": input_tokens, "cached_input_tokens": cached_input_tokens,
+                             "output_tokens": output_tokens, "audio_tokens": audio_tokens,
+                             "image_tokens": image_tokens}.items():
+            if count is not None:
+                if type(count) is not int or count < 0:
+                    raise ValueError(f"Invalid {field}")
+                usage[field] = count
         usage["settled"] = True
         db.execute("UPDATE events SET payload=? WHERE id=?", (json.dumps(usage), key))
+
+def usage_report(project: Path, *, details=False):
+    """Expose held budget separately from reported usage, even after a stop."""
+    if not (project / "project.json").is_file():
+        raise ValueError("Unknown project")
+    rows = []
+    if (project / "execution.sqlite3").exists():
+        with _journal(project, readonly=True) as db:
+            rows = _entries(db, "usage")
+    stages = {}
+    for row in rows:
+        stages.setdefault(row["stage"], []).append(row)
+
+    def summarize(calls):
+        def known_total(field):
+            values = [c[field] for c in calls if field in c]
+            return round(sum(values), 8) if values else None
+
+        return {"calls": len(calls), "unsettled": sum(not c.get("settled") for c in calls),
+                "budget_tokens": sum(c["tokens"] for c in calls),
+                "budget_cost_usd": round(sum(c["cost"] for c in calls), 8),
+                "reported_tokens": known_total("actual_tokens"),
+                "reported_cost_usd": known_total("actual_cost_usd"),
+                "unknown_tokens_calls": sum("actual_tokens" not in c for c in calls),
+                "unknown_cost_calls": sum("actual_cost_usd" not in c for c in calls)}
+
+    report = {**summarize(rows), "stages": {s: summarize(calls) for s, calls in stages.items()}}
+    if details:
+        report["receipts"] = [{**row, "settled": bool(row.get("settled")),
+                               "actual_tokens": row.get("actual_tokens"),
+                               "actual_cost_usd": row.get("actual_cost_usd")} for row in rows]
+    return report

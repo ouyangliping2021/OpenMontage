@@ -309,7 +309,10 @@ def guarded(fn):
             finally:
                 _depth.reset(token)
             if reservation and (result.success or result.cost_usd):
-                settle(project, reservation, cost=0 if result.from_cache else result.cost_usd or cost)
+                # A tool's default zero is ambiguous if its quote was positive.
+                # Hold the quote until a receipt exists, without reporting it as actual.
+                actual = 0 if result.from_cache else result.cost_usd
+                settle(project, reservation, cost=None if cost and not actual and not result.from_cache else actual)
             if scoped_contract and result.success:
                 validate_result(scoped_contract, result.data, result.artifacts)
             return result

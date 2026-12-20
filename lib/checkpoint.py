@@ -186,15 +186,19 @@ def validate_checkpoint(checkpoint: dict[str, Any], *, project: Path | None = No
     Uses pipeline_type (if present) to resolve the valid stage list.
     Falls back to ALL_KNOWN_STAGES when pipeline_type is absent.
     """
+    _validate_checkpoint(checkpoint, project)
+
+
+def _validate_checkpoint(checkpoint, project, specs=None):
     stage = checkpoint.get("stage")
     status = checkpoint.get("status")
     artifacts = checkpoint.get("artifacts")
     pipeline_type = checkpoint.get("pipeline_type")
 
-    valid_stages = (
-        set(get_pipeline_stages(pipeline_type, project)) if pipeline_type
-        else ALL_KNOWN_STAGES
-    )
+    if specs is None:
+        valid_stages = set(get_pipeline_stages(pipeline_type, project)) if pipeline_type else ALL_KNOWN_STAGES
+    else:
+        valid_stages = specs.keys()
 
     if not isinstance(stage, str) or stage not in valid_stages:
         raise CheckpointValidationError(
@@ -208,7 +212,7 @@ def validate_checkpoint(checkpoint: dict[str, Any], *, project: Path | None = No
 
     _validate_artifacts_for_stage(stage, status, artifacts, dynamic=pipeline_type in DYNAMIC)
     if pipeline_type in DYNAMIC and status in {"completed", "awaiting_human"}:
-        spec = step_for(project, pipeline_type, stage)
+        spec = specs[stage] if specs else step_for(project, pipeline_type, stage)
         if set(artifacts) - set(spec["produces"]) - {"decision_log"}:
             raise CheckpointValidationError("Undeclared step output")
         for key in spec["produces"]:
@@ -440,23 +444,23 @@ def _enforce_stage_prerequisites(
     return inputs
 
 
-def _local_record(project, stage, artifacts):
-    plan = load_plan(project)
+def _local_record(project, stage, artifacts, plan=None):
+    plan = plan or load_plan(project)
     parents = [_read_json_object(project / f"checkpoint_{name}.json").get("review", {}).get("packet_id")
                for name in plan.parents(stage)]
     frozen = _read_json_object(project / PLAN)
     return {"kind": "local", "packet_id": digest([frozen, stage, parents, artifacts])}
 
 
-def _verify_stage(project, checkpoint, inputs):
+def _verify_stage(project, checkpoint, inputs, *, plan=None, spec=None):
     from lib.independent_review import StageReview
     stage = checkpoint["stage"]
     if checkpoint.get("status") in {"completed", "awaiting_human"}:
         from lib.units import check_units
         check_units(project, stage)
     pipeline = checkpoint["pipeline_type"]
-    if pipeline in DYNAMIC and step_for(project, pipeline, stage)["review"] == "local":
-        if checkpoint.get("review") != _local_record(project, stage, checkpoint["artifacts"]):
+    if pipeline in DYNAMIC and (spec or step_for(project, pipeline, stage))["review"] == "local":
+        if checkpoint.get("review") != _local_record(project, stage, checkpoint["artifacts"], plan):
             raise CheckpointValidationError("Local stage content changed")
         return None
     return StageReview(project, stage).verify(checkpoint, inputs)
@@ -831,12 +835,18 @@ def read_checkpoint(
     pipeline_dir: Path, project_id: str, stage: str
 ) -> Optional[dict[str, Any]]:
     """Read a checkpoint file. Returns None if not found."""
-    path = _checkpoint_path(pipeline_dir, project_id, stage)
+    return _read_checkpoint(pipeline_dir / project_id, stage)
+
+
+def _read_checkpoint(project, stage, plan=None, specs=None):
+    path = _checkpoint_path(project.parent, project.name, stage)
     if not path.exists():
         return None
     with open(path, encoding="utf-8") as f:
         checkpoint = json.load(f)
-    validate_checkpoint(checkpoint, project=pipeline_dir / project_id)
+    if plan and checkpoint.get("pipeline_type") != plan.mode:
+        raise CheckpointValidationError("Production mode mismatch")
+    _validate_checkpoint(checkpoint, project, specs)
     return checkpoint
 
 
@@ -876,28 +886,32 @@ def get_completed_stages(
     independent = marker.get("review_mode") == "multi-agent"
     if independent:
         pipeline_type = pipeline_type or marker["pipeline_type"]
+    # Keep the validated plan and stage contracts local to this single read.
+    plan = specs = None
     if marker.get("pipeline_type") in DYNAMIC or (project / PLAN).exists():
-        if load_plan(project).mode != pipeline_type:
+        plan = load_plan(project)
+        if plan.mode != pipeline_type:
             raise CheckpointValidationError("Production mode mismatch")
-    stages_to_check = get_pipeline_stages(pipeline_type, project)
+        specs = {s["name"]: s for s in plan.manifest()["stages"]}
+    stages_to_check = list(specs) if specs else get_pipeline_stages(pipeline_type, project)
     completed = []
     inputs = {}
     for stage in stages_to_check:
-        cp = read_checkpoint(pipeline_dir, project_id, stage)
+        cp = _read_checkpoint(project, stage, plan, specs)
         if (
             cp
             and cp.get("status") == "completed"
             and (pipeline_type is None or cp.get("pipeline_type") == pipeline_type)
         ):
             if independent:
-                if _stage_requires_approval(pipeline_type, stage, project) and not cp.get("human_approved"):
+                if cp.get("project_id") != project_id or cp.get("stage") != stage:
+                    break
+                spec = specs[stage] if specs else None
+                gate = spec["human_approval_default"] if spec else _stage_requires_approval(pipeline_type, stage, project)
+                if gate and not cp.get("human_approved"):
                     break
                 try:
-                    if pipeline_type in DYNAMIC:
-                        validate_checkpoint(cp, project=project)
-                        if cp.get("project_id") != project_id or cp.get("stage") != stage:
-                            break
-                    _verify_stage(project, cp, inputs)
+                    _verify_stage(project, cp, inputs, plan=plan, spec=spec)
                 except CheckpointValidationError:
                     break
                 inputs[stage] = cp["artifacts"]

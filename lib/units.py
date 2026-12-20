@@ -104,13 +104,17 @@ def validate_skill(key, output):
             raise ValueError("Timeline length differs from mapped duration")
 
 
-def _hashes(files):
+def _hashes(files, *, seen=None):
     result = {}
+    if seen is None:
+        seen = {}
     for path in files:
         file = Path(path).resolve()
         if not file.is_file() or not file.stat().st_size:
             raise ValueError(f"Missing or empty file {path}")
-        result[str(file)] = fingerprint(file)
+        if file not in seen:
+            seen[file] = fingerprint(file)
+        result[str(file)] = seen[file]
     return result
 
 
@@ -131,6 +135,7 @@ def _record(db, row, **changes):
 def _states(rows):
     """Resolve each parent once. A superseded input invalidates only its descendants."""
     states = {}
+    seen = {}  # One read per original in this traversal only.
 
     def state(name):
         if name not in states:
@@ -139,7 +144,7 @@ def _states(rows):
             if all(rows[parent]["revision"] == rev and state(parent) == "accepted"
                    for parent, rev in row["parents"].items()):
                 try:
-                    if _hashes(row["hashes"]) == row["hashes"]:
+                    if _hashes(row["hashes"], seen=seen) == row["hashes"]:
                         states[name] = row["state"]
                 except (OSError, ValueError):
                     pass
@@ -178,11 +183,15 @@ def _active(project):
 def _resolve(value, parents, rows):
     if isinstance(value, dict):
         if "$from" in value:
+            if not isinstance(value["$from"], str):
+                raise ValueError("Expected a reference to unit.field")
             name, _, field = value["$from"].partition(".")
             if len(value) != 1 or not field or name not in rows:
                 raise ValueError("Expected a reference to unit.field")
             if rows[name]["state"] != "accepted":
                 raise ValueError("Every parent must be accepted and current")
+            if field not in rows[name]["output"]:
+                raise ValueError(f"Unknown output field {name}.{field}")
             parents.add(name)
             return rows[name]["output"][field]
         return {k: _resolve(v, parents, rows) for k, v in value.items()}

@@ -9,7 +9,7 @@ import sys
 import yaml
 
 from lib.checkpoint import get_next_stage, init_project, read_checkpoint, write_checkpoint
-from lib.execution_limits import ProductionPaused, status
+from lib.execution_limits import ProductionPaused, status, usage_report
 from lib.export_probe import probe_output
 from lib.material_inventory import (
     describe, excerpt, index_materials, inspection_packet, inventory, material_summary, set_role, transcribe,
@@ -27,7 +27,8 @@ def next_action(project: Path) -> dict:
     try:
         stage = get_next_stage(project.parent, project.name)
     except ProductionPaused as exc:
-        return {"action": "paused", "reason": str(exc)}
+        return {"action": "paused", "reason": str(exc),
+                "next": "Check usage and review evidence. Resolve the stop with the user before retrying."}
     if not stage:
         return {"action": "finished"}
     cp = read_checkpoint(project.parent, project.name, stage) or {}
@@ -115,6 +116,8 @@ def run(args):
     if Path(args.project).name != args.project or args.project in {"", ".", ".."}:
         raise ValueError("Expected a project ID")
     project = PROJECTS_DIR / args.project
+    if args.command == "usage":
+        return usage_report(project, details=args.details)
     if args.command == "unit":
         from lib.units import run as run_unit
         return run_unit(project, _read(args.path))
@@ -157,6 +160,9 @@ def run(args):
                 "data": result.data if args.full else {k: v for k, v in result.data.items()
                                                        if k in ("selected_tool", "selection_reason", "output_path")}}
     info = next_action(project)
+    if args.command == "status" and getattr(args, "brief", False):
+        keep = {"action", "stage", "reason", "next", "gate", "review", "blind", "mode", "materials", "usage"}
+        return {k: v for k, v in info.items() if k in keep}
     if args.command == "start" and info["action"] in {"start", "revise"}:
         write_checkpoint(project.parent, project.name, info["stage"], "in_progress", {})
         info["action"] = "resume"
@@ -211,9 +217,14 @@ def main():
             cmd.add_argument("--confirm", action="store_true")
         if name == "transcribe":
             cmd.add_argument("--model", required=True)
+    usage = sub.add_parser("usage", help="Separate held budget from known receipts and missing usage")
+    usage.add_argument("project")
+    usage.add_argument("--details", action="store_true", help="Include individual reservations and receipts")
     for name in ("status", "start", "save", "materials", "excerpt", "tool"):
         cmd = sub.add_parser(name)
         cmd.add_argument("project")
+        if name == "status":
+            cmd.add_argument("--brief", action="store_true", help="Coordinator routing only. Read full status before work")
         if name == "materials":
             cmd.add_argument("--refresh", action="store_true")
             cmd.add_argument("--role")

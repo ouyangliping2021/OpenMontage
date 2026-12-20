@@ -261,7 +261,10 @@ def transcribe(project, identity, model):
 
 
 def material_summary(project, plan=None):
-    entries = inventory(project)
+    return _summary(inventory(project), plan)
+
+
+def _summary(entries, plan):
     counts = Counter(e.get("role", "pending") for e in entries)
     usable = Counter(e["role"] for e in entries if e.get("confirmed") and e.get("role") in INCLUDE)
     usable["evidence"] = counts["evidence"]
@@ -324,7 +327,11 @@ def inventory(project):
 
 def _resolve(project, identity, *, allow_excluded=False):
     entry = next((e for e in inventory(project) if e["id"] == identity), None)
-    if not entry or not Path(entry["path"]).is_file() or fingerprint(Path(entry["path"])) != identity:
+    return _resolve_entry(project, entry, allow_excluded=allow_excluded)
+
+
+def _resolve_entry(project, entry, *, allow_excluded=False):
+    if not entry or not Path(entry["path"]).is_file() or fingerprint(Path(entry["path"])) != entry["id"]:
         raise CheckpointValidationError("Unknown or changed material. Re-index the source")
     if entry.get("role") == "invalid" or entry.get("role") == "excluded" and not allow_excluded:
         raise CheckpointValidationError("Material unavailable for use")
@@ -352,7 +359,7 @@ def annotate(project, identity, notes):
 def validate_findings(project, notes):
     plan = load_plan(project)
     sources = {}
-    roles = {item["id"]: item.get("role", "evidence") for item in inventory(project)}
+    entries = {item["id"]: item for item in inventory(project)}
     rows = notes.get("findings") if isinstance(notes, dict) else None
     if not isinstance(rows, list) or not rows:
         raise CheckpointValidationError("Research requires findings")
@@ -364,10 +371,11 @@ def validate_findings(project, notes):
             if not plan.permissions.allow_web_search:
                 raise CheckpointValidationError("Web evidence is outside the approved scope")
         else:
-            if roles.get(row["source"]) != "evidence":
+            entry = entries.get(row["source"])
+            if not entry or entry.get("role", "evidence") != "evidence":
                 raise CheckpointValidationError("Research requires an evidence source")
             if row["source"] not in sources:
-                sources[row["source"]] = _resolve(project, row["source"])[1]
+                sources[row["source"]] = _resolve_entry(project, entry)[1]
             data = sources[row["source"]]
             if "parts" in data and not any(p["locator"] == row["locator"] for p in data["parts"]):
                 raise CheckpointValidationError("Unknown document locator")
@@ -394,12 +402,13 @@ def verify_materials(project, plan):
     """Configured, required roles must be present before final submission."""
     if not plan.materials and not plan.material_needs:
         return
-    gaps = material_summary(project, plan)["gaps"]
+    entries = inventory(project)
+    gaps = _summary(entries, plan)["gaps"]
     if gaps:
         raise CheckpointValidationError("Missing or unconfirmed materials: " + ", ".join(gaps))
-    for entry in inventory(project):
+    for entry in entries:
         if entry.get("confirmed") and entry.get("role") in INCLUDE:
-            _resolve(project, entry["id"])
+            _resolve_entry(project, entry)
 
 
 def check_media_inputs(project, name, inputs):
