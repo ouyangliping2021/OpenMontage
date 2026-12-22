@@ -3,20 +3,9 @@
 Use this contract for Auto and Direct. When delegated an individual step,
 stay inside the assignment. The host alone handles planning and checkpoints.
 
-## Auto 1.2 delivery
+## Auto 1.1 · make the picture before requesting a verdict
 
-Use the default version for new work. At `compose`, every Auto level returns
-`review_policy: local_delivery`, even with `critical: true`. The host checks
-playback against the brief and resolves renderer errors. Skip StageReview,
-criteria, viewer, reviewer and arbiter tasks. Never recreate them as units.
-Save only `render_report` in artifacts. Omit `review` and `final_review`.
-Use `python -m lib.production probe PATH` for output fields. Save verifies the
-actual files, plan and material choices. Honor explicit human gates. A failed
-check calls for a local correction. Never claim independent acceptance.
-
-## Making the picture
-
-Frozen 1.0 and 1.1 plans keep their prior contracts.
+Start new plans at the default version. Frozen 1.0 plans keep their prior contract.
 Read the compiled `artwork` instruction. An authored Auto step receives creative
 guides in the same assignment, with its existing permissions, output names and
 runtime. Never schedule an agent for each guide.
@@ -35,11 +24,10 @@ runtime. Never schedule an agent for each guide.
    export using the render study guide. Run
    `python -m lib.production proof ID renders/cut.mp4 board.yaml` for each
    version. Video paths are project relative. Inspect the sheet, decoded frames
-   and playback. Correct defects locally before saving.
-4. Where `proof_per_export` is true, put the studies in
-   `artifacts.render_report.metadata.artwork`. Key by the exact output path.
-   Only frozen 1.1 uses `run.submit(director, artifacts, artwork=studies)`.
-   Each value has this form
+   and playback. Correct defects locally before asking for a verdict.
+4. Where `proof_per_export` is true, pass a mapping to
+   `run.submit(director, artifacts, artwork=studies)`. Use the exact
+   render_report path as key. Each value has this form:
 
 ```yaml
 proof: <proof ID returned for this export>
@@ -53,7 +41,8 @@ correction: Lowered the distant ridge behind the moving beak.
 Use a zero-based weakest index. Keep the corrected instant in both studies.
 Omit both optional repair fields when the first version holds. Provide an honest
 reason for keeping it. A missing or stale frame proof blocks submission.
-Reuse the same study for the checkpoint and any human approval.
+The blind viewer gets anonymous media only. The reviewer gets the sheet and
+actual work without producer judgements.
 
 ## Direct the image before scaling up
 
@@ -65,9 +54,10 @@ where useful. Compare a sparse and a dense frame plus a moving test of the harde
 action before batch rendering. Record the weakest choice, change it and inspect
 the result. Send the decisions to compose through declared inputs.
 
-Auto 1.2 returns the plan's `visual_direction` directly to the author. For
-older plans and Direct, use any scheduled `visual_tests` as described in
-[independent reviewer](independent-reviewer.md).
+New authored Auto plans (including Lite) and Standard or Pro visual plans receive default
+`visual_tests` even without a custom direction. A direction opts other adaptive
+plans in. The coordinator still supplies project-specific criteria at freeze.
+See [independent reviewer](independent-reviewer.md) for evidence requirements.
 A simple trim does not need a new design or an extra stage.
 
 ## Choose the smallest sufficient plan
@@ -97,9 +87,9 @@ Do not add a release step. Keep the named pipeline guides for fixed mode.
    core strength and success test. Declare material paths, runtime, output
    targets, level and limits. Declare each step's goal, short skill IDs, tools,
    inputs from earlier outputs and unique outputs. A step's tools list is
-   an allowlist. `research` produces `evidence_notes`. Leave compose outputs
-   implicit. Auto produces `render_report`. Direct and legacy plans also
-   require `final_review`. Use existing schemas for canonical artifacts.
+   an allowlist. `research` produces `evidence_notes`, `compose` produces
+   `render_report` and `final_review`. Canonical artifact names require their
+   existing schemas. Use compact custom artifacts for other work.
 3. Set `gate: true` for decisions the user needs to approve. Set `critical: true`
    to separate design, execution and verification on a particular step.
    Do not infer permission for uploads, generation, paid work or publishing.
@@ -123,9 +113,9 @@ before creating a new one. Never resend entire chat history, logs or inventories
 | final | Host freezes tests and makes the export | Fresh reviewer, plus a viewer when scheduled |
 | full | Fresh criteria designer and fresh director | Fresh reviewer, plus a viewer when scheduled |
 
-Auto 1.2 always ends with local delivery. Earlier Pro steps, critical work
-before compose and deep research use full separation. Only Direct and older
-plans use final or full delivery with a possible blind pass. For final and full
+Lite defaults to no blind pass. Standard defaults to blind viewing at delivery.
+Pro requires full separation on all steps and blind viewing at delivery.
+Critical steps and deep research always use full separation. For final and full
 use [host dispatch](multi-agent-orchestration.md). Call `run.criteria_packet()`
 without a brief. For final use `designer=None` and `run.submit(None, artifacts)`.
 For full use real distinct tasks. In either case check `run.blind` before
@@ -145,7 +135,7 @@ For work that should survive unrelated edits, use [independent units](../../docs
 Declare the minimum `operations` per listed tool. Reuse accepted outputs through
 `$from` and name other prerequisites in `requires`. Review actual media with a fresh
 task before accepting a unit. Correct stale or rejected results within the existing
-limits. Respect the compiled stage policy and any human gate.
+limits. Keep creative approval, blind viewing and final delivery checks intact.
 
 ## Costs and stops
 

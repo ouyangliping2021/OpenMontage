@@ -199,7 +199,7 @@ def read_study(project, key):
 
 
 def verify_studies(project, outputs, studies):
-    """Bind each export to the author’s frame study without inferring quality."""
+    """Bind each export separately. Only the independent reviewer decides quality."""
     if not isinstance(studies, dict) or set(studies) != {o["path"] for o in outputs.values()}:
         raise ValueError("Submit artwork for every export using its exact output path")
     sample_times = {}

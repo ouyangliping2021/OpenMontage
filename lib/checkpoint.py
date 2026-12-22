@@ -306,7 +306,7 @@ def init_project(
             data = plan.model_dump()
             with (project_dir / PLAN).open("x", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
-            marker.update(plan_id=digest(data), review_mode="multi-agent", creative_review_required=not plan.local_delivery)
+            marker.update(plan_id=digest(data), review_mode="multi-agent", creative_review_required=True)
     elif not marker_path.exists() and not any(project_dir.glob("checkpoint_*.json")):
         from lib.pipeline_loader import get_stage_order, load_pipeline_readonly
 
@@ -444,29 +444,12 @@ def _enforce_stage_prerequisites(
     return inputs
 
 
-def _local_record(project, stage, artifacts, plan=None, *, prepare=False):
+def _local_record(project, stage, artifacts, plan=None):
     plan = plan or load_plan(project)
     parents = [_read_json_object(project / f"checkpoint_{name}.json").get("review", {}).get("packet_id")
                for name in plan.parents(stage)]
     frozen = _read_json_object(project / PLAN)
-    payload = [frozen, stage, parents, artifacts]
-    if stage == "compose" and plan.local_delivery:
-        from lib.export_probe import export_records
-        from lib.material_inventory import approved_media_digest, verify_materials
-
-        if plan.materials:
-            verify_materials(project, plan)
-            payload.append(approved_media_digest(project))
-        outputs = export_records(project, artifacts, probe_plan=plan if prepare else None)
-        payload.append(outputs)
-        if plan.authored:
-            from lib.artwork import verify_studies
-            studies = artifacts["render_report"].get("metadata", {}).get("artwork")
-            try:
-                verify_studies(project, outputs, studies)
-            except (ValueError, OSError, KeyError) as exc:
-                raise CheckpointValidationError(f"Invalid artwork: {exc}") from exc
-    return {"kind": "local", "packet_id": digest(payload)}
+    return {"kind": "local", "packet_id": digest([frozen, stage, parents, artifacts])}
 
 
 def _verify_stage(project, checkpoint, inputs, *, plan=None, spec=None):
@@ -773,18 +756,18 @@ def write_checkpoint(
                 else:
                     plan_or_top["decision_log_ref"] = log_ref
 
-    if local and review is not None:
-        raise CheckpointValidationError("Local stages do not accept agent verdicts")
+    if local and status in ("awaiting_human", "completed"):
+        if review is not None:
+            raise CheckpointValidationError("Local stages do not accept agent verdicts")
+        review = checkpoint["review"] = _local_record(project, stage, artifacts)
     validate_checkpoint(checkpoint, project=project)
 
     advancing = status in {"completed", "awaiting_human"}
-    if local and advancing:
-        review = checkpoint["review"] = _local_record(project, stage, artifacts, prepare=True)
     if advancing and not independent:
         from lib.units import check_units
         check_units(project, stage)
     reviewing_render = (
-        not local and stage == "compose" and status == "failed"
+        stage == "compose" and status == "failed"
         and "creative_strength" in artifacts.get("final_review", {}).get("checks", {})
     )
     reviewing_failure = reviewing_render or (independent and status == "failed" and review is not None)
@@ -802,9 +785,9 @@ def write_checkpoint(
     strategy = (planning_inputs or {}).get("creative_strategy")
     if not dynamic and not strategy and (reviewing_render or (required and planning_inputs is not None)):
         raise CheckpointValidationError("Missing approved creative_strategy")
-    if dynamic and not local and stage == "compose" and (advancing or reviewing_render):
+    if dynamic and stage == "compose" and (advancing or reviewing_render):
         strategy = load_plan(project).model_dump()
-    if not local and strategy and stage in {"compose", "publish"}:
+    if strategy and stage in {"compose", "publish"}:
         target = _check_creative_review(
             strategy, artifacts if stage == "compose" else inputs["compose"],
             # A release rejection still relies on a previously accepted export.

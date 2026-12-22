@@ -1,4 +1,4 @@
-"""Technical checks on the actual file before delivery."""
+"""Technical checks on the actual file before a dynamic project's final review."""
 import json
 import math
 from pathlib import Path
@@ -36,33 +36,3 @@ def verify_output(plan: Plan, path: Path, declared: dict) -> None:
             or plan.duration_seconds and abs(actual["duration_seconds"] - plan.duration_seconds) > 0.15
             or plan.require_audio and not actual.get("audio_codec")):
         raise CheckpointValidationError(f"Export differs from report or plan: {actual}")
-
-
-def export_path(project: Path, path: str) -> Path:
-    root = project.resolve()
-    source = Path(path).resolve()
-    if not source.is_relative_to(root):
-        source = (root / path).resolve()
-    if not source.is_relative_to(root) or not source.is_file() or not source.stat().st_size:
-        raise CheckpointValidationError("missing or invalid project export")
-    return source
-
-
-def export_records(project, artifacts, *, probe_plan=None):
-    """Bind the exact media bytes. Only probe the files when accepting new work."""
-    from lib.file_digest import fingerprint
-
-    outputs = artifacts.get("render_report", {}).get("outputs", [])
-    if not outputs or len({o["path"] for o in outputs}) != len(outputs):
-        raise CheckpointValidationError("missing or duplicate exports")
-    records = {}
-    for i, output in enumerate(outputs, 1):
-        src = export_path(project, output["path"])
-        if not output["duration_seconds"] > 0:
-            raise CheckpointValidationError("missing or invalid project export")
-        if probe_plan is not None:
-            verify_output(probe_plan, src, output)
-        alias = f"clip-{i:02d}{src.suffix.lower()}"
-        records[alias] = {"path": output["path"], "duration": output["duration_seconds"],
-                          "sha256": fingerprint(src)}
-    return records

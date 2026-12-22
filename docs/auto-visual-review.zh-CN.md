@@ -21,13 +21,18 @@ visual_direction:
   graphics: 只在比较信号间隔时出现时间标记。缩到手机宽度，读数不遮挡信号。
 ```
 
-新版 Auto 默认采用 1.2。Lite、Standard 和 Pro 的合成均由作者本地交付，即使标有 `critical: true` 也一样。用 `python -m lib.production status 项目名 --brief` 确认合成阶段返回 `review_policy: local_delivery`、`review: local` 和 `blind: false`。主会话直接读取 `visual_direction`，不派发观众盲审与独立成片评审，也不用生成两份评审材料。固定流水线、Direct 和已冻结的 1.0、1.1 计划仍按原约定执行。
+早期 1.0 版的 standard 和 pro 级 Auto 项目只要使用视觉创作类技能，就会获得默认检查。写入上述字段可定制检查，也可让其他 Auto 或 Direct 项目主动启用。既有项目按原冻结记录复验。单纯修剪素材的 Direct 任务和固定流水线保持原流程。
 
-高风险动作先试做短片段，检查最空、最密的两帧。观察主体和背景能否分开、动作前因后果是否清楚、缩小时信息是否可读。作者在制作中解决这些问题。程序检查导出文件、素材和实帧记录是否一致，无法判断观众是否看懂了。
+1. 立项时用 `python -m lib.production status 项目名` 查看 `visual_tests`。对高风险动作先试做一个短片段，另看最空、最密的两帧。把试片暴露的问题与修改结论作为声明的输入传给合成。可用的技能有 `taste`、`cinematography`、`type`、`feasibility_test`。
+2. 系统在合成时把三项测试与项目独有的标准一起冻结。观众仅接收匿名媒体和受众描述，不能看到创作目标与测试。
+3. 独立审查者查看实际文件，在 `checks` 中分别提交 `visual_art`、`visual_camera` 和 `visual_graphics`。每个通过项都要给出 `evidence` 和 `samples`，后者为含有 `output_path`、`at_seconds`、`observation` 的数组。美术和镜头各至少给每个版本两个不同时刻，图形至少一个。定位到原始输出路径并使用片内秒数。
+4. 如果只有读得清楚、没有黑帧之类的证据，不能据此断言镜头设计成立。确实失败填 `fail`，缺证据填 `unknown`，并按已有规则退回。程序约束证据是否齐全，具体审美与叙事效果由审查者判断。
+
+回归用例见 `tests/lib/test_adaptive_production.py` 中的 `test_dispatch_and_actual_export` 与 `test_direction_handoff_and_legacy_plans`。
 
 ## 从空画布开始的一镜示例
 
-使用代码创作、生成式创作或明确的绘制和动画技能时，查看 `status` 的 `artwork` 和 `skill_contracts`。五项能力由当前作者在同一份任务内执行，不增加阶段、工具权限或审核人数。只剪辑现有素材的项目无需制作画板。
+新建 Auto 计划默认使用 1.1。使用代码创作、生成式创作或明确的绘制和动画技能时，查看 `status` 的 `artwork` 和 `skill_contracts`。五项能力由当前作者在同一份任务内执行，不增加阶段、工具权限或审核人数。只剪辑现有素材的项目无需制作画板。冻结的 1.0 计划保留原流程。
 
 以[果园杠杆](../examples/visual-direction/lever.html)为例，离支点更远如何影响结果？用一个固定支点、一只大小不变的小鸟和一颗梨来演示。打开示例 HTML 可以看完整动作。这里展示定性关系，没有刻度数值或定量力矩模拟。不要将这套场景套用到所有主题。
 
@@ -43,7 +48,6 @@ visual_direction:
 
 ```bash
 python -m lib.production init orchard --plan examples/visual-direction/plan.yaml
-python -m lib.production start orchard
 python -m lib.production block orchard examples/production/staging.yaml
 ```
 
@@ -58,30 +62,25 @@ python -m lib.production proof orchard renders/cut.mp4 examples/production/stagi
 
 打开返回的 `sheet` 和 `frames`。每组上方是缩小的实际画面，下方为灰度图叠加计划框。框来自作者，程序不会自动识别画面里的物体。再按原速观看，检查停顿和接触。发现问题由作者修改源码，另存新版本，重新取帧。已经提交的版本不可替换。
 
-合成时保存一份渲染报告，每个输出路径对应一份作者自查记录。以下是示例的 `save.yaml`，实际使用时填入上一步返回的 `proof`，根据看到的画面填写观察。单纯剪辑素材且没有 `artwork` 要求时可省略 `metadata`。
+合成提交时把每个原始输出路径映射到相应检查记录。下例中的 `before` 和 `after` 是两次 proof 命令的 JSON 结果。
 
-```yaml
-stage: compose
-status: completed
-artifacts:
-  render_report:
-    version: "1.0"
-    outputs:
-      - {path: renders/cut.mp4, format: mp4, resolution: 1920x1080, duration_seconds: 7}
-    metadata:
-      artwork:
-        renders/cut.mp4:
-          proof: <本次导出的 proof>
-          observations: [梨压低左端, 鸟走过数个刻度, 梨升起且支点不动]
-          weakest: 1
-          decision: 鸟脚和横梁反差较小，鸟身相对刻度的位移仍清楚。
+```python
+studies = {
+    "renders/cut.mp4": {
+        "proof": after["proof"],
+        "observations": ["梨压低左端，支点明亮", "鸟喙周围露出天空", "梨上升，横梁右端降低"],
+        "weakest": 1,
+        "decision": "鸟喙不再与山脊相接，焦点仍在移动的鸟上。",
+        "previous": before["proof"],
+        "correction": "降低远山，保留鸟脚下的刻度。"
+    }
+}
+run.submit(director, artifacts, artwork=studies)
 ```
 
-`weakest` 从 0 计数。若有修正，在同一条记录补充 `previous`（修改前的 proof）和 `correction`（改了什么）。两次检查须包含同一时刻且对应帧确实变化。媒体摘要、画板、原始帧与拼图保存在项目的 `artwork/` 下。
-
-运行 `python -m lib.production save orchard save.yaml`。本例直接返回 `finished`。如果计划有人工确认点，先保存 `awaiting_human`，获得确认后用相同内容提交 `completed` 和 `human_approved: true`。文件损坏、导出规格不符或实帧记录过期时，检查并修正对应输出后再保存。无需填写 `final_review` 或独立评审结论。
+`weakest` 从 0 计数。第一次通过时省略 `previous` 和 `correction`，说明实际测试的风险和保留理由。有修正时须能在上一份检查中找到这个时间点，且相应帧确实变化。每个版本的媒体摘要、画板、原始帧与拼图绑定在项目的 `artwork/` 下。盲看者只拿匿名媒体，审核者拿实际导出和拼图，不会看到作者给出的自评。每个通过的视觉检查需为每个输出至少引用一个对应的 `study_times` 秒数，也可以补充自由选取的时刻。
 
 ## 单次派发
 
-Auto 1.1 和 1.2 的其他计划内评审由宿主在每次派发前调用 `lib.execution_limits.reserve`，按[宿主协议](../skills/meta/adaptive-production.md#costs-and-stops)使用角色名。每阶段每种计划内的验收角色只派发一次，独立单元按单元名计。全部输出版本合并检查。换任务 ID、提高重试编号或进程重启都不能释放同一派发记录。不要为作者自查额外开评审。
+1.1 Auto 由宿主在每次派发前调用 `lib.execution_limits.reserve`，按[宿主协议](../skills/meta/adaptive-production.md#costs-and-stops)使用角色名。每阶段每种计划内的验收角色只派发一次，独立单元按单元名计。全部输出版本合并检查。换任务 ID、提高重试编号或进程重启都不能释放同一派发记录。不要为作者自查额外开评审。
 若中断，恢复已有任务和记录。缺证据或拒绝交付时保留结论并暂停，不自动新开一轮。用户明确授权后才允许有界追加。客户端在 Python 协议之外自行调用模型的行为，项目无法拦截。
