@@ -31,6 +31,7 @@ def test_every_reusable_skill_compiles_and_names_eligible_tools(mode):
                               "allow_video_generation", "allow_image_generation", "allow_audio_generation")})
     for key, entry in catalog().items():
         data["steps"][0].update(skills=[key], tools=entry.get("tools", []))
+        data["final_review"] = mode == "direct" and key == "review"
         plan = Plan.model_validate(data)
         preflight_plan(plan)
         assert plan.manifest()["stages"][0]["skill_contracts"][key]["verify"] == entry["verify"]

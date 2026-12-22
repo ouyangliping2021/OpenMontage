@@ -15,6 +15,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from lib.file_digest import fingerprint
+from lib.export_probe import export_path, export_records
 from lib.visual_review import supported, visual_tests
 from lib.checkpoint import CheckpointValidationError, _enforce_stage_prerequisites
 from lib.pipeline_loader import get_stage_order
@@ -104,7 +105,8 @@ class StageReview:
         _require(stage in self.order, "unknown stage")
         self.stage = stage
         self.spec = manifest["stages"][self.order.index(stage)]
-        self.lean = self.spec.get("review") == "final"
+        self.viewer_only = self.spec.get("review") == "blind"
+        self.lean = self.spec.get("review") in {"final", "blind"}
         self.blind = self.spec.get("blind", stage == "compose")
         self.root = self.project / "reviews"
         self.folder = self.root / stage
@@ -153,7 +155,7 @@ class StageReview:
             scope["plan_id"] = self.marker["plan_id"]
             if "artwork" in self.spec:
                 scope["artwork"] = self.spec["artwork"]
-            if self.stage == "compose" and (checks := visual_tests(self.plan)):
+            if self.stage == "compose" and self.plan.final_review and (checks := visual_tests(self.plan)):
                 scope["visual_tests"] = checks
             if self.bind_materials and (self.stage == "compose" or "meta/materials" in self.spec["skills"]):
                 from lib.material_inventory import approved_media_digest
@@ -173,7 +175,7 @@ class StageReview:
         """Send only this packet to the criteria designer, before producing work."""
         _require(self.spec.get("review") != "local", "Local steps do not require reviewer tasks")
         check_start(self.project, self.stage, resume=True,
-                    new_round=bool(self.round and self.plan and self.plan.adaptive_v11))
+                    new_round=bool(self.round and self.plan and self.plan.single_pass))
         if brief is None and self.plan:
             brief = self.plan.brief()
         return self._base(brief, self._inputs())
@@ -227,14 +229,6 @@ class StageReview:
         return {name: _read(self.project / f"checkpoint_{name}.json")["review"]["packet_id"]
                 for name in (self.plan.parents(self.stage) if self.plan else self.order[:self.order.index(self.stage)])}
 
-    def _source(self, path):
-        src = Path(path).resolve()
-        if not src.is_relative_to(self.project):
-            src = (self.project / path).resolve()
-        _require(src.is_relative_to(self.project) and src.is_file() and src.stat().st_size,
-                 "missing or invalid project export")
-        return src
-
     def _outputs(self, artifacts, *, prepare=False):
         """Give the viewer neutral media handles. Keep the mapping with the coordinator."""
         if self.stage != "compose":
@@ -242,19 +236,7 @@ class StageReview:
         if self.bind_materials:
             from lib.material_inventory import verify_materials
             verify_materials(self.project, self.plan)
-        outputs = artifacts.get("render_report", {}).get("outputs", [])
-        _require(outputs and len({o["path"] for o in outputs}) == len(outputs), "missing or duplicate exports")
-        records = {}
-        for i, output in enumerate(outputs, 1):
-            src = self._source(output["path"])
-            _require(output["duration_seconds"] > 0, "missing or invalid project export")
-            if self.plan and prepare:
-                from lib.export_probe import verify_output
-                verify_output(self.plan, src, output)
-            alias = f"clip-{i:02d}{src.suffix.lower()}"
-            records[alias] = {"path": output["path"], "duration": output["duration_seconds"],
-                              "sha256": fingerprint(src)}
-        return records
+        return export_records(self.project, artifacts, probe_plan=self.plan if prepare else None)
 
     def submit(self, director, artifacts, *, artwork=None):
         contract = _read(self.attempt / "criteria.json")
@@ -278,11 +260,11 @@ class StageReview:
             extra["studies"] = artwork
         else:
             _require(artwork is None, "unexpected artwork")
-        if outputs:
+        if outputs and self.blind:
             media = self.attempt / "media"
             media.mkdir(exist_ok=True)
             for alias, output in outputs.items():
-                src = self._source(output["path"])
+                src = export_path(self.project, output["path"])
                 try:
                     os.link(src, media / alias)
                 except FileExistsError:
@@ -324,6 +306,18 @@ class StageReview:
                      and 0 <= item["at_seconds"] < output["duration"], "invalid blind observation or timecode")
         _save(self.attempt / "blind.json", {"actor": viewer, "submission": _digest(submission),
                                            "observations": observations})
+        if self.viewer_only:
+            return self.blind_receipt()
+
+    def blind_receipt(self):
+        """Recover a viewing-only checkpoint receipt without asking for a verdict."""
+        _require(self.viewer_only, "blind receipt cannot replace final review")
+        return self._viewing_record(*self._bundle())
+
+    def _viewing_record(self, contract, submission, blind):
+        return {"kind": "blind", "round": self.round, "host": contract["host"],
+                "packet_id": _digest([contract, submission, blind]),
+                "observations": blind["observations"]}
 
     def _bundle(self):
         contract = _read(self.attempt / "criteria.json")
@@ -345,6 +339,7 @@ class StageReview:
         return contract, submission, blind
 
     def review_packet(self):
+        _require(self.spec.get("review") not in {"local", "blind"}, "final review not scheduled")
         contract, submission, blind = self._bundle()
         packet = {**contract["packet"], "criteria": contract["criteria"],
                   "packet_id": _digest([contract, submission, blind]),
@@ -449,10 +444,15 @@ class StageReview:
         """Recheck a verdict against the current approval chain and the actual files."""
         review = checkpoint.get("review")
         _require(not (self.attempt / "retired").exists(), "review retired by a send-back")
-        _require(review and review == _read(self.attempt / "verdict.json"), "sealed reviewer verdict required")
+        if not self.viewer_only:
+            _require(review and review == _read(self.attempt / "verdict.json"), "sealed reviewer verdict required")
         contract, submission, blind = self._bundle()
-        _require(review.get("packet_id") == _digest([contract, submission, blind]), "review packet changed")
-        actors = [contract["actor"], submission["actor"], review["actor"]]
+        actors = [contract["actor"], submission["actor"]]
+        if self.viewer_only:
+            _require(review == self._viewing_record(contract, submission, blind), "blind viewing receipt required")
+        else:
+            _require(review.get("packet_id") == _digest([contract, submission, blind]), "review packet changed")
+            actors.append(review["actor"])
         if self.lean:
             coordinator = {"id": contract["coordinator"], "context": "coordinator"}
             _require(actors[0] == actors[1] == coordinator, "creator changed")
@@ -465,6 +465,11 @@ class StageReview:
         base = contract["packet"]
         _require(base == self._base(base["brief"], inputs) and contract["parents"] == self._parents(),
                  "upstream review or inputs changed")
+        if self.viewer_only:
+            artifacts = checkpoint["artifacts"]
+            _require(_content(artifacts) == submission["content"], "viewed artifact changed")
+            _require(self._outputs(artifacts) == submission["outputs"], "export bytes changed")
+            return None
         advancing = checkpoint["status"] in ("completed", "awaiting_human")
         _require(advancing == (review["decision"] == "pass"), "independent review did not pass")
         _require(not advancing or not (self.attempt / "arbitration.json").exists(),

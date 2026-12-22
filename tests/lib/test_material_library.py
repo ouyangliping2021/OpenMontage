@@ -136,7 +136,7 @@ def test_material_choices_bound_to_the_current_review(tmp_path):
     folder.mkdir()
     Image.new("RGB", (640, 480), "teal").save(folder / "product.png")
     plan = yaml.safe_load((Path(__file__).resolve().parents[2] / "examples/production/direct.yaml").read_text())
-    plan.update(materials=[str(folder)], material_needs=["footage"])
+    plan.update(materials=[str(folder)], material_needs=["footage"], final_review=True)
     project = init_project("film", title="Film", pipeline_dir=tmp_path, production_plan=plan)
     item, = index_materials(project)
     assert next_action(project)["action"] == "review_materials"

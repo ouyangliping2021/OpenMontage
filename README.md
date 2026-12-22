@@ -200,7 +200,7 @@ Or if you want the real-footage path:
 "Make a 75-second documentary montage about city life in the rain. Use real footage only, no narration, elegiac tone, with music."
 ```
 
-That's it. The agent researches your topic with live web search, generates AI images, writes and narrates the script with voice direction, finds royalty-free background music automatically, burns in word-level subtitles, and renders the final video. Before you see anything, the system runs independent review and technical checks — ffprobe validation, frame sampling, audio level analysis, delivery promise verification, and subtitle checks. Every provider selection is scored across 7 dimensions with an auditable decision log. Every creative decision gets your approval.
+That's it. The agent researches your topic with live web search, generates AI images, writes and narrates the script with voice direction, finds royalty-free background music automatically, burns in word-level subtitles, and renders the final video. The host checks the actual export and uses any independent review scheduled by the plan. Technical checks include ffprobe validation, frame sampling, audio level analysis, delivery promise verification, and subtitle checks. Every provider selection is scored across 7 dimensions with an auditable decision log. Every creative decision gets your approval.
 
 > **No `make`?** macOS/Linux: `python3 -m venv .venv && source .venv/bin/activate && python -m pip install 'pip>=26.2.2' && python -m pip install -r requirements.txt && cd remotion-composer && npm install && cd .. && python -m pip install piper-tts && cp .env.example .env`
 >
@@ -390,10 +390,15 @@ and the [skill catalog](skills/catalog.yaml).
 See [independent skills and operations](docs/ATOMIC_WORK.md) for scoped plans,
 reusable results, separate acceptance and targeted revisions.
 
-Lite requires independent final review. Standard adds blind viewing by
-default. Both allow local checks on routine work and full separation on
-critical steps. Pro separates test design, production and review throughout
-and requires blind viewing at delivery. Dynamic defaults allow two revisions
+Auto and Direct default to **Standard**. The author inspects the export and
+saves a local render report. Enable `blind_review: true` for anonymous viewing
+or `final_review: true` for independent final review. These switches are
+independent and both default to off. **Pro** requires both and separates
+criteria, production and review throughout. Standard keeps independent checks
+for critical upstream work and deep research. Existing frozen plans and fixed
+pipelines retain their contracts. See [delivery settings](skills/meta/adaptive-production.md#delivery-settings).
+
+Dynamic defaults allow two revisions
 per step, one return per ordered pair of steps and three upstream returns
 per project. A repeated failed criterion requires arbitration or a user
 decision. Registered tools and reported host usage share a durable budget.

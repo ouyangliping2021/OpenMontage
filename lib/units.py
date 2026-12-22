@@ -228,7 +228,7 @@ def start(project, request):
             raise ValueError("New ID or explicit retry of the current revision required")
         if old:
             extra = sum(g.get("revisions", 0) for g in _entries(db, "grant") if g["stage"] == stage)
-            if old.get("reviewer") and single_pass(project, marker) and old.get("grants", 0) >= extra:
+            if old.get("reviewer") and single_pass(project, marker, unit=True) and old.get("grants", 0) >= extra:
                 raise ProductionPaused(f"Single review pass used for {req.unit}")
             limit += extra
             if old["revision"] > limit:

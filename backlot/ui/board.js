@@ -345,8 +345,8 @@ function reviewSummaryText(review) {
 }
 
 function independentEvidence(review) {
-  if (!review?.packet_id || !review.checks) return null;
-  const items = Object.entries(review.checks).map(([key, check]) => {
+  if (!review?.packet_id || (!review.checks && review.kind !== "blind")) return null;
+  const items = Object.entries(review.checks || {}).map(([key, check]) => {
     const test = review.criteria?.[key]?.test || humanize(key);
     return el("li", {}, el("b", {}, `${check.result} · ${test} `), check.evidence);
   });
@@ -358,9 +358,9 @@ function independentEvidence(review) {
       `${entry.observation} ${entry.takeaway} ${review.comparison?.[name] || ""}`));
   }
   return el("details", { class: "approval-review-note" },
-    el("summary", {}, `Independent review · ${review.host} · round ${review.round}`),
+    el("summary", {}, `${review.kind === "blind" ? "Blind viewing" : "Independent review"} · ${review.host} · round ${review.round}`),
     el("ul", {}, items),
-    el("p", {}, el("b", {}, "Counterevidence · "), review.counterevidence),
+    review.counterevidence ? el("p", {}, el("b", {}, "Counterevidence · "), review.counterevidence) : null,
     review.return_to ? el("p", {}, el("b", {}, `Return to ${humanize(review.return_to)} · `), review.next_change) : null,
   );
 }
@@ -374,11 +374,11 @@ function renderDrawer(s) {
 
   if (st.goal) {
     body.append(el("div", { class: "plan-step" }, el("b", {}, st.goal),
-      el("p", {}, ({ local: "Coordinator check", final: "Independent review", full: "Independent criteria & review" })[st.review_policy],
+      el("p", {}, ({ local: "Coordinator check", blind: "Coordinator check", final: "Independent review", full: "Independent criteria & review" })[st.review_policy],
         st.blind ? " · Blind viewing" : "", st.gated ? " · Human approval" : ""),
       el("p", {}, st.skills.join(" · ")), st.tools.length ? el("p", {}, st.tools.join(" · ")) : null));
   }
-  if (st.review && st.review.kind !== "local") {
+  if (st.review && !["local", "blind"].includes(st.review.kind)) {
     const metrics = reviewMetrics(st.review);
     const summary = reviewSummaryText(st.review);
     body.append(el("div", { class: "findings", style: "margin-bottom:12px" },

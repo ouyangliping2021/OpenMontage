@@ -14,7 +14,11 @@ Fixed stage examples never create extra approvals, steps or permissions.
 
 ## Host dispatch
 
-On Auto 1.1 use [single-pass reservations](adaptive-production.md#costs-and-stops)
+Skip this protocol for `local` delivery. For `blind` delivery, only the viewer
+is delegated. The project marker records orchestration support. The compiled
+step determines which roles run.
+
+On Auto 1.1+ and Direct 1.3 use [single-pass reservations](adaptive-production.md#costs-and-stops)
 before each dispatch. Send all versions in one task per scheduled role per stage.
 Read existing results on resume. Never repeat a viewer, reviewer, criteria or
 acceptance task automatically. Pause on a sealed rejection. This takes precedence
@@ -96,10 +100,10 @@ from lib.checkpoint import write_checkpoint
 # project is the Path returned by init_project. Write in_progress on entry.
 run = StageReview(project, stage)
 request = run.criteria_packet() if run.plan else run.criteria_packet(brief)
-# For full, ask om-criteria. For final the EP authors tests and designer is None.
+# For full, ask om-criteria. For blind or final the EP authors tests and designer is None.
 assignment = run.freeze(request, criteria, host=host, coordinator=session_id,
                         designer=designer)  # host is the validated capability report
-# For full, dispatch om-director. For final the EP creates the work and director is None.
+# For full, dispatch om-director. For blind or final the EP creates the work and director is None.
 # One author self-check before any independent viewing. Include actual frame proofs.
 if assignment.get("artwork", {}).get("proof_per_export"):
     run.submit(director, artifacts, artwork=studies)  # see adaptive-production.md
@@ -108,21 +112,26 @@ else:
 if run.blind:
     viewing = run.blind_packet()
     # Send viewing and the matching media attachments to om-viewer.
-    run.record_blind(viewer, observations)
-packet = run.review_packet()
-# Send packet to a new om-reviewer. Receive reviewer and result.
-review = run.record(reviewer, result)
-if stage == "compose":
-    final = artifacts["final_review"]
-    final["checks"]["creative_strength"] = review["creative_strength"]
-    if review["decision"] != "pass":
-        if final["status"] == "pass":
-            final["status"] = "revise"
-        final.pop("recommended_action", None)
+    review = run.record_blind(viewer, observations)
 # Determine gated from the manifest and current checkpoint policy.
 status = "awaiting_human" if gated else "completed"
-if review["decision"] != "pass":
-    status = "failed"
+if run.viewer_only:
+    # The host compares observations to the brief. Pause if the cut needs changes.
+    if not host_accepts_viewing:
+        status = "failed"
+else:
+    packet = run.review_packet()
+    # Send packet to a new om-reviewer. Receive reviewer and result.
+    review = run.record(reviewer, result)
+    if stage == "compose":
+        final = artifacts["final_review"]
+        final["checks"]["creative_strength"] = review["creative_strength"]
+        if review["decision"] != "pass":
+            if final["status"] == "pass":
+                final["status"] = "revise"
+            final.pop("recommended_action", None)
+    if review["decision"] != "pass":
+        status = "failed"
 write_checkpoint(project.parent, project.name, stage, status, artifacts,
                  review=review, human_approval_required=gated, cost_snapshot=cost_snapshot)
 ```

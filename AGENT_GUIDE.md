@@ -33,7 +33,8 @@ export. Backlot usage decisions apply to all modes.
    Follow [adaptive production](skills/meta/adaptive-production.md) for the plan,
    gates, tool scope, cost ceiling and handoffs. The host authors the plan.
    Python validates it and returns the next action without calling a model.
-5. Check fresh task support and real IDs with [host dispatch](skills/meta/multi-agent-orchestration.md)
+5. Skip agent setup for local-only plans. For scheduled independent work,
+   check fresh task support and real IDs with [host dispatch](skills/meta/multi-agent-orchestration.md)
    before production or spending. MiniMax Code uses [mcode](skills/meta/minimax-code.md).
    Other clients can export a role with `python scripts/agent_roles.py --role om-reviewer`.
    Pause if the required isolation is unavailable. Never simulate acceptance.
@@ -80,7 +81,14 @@ See [production methods](skills/meta/production-method.md).
 
 ## Reviewer Protocol
 
-For Auto 1.1 follow the single-pass reservations in
+New Auto and Direct plans default to Standard. Leave `blind_review` and
+`final_review` off unless requested. Pro requires both. Honor the compiled
+compose policy. For `local`, the host inspects playback, fixes defects and
+saves the render report. For `blind`, collect only the anonymous viewer's
+observations and save the viewing receipt. Never create a substitute reviewer
+task or verdict. Preserve explicit human gates.
+
+For Auto 1.1+ and Direct 1.3 follow the single-pass reservations in
 [adaptive production](skills/meta/adaptive-production.md#costs-and-stops).
 The author blocks and inspects actual renders before handoff. Bundle all checks
 in one dispatch per scheduled assessment role per stage or unit. Recover saved

@@ -53,8 +53,10 @@ def next_action(project: Path) -> dict:
         result["usage"] = status(project, stage)
     if pipeline in DYNAMIC:
         plan = load_plan(project)
-        result["mode"] = plan.mode
-        if plan.adaptive_v11:
+        result.update(mode=plan.mode, level=plan.level)
+        if stage == "compose":
+            result["final_review"] = plan.final_review
+        if plan.single_pass:
             result["review_policy"] = "single_pass"
         result["core_strength"] = plan.core_strength
         result["permissions"] = plan.permissions.model_dump()
@@ -65,7 +67,12 @@ def next_action(project: Path) -> dict:
         result["audience"] = plan.audience
         result["success_test"] = plan.success_test
         from lib.visual_review import visual_tests
-        if checks := visual_tests(plan):
+        if not plan.final_review:
+            if stage == "compose":
+                result["review_policy"] = "local_delivery" if plan.local_delivery else "blind_only"
+            if plan.visual_direction:
+                result["visual_direction"] = plan.visual_direction.model_dump()
+        elif checks := visual_tests(plan):
             result["visual_tests"] = checks
     if (project / "materials.json").exists():
         result["materials"] = material_summary(project, plan if pipeline in DYNAMIC else None)
@@ -169,7 +176,8 @@ def run(args):
                                                        if k in ("selected_tool", "selection_reason", "output_path")}}
     info = next_action(project)
     if args.command == "status" and getattr(args, "brief", False):
-        keep = {"review_policy", "action", "stage", "reason", "next", "gate", "review", "blind", "mode", "materials", "usage"}
+        keep = {"review_policy", "action", "stage", "reason", "next", "gate", "review",
+                "blind", "final_review", "level", "mode", "materials", "usage"}
         return {k: v for k, v in info.items() if k in keep}
     if args.command == "start" and info["action"] in {"start", "revise"}:
         write_checkpoint(project.parent, project.name, info["stage"], "in_progress", {})

@@ -109,7 +109,8 @@ def _project_meta(project, marker, pipeline_type):
         "skills": step["skills"], "tools": step["tools_available"],
         "review_policy": step["review"], "blind": step["blind"],
     } for step in plan.manifest()["stages"]]
-    summary = plan.model_dump(include={"level", "method", "runtime", "research", "success_test", "core_strength"})
+    summary = plan.model_dump(include={"level", "method", "runtime", "research", "success_test",
+                                       "core_strength", "blind_review", "final_review"})
     summary["materials"] = len((_read_json(project / "materials.json") or {}).get("files", []))
     summary["allow_image_generation"] = plan.permissions.allow_image_generation
     summary["allow_video_generation"] = plan.permissions.allow_video_generation

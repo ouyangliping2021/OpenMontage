@@ -42,8 +42,7 @@ def test_skill_catalog():
 
 
 @pytest.mark.parametrize("level,reviews,blind", [
-    ("lite", ["local", "local", "final"], False),
-    ("standard", ["local", "local", "final"], True),
+    ("standard", ["local"] * 3, False),
     ("pro", ["full"] * 3, True),
 ])
 def test_compiler(level, reviews, blind):
@@ -53,7 +52,8 @@ def test_compiler(level, reviews, blind):
 
 
 @pytest.mark.parametrize("change", [
-    {"mode": "direct"}, {"level": "pro", "blind_review": False}, {"steps": []},
+    {"mode": "direct"}, {"level": "pro", "blind_review": False},
+    {"level": "pro", "final_review": False}, {"level": "lite"}, {"steps": []},
     {"method": "code_only", "permissions": {"allow_video_generation": True}},
     {"permissions": {"allow_web_search": True}}, {"limits": {"max_cost_usd": -1}},
     {"research": "deep_research"}, {"research": "local_only", "permissions": {"allow_network": True}},
@@ -241,10 +241,15 @@ def test_durable_stops(tmp_path):
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="Requires FFmpeg")
-@pytest.mark.parametrize("level,authored", [("lite", False), ("standard", False), ("pro", False),
-                                              ("standard", True), ("pro", True)])
-def test_dispatch_and_actual_export(tmp_path, level, authored):
-    data = {**example("direct"), "level": level, "duration_seconds": 1,
+@pytest.mark.parametrize("authored", [False, True])
+@pytest.mark.parametrize("level,options", [
+    ("standard", {"final_review": True}),
+    ("standard", {"blind_review": True, "final_review": True}),
+    ("standard", {"blind_review": True}),
+    ("pro", {}),
+])
+def test_dispatch_and_actual_export(tmp_path, level, options, authored):
+    data = {**example("direct"), **options, "level": level, "duration_seconds": 1,
             "resolution": "160x90", "require_audio": False}
     if authored:
         data.update(mode="auto", method="code_only",
@@ -253,6 +258,10 @@ def test_dispatch_and_actual_export(tmp_path, level, authored):
     plan = load_plan(project)
     run = StageReview(project, "compose")
     full = level == "pro"
+    final = full or options.get("final_review", False)
+    assert run.blind is (full or options.get("blind_review", False))
+    assert run.viewer_only is (not final)
+    assert next_action(project)["final_review"] is final
     run.freeze(run.criteria_packet(), TESTS, host=capabilities(), coordinator="producer",
                designer=agent("designer") if full else None)
     video = project / "renders/output.mp4"
@@ -263,6 +272,8 @@ def test_dispatch_and_actual_export(tmp_path, level, authored):
     strength.update(core_strength=plan.core_strength, success_test=plan.success_test)
     strength["evidence"][0]["at_seconds"] = .4
     checks["technical_probe"]["duration_seconds"] = 1
+    if not final:
+        del work["final_review"]
     director = agent("director") if full else None
     with pytest.raises(Invalid, match="ffprobe"):
         run.submit(director, work)
@@ -286,9 +297,34 @@ def test_dispatch_and_actual_export(tmp_path, level, authored):
     run.submit(director, work, artwork=artwork)
     if run.blind:
         assert set(run.blind_packet()) == {"audience", "media"}
-        run.record_blind(agent("viewer"), {"clip-01.mp4": {"takeaway": "Two colors",
-                                                          "observation": "Bars", "at_seconds": .4}})
+        with pytest.raises(Invalid, match="blind.json" if final else "not scheduled"):
+            run.review_packet()
+        with pytest.raises(Invalid):
+            save(run, work, None)
+        observations = {"clip-01.mp4": {"takeaway": "Two colors", "observation": "Bars", "at_seconds": .4}}
+        receipt = run.record_blind(agent("viewer"), observations)
+        if not final:
+            assert receipt == StageReview(project, "compose").blind_receipt()
+            with pytest.raises(Invalid, match="not scheduled"):
+                run.review_packet()
+            with pytest.raises(ProductionPaused, match="does not dispatch"):
+                reserve(project, "compose", label="om-reviewer")
+            with pytest.raises(Invalid, match="receipt"):
+                save(run, work, {**receipt, "observations": {}})
+            save(run, work, receipt)
+            assert next_action(project)["action"] == "finished"
+            assert not (run.attempt / "verdict.json").exists()
+            video.write_bytes(b"changed")
+            assert next_action(project)["stage"] == "compose"
+            return
+        with pytest.raises(Invalid):
+            run.blind_receipt()
+        with pytest.raises(Invalid):
+            save(run, work, None)
     else:
+        assert not (run.attempt / "media").exists()
+        with pytest.raises(ProductionPaused, match="does not dispatch"):
+            reserve(project, "compose", label="om-viewer")
         with pytest.raises(Invalid):
             run.blind_packet()
     packet = run.review_packet()
@@ -323,8 +359,11 @@ def test_dispatch_and_actual_export(tmp_path, level, authored):
         reply["checks"]["visual_graphics"]["samples"] = samples
     else:
         assert "visual_tests" not in packet
-    verdict = run.record(agent("critic"), reply)
+    # Even a valid report and a claimed creative pass cannot substitute for a sealed review.
     checks["creative_strength"] = strength
+    with pytest.raises(Invalid, match="sealed reviewer verdict required"):
+        save(run, work, None)
+    verdict = run.record(agent("critic"), reply)
     save(run, work, verdict)
     assert next_action(project)["action"] == "finished"
     video.write_bytes(b"changed")
@@ -413,6 +452,7 @@ def test_refresh_reopens_research_without_losing_prior_results(tmp_path):
 def test_direction_handoff_and_legacy_plans(tmp_path):
     from lib.visual_review import visual_tests, supported
     data = example("direct")
+    data["final_review"] = True
     data["visual_direction"] = example()["visual_direction"]
     project = create(tmp_path, data)
     run = StageReview(project, "compose")
@@ -429,3 +469,162 @@ def test_direction_handoff_and_legacy_plans(tmp_path):
     assert not supported("visual_graphics", samples, outputs)
     assert not supported("visual_graphics", samples + [dict(samples[0], output_path="C")], outputs)
     assert supported("visual_graphics", samples + [dict(samples[0], output_path="B")], outputs)
+
+
+@pytest.mark.parametrize("mode", ["auto", "direct"])
+def test_default_delivery_never_dispatches_review(tmp_path, mode):
+    data = dict(example("direct"), mode=mode)
+    del data["level"]
+    assert Plan.model_json_schema()["properties"]["level"]["enum"] == ["standard", "pro"]
+    data["steps"][0]["critical"] = True
+    project = create(tmp_path, data)
+    action = next_action(project)
+    assert action["level"] == "standard" and action["final_review"] is False
+    assert action["review"] == "local" and not action["blind"]
+    assert action["review_policy"] == "local_delivery"
+    assert status(project, "compose")["calls"] == 0
+    assert action["outputs"] == action["skill_contracts"]["compose"]["fields"] == ["render_report"]
+    assert "visual_tests" not in action
+    run = StageReview(project, "compose")
+    with pytest.raises(Invalid, match="Local"):
+        run.criteria_packet()
+    with pytest.raises(Invalid, match="not scheduled"):
+        run.blind_packet()
+    for role in ["om-criteria", "om-viewer", "openmontage:om-reviewer", "om-arbiter"]:
+        with pytest.raises(ProductionPaused, match="does not dispatch"):
+            reserve(project, "compose", label=role)
+    assert status(project, "compose")["calls"] == 0
+    with pytest.raises(Invalid, match="verdicts"):
+        write_checkpoint(tmp_path, "film", "compose", "completed", {}, review={"decision": "pass"})
+    assert not (project / "reviews").exists()
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="Requires FFmpeg")
+@pytest.mark.parametrize("authored", [False, True])
+def test_standard_local_export_and_recovery(tmp_path, monkeypatch, authored):
+    from lib.artwork import make_study
+    from lib.production import run
+    from types import SimpleNamespace
+
+    data = dict(example("direct"), mode="auto" if authored else "direct", duration_seconds=1, resolution="160x90",
+                require_audio=False, visual_direction=example()["visual_direction"])
+    if authored:
+        data.update(method="code_only", steps=[dict(name="compose", goal="Animate bars",
+                                                   skills=["code", "compose"], gate=True)])
+    project = create(tmp_path, data)
+    monkeypatch.setattr("lib.production.PROJECTS_DIR", tmp_path)
+    info = run(SimpleNamespace(command="start", project="film"))
+    assert info["visual_direction"] == data["visual_direction"]
+    assert "visual_tests" not in info
+    video = project / "renders/output.mp4"
+    video.write_bytes(b"bad")
+    report = {"version": "1.0", "outputs": [dict(path="renders/output.mp4", format="mp4",
+                                                 duration_seconds=1, resolution="160x90")]}
+    doc = dict(stage="compose", status="awaiting_human" if authored else "completed",
+               artifacts={"render_report": report})
+
+    def submit():
+        path = tmp_path / "save.json"
+        path.write_text(json.dumps(doc))
+        return run(SimpleNamespace(command="save", project="film", path=path))
+
+    with pytest.raises(Invalid, match="ffprobe"):
+        submit()
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10",
+                    "-t", "1", str(video)], check=True)
+    report["outputs"][0]["duration_seconds"] = 2
+    with pytest.raises(Invalid, match="differs"):
+        submit()
+    report["outputs"][0]["duration_seconds"] = 1
+    if authored:
+        with pytest.raises(Invalid, match="artwork"):
+            submit()
+        board = example("staging")
+        board.update(canvas=[160, 90], objects={
+            "bars": dict(job="Signal", design="Pattern", support="Raster", z=1, box=[0, 0, 160, 90])
+        }, beats=[dict(at=t, focus="bars", action="Sweep", cue="Edge", state="Moving") for t in (.1, .4, .6)])
+        path = report["outputs"][0]["path"]
+        proof = make_study(project, board, path)
+        report["metadata"] = {"artwork": {path: dict(proof=proof["proof"], weakest=1, decision="Keep",
+                                                      observations=["Edge", "Motion", "Overlap"])}}
+        assert submit()["action"] == "wait_for_user"
+        doc.update(status="completed", human_approved=True)
+    assert submit() == {"action": "finished"}
+    assert not (project / "reviews").exists()
+    monkeypatch.setattr("lib.export_probe.probe_output", lambda *_: pytest.fail("repeated ffprobe"))
+    assert next_action(project) == {"action": "finished"}
+    if authored:
+        Path(proof["frames"][1]).write_bytes(b"modified")
+    else:
+        video.write_bytes(b"modified")
+    assert next_action(project)["stage"] == "compose"
+
+
+@pytest.mark.parametrize("mode", ["auto", "direct"])
+@pytest.mark.parametrize("options,policy,blind,final", [
+    ({}, "local", False, False),
+    ({"blind_review": False, "final_review": False}, "local", False, False),
+    ({"blind_review": True}, "blind", True, False),
+    ({"final_review": True}, "final", False, True),
+    ({"blind_review": True, "final_review": True}, "final", True, True),
+    ({"level": "pro"}, "full", True, True),
+])
+def test_review_switches_and_board(tmp_path, mode, options, policy, blind, final):
+    data = dict(example("direct"), mode=mode, **options)
+    project = create(tmp_path, data)
+    assert create(tmp_path, data) == project
+    plan = load_plan(project)
+    info = next_action(project)
+    board = load_board_state(project)["production_plan"]
+    assert info["level"] == board["level"] == plan.level
+    assert info["review"] == policy
+    assert board["blind_review"] is info["blind"] is blind
+    assert board["final_review"] is info["final_review"] is final
+    assert info["outputs"] == (["render_report", "final_review"] if final else ["render_report"])
+    for role, enabled in [("om-viewer", blind), ("om-reviewer", final)]:
+        if enabled:
+            key = reserve(project, "compose", label=role)
+            settle(project, key, tokens=1)
+            with pytest.raises(ProductionPaused, match="already dispatched"):
+                reserve(project, "compose", label="openmontage:" + role)
+        else:
+            with pytest.raises(ProductionPaused, match="does not dispatch"):
+                reserve(project, "compose", label=role)
+
+
+@pytest.mark.parametrize("mode", ["auto", "direct"])
+@pytest.mark.parametrize("option", ["blind_review", "final_review"])
+def test_no_pro_downgrade(tmp_path, mode, option):
+    data = dict(example("direct"), mode=mode, level="pro", **{option: False})
+    with pytest.raises(ValueError, match="Pro requires both"):
+        create(tmp_path, data)
+    assert not (tmp_path / "film/production_plan.json").exists()
+
+
+@pytest.mark.parametrize("version,level,policy,blind", [
+    ("1.0", "lite", "final", False),
+    ("1.1", "lite", "final", False),
+    ("1.1", "standard", "final", True),
+    ("1.1", "pro", "full", True),
+    ("1.2", "pro", "local", False),
+])
+def test_pre_switch_frozen_plan_is_read_only(tmp_path, version, level, policy, blind):
+    from lib.production_plan import digest
+    project = create(tmp_path, dict(example("direct"), mode="auto"))
+    path = project / "production_plan.json"
+    data = json.loads(path.read_text())
+    del data["final_review"]
+    data.update(version=version, level=level, blind_review=False if version == "1.2" else None)
+    if policy != "local":
+        data["steps"][0]["outputs"].append("final_review")
+    path.write_text(json.dumps(data))
+    marker_path = project / "project.json"
+    marker = json.loads(marker_path.read_text())
+    marker.update(plan_id=digest(data), creative_review_required=policy != "local")
+    marker_path.write_text(json.dumps(marker))
+    action = next_action(project)
+    assert action["blind"] is blind and action["review"] == policy
+    assert json.loads(path.read_text()) == data
+    if level == "lite":
+        with pytest.raises(ValueError):
+            Plan.model_validate(data)

@@ -92,9 +92,9 @@ class VisualDirection(Contract):
 
 
 class Plan(Contract):
-    version: Literal["1.0", "1.1"] = "1.1"
+    version: Literal["1.0", "1.1", "1.2", "1.3"] = "1.3"
     mode: Literal["auto", "direct"] = "auto"
-    level: Literal["lite", "standard", "pro"] = "standard"
+    level: Literal["standard", "pro"] = "standard"
     request: Text
     intent: Text
     audience: Text
@@ -113,7 +113,8 @@ class Plan(Contract):
     material_needs: list[Literal["evidence", "footage", "reference", "brand", "audio"]] = Field(default_factory=list)
     unresolved_media: Literal["reference", "exclude", "review"] = "review"
     materials: list[Text] = Field(default_factory=list)
-    blind_review: bool | None = None
+    blind_review: bool | None = Field(None, description="Anonymous viewing. Off by default in Standard, required in Pro.")
+    final_review: bool | None = Field(None, description="Independent final review. Off by default in Standard, required in Pro.")
     duration_seconds: float | None = Field(default=None, gt=0)
     resolution: Annotated[str, StringConstraints(pattern=r"^[1-9]\d*x[1-9]\d*$")] | None = None
     require_audio: bool = False
@@ -125,8 +126,7 @@ class Plan(Contract):
             raise ValueError("Unique ordered steps ending with compose are required. Release is separate.")
         if self.mode == "direct" and len(ids) != 1:
             raise ValueError("Direct uses a single compose step")
-        if self.level == "pro" and self.blind_review is False:
-            raise ValueError("Pro requires blind review")
+        self._resolve_reviews()
         if self.research == "none" and "research" in ids:
             raise ValueError("Remove research when mode is none")
         if self.research == "deep_research" and "research" not in ids:
@@ -169,6 +169,10 @@ class Plan(Contract):
                 raise ValueError(f"Missing or forward inputs for {step.name}")
             if step.name in ("compose", "research"):
                 required = ["render_report", "final_review"] if step.name == "compose" else ["evidence_notes"]
+                if not self.final_review and step.name == "compose":
+                    required = ["render_report"]
+                    if "review" in step.skills:
+                        raise ValueError("Enable final_review to use the independent review skill at delivery")
                 if step.outputs and step.outputs != required:
                     raise ValueError(f"{step.name} produces {required}")
                 step.outputs = required
@@ -212,13 +216,26 @@ class Plan(Contract):
     def brief(self):
         return self.model_dump(include={"request", "intent", "audience", "assumptions", "constraints"})
 
+    def _resolve_reviews(self):
+        required = self.level == "pro"
+        if required and (self.blind_review is False or self.final_review is False):
+            raise ValueError("Pro requires both blind_review and final_review")
+        if self.blind_review is None:
+            self.blind_review = required
+        if self.final_review is None:
+            self.final_review = required
+
     @property
-    def adaptive_v11(self):
-        return self.mode == "auto" and self.version == "1.1"
+    def local_delivery(self):
+        return not (self.blind_review or self.final_review)
+
+    @property
+    def single_pass(self):
+        return self.version == "1.3" or (self.mode == "auto" and self.version != "1.0")
 
     @property
     def authored(self):
-        return self.adaptive_v11 and (
+        return self.mode == "auto" and self.version != "1.0" and (
             self.method in {"code_only", "code_with_assets", "generative"}
             or any(CREATION.intersection(s.skills) for s in self.steps)
         )
@@ -228,8 +245,12 @@ class Plan(Contract):
         for s in self.steps:
             final = s.name == "compose"
             full = self.level == "pro" or s.critical or self.research == "deep_research" and s.name == "research"
-            review = "full" if full else "final" if final else "local"
-            blind = self.blind_review if self.blind_review is not None else self.level != "lite"
+            review = "full" if full else "local"
+            if final:
+                if self.final_review:
+                    review = "full" if full else "final"
+                else:
+                    review = "blind" if self.blind_review else "local"
             craft = list(s.skills)
             direction = {}
             if self.authored and (final or CREATION.intersection(craft)):
@@ -246,16 +267,35 @@ class Plan(Contract):
                     "proof_per_export": final,
                 }
             skills = [catalog()[key]["skill"] for key in craft]
+            contracts = {key: skill_contract(key) for key in craft}
+            if final and not self.final_review:
+                if "compose" in contracts:
+                    contracts["compose"].update(fields=["render_report"], output="Verified render report",
+                                                 revise="Repair and recheck the affected export locally")
+                if self.local_delivery and "artwork" in direction:
+                    direction["artwork"]["save_as"] = "render_report.metadata.artwork"
             stages.append({
                 "name": s.name, "skill": skills[0], "skills": skills, "produces": s.outputs,
                 **direction, "craft": craft, "operations": s.operations, "techniques": s.techniques,
                 "required_artifacts_in": s.inputs, "tools_available": s.tools,
                 "human_approval_default": s.gate, "acceptance_challenge": s.goal,
                 "review_focus": [s.goal], "success_criteria": [self.success_test if final else s.goal],
-                "review": review, "blind": final and blind,
-                "skill_contracts": {key: skill_contract(key) for key in craft},
+                "review": review, "blind": final and self.blind_review,
+                "skill_contracts": contracts,
             })
         return {"name": self.mode, "stages": stages, "orchestration": {"mode": "multi-agent"}}
+
+
+class _LegacyPlan(Plan):
+    """Read only already-frozen pre-switch plans under their original rules."""
+    level: Literal["lite", "standard", "pro"] = "standard"
+
+    def _resolve_reviews(self):
+        self.final_review = not (self.version == "1.2" and self.mode == "auto")
+        if not self.final_review:
+            self.blind_review = False
+        elif self.blind_review is None:
+            self.blind_review = self.level != "lite"
 
 
 def load_plan(project: Path) -> Plan:
@@ -263,7 +303,10 @@ def load_plan(project: Path) -> Plan:
     try:
         marker = json.loads((project / "project.json").read_text(encoding="utf-8"))
         data = json.loads((project / PLAN).read_text(encoding="utf-8"))
-        plan = Plan.model_validate(data)
+        if not isinstance(data, dict):
+            raise ValueError("expected a plan object")
+        legacy = data.get("version") in {"1.0", "1.1", "1.2"} and "final_review" not in data
+        plan = (_LegacyPlan if legacy else Plan).model_validate(data)
         if (marker["plan_id"] != digest(data) or marker["pipeline_type"] != plan.mode
                 or marker["project_id"] != project.name or marker["review_mode"] != "multi-agent"):
             raise ValueError("identity or digest mismatch")

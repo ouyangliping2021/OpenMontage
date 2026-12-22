@@ -1,5 +1,5 @@
 mode: direct
-level: lite
+level: standard
 request: Trim the supplied recording to the first six seconds, keeping the audio.
 intent: Deliver a short preview of the recorded demonstration.
 audience: New customers

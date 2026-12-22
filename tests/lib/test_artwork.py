@@ -88,7 +88,7 @@ def test_pixels_correction_and_tampering(tmp_path):
 
 @pytest.mark.parametrize("role", ["om-criteria", "om-reviewer", "om-viewer", "om-arbiter", "om-unit:pear"])
 def test_one_role_claim_even_on_restart_or_concurrent_calls(tmp_path, role):
-    project = create(tmp_path, example())
+    project = create(tmp_path, dict(example(), level="pro"))
     def claim(i):
         try:
             return reserve(project, "compose", label=role, task_id=f"client-{i}")

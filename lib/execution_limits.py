@@ -23,8 +23,11 @@ class ProductionPaused(CheckpointValidationError):
     """Pause for a user decision. Existing evidence remains available."""
 
 
-def single_pass(project, marker):
-    return marker["pipeline_type"] == "auto" and load_plan(project).adaptive_v11
+def single_pass(project, marker, *, unit=False):
+    # Direct keeps its existing per-unit correction budget, separate from delivery.
+    if unit and marker["pipeline_type"] != "auto":
+        return False
+    return marker["pipeline_type"] in DYNAMIC and load_plan(project).single_pass
 
 
 def _limits(project, marker):
@@ -205,7 +208,18 @@ def reserve(project, stage, *, cost=0., tokens=0, label="host", task_id=None, at
     if type(attempt) is not int or attempt < 1:
         raise ValueError("Invalid attempt")
     marker = json.loads((project / "project.json").read_text())
-    limits = _limits(project, marker)
+    role = label.removeprefix("openmontage:") if isinstance(label, str) else ""
+    assessment = role in {"om-criteria", "om-viewer", "om-reviewer", "om-arbiter"}
+    # Reject unscheduled delivery work before opening or charging the journal.
+    plan = load_plan(project) if marker["pipeline_type"] in DYNAMIC else None
+    if plan and assessment:
+        if role == "om-viewer":
+            scheduled = stage == "compose" and plan.blind_review
+        else:
+            scheduled = stage != "compose" or plan.final_review
+        if not scheduled:
+            raise ProductionPaused(f"Plan does not dispatch {role} at {stage}")
+    limits = plan.limits if plan else _limits(project, marker)
     key = uuid4().hex
     with _journal(project) as db:
         grants = _entries(db, "grant")
@@ -216,10 +230,8 @@ def reserve(project, stage, *, cost=0., tokens=0, label="host", task_id=None, at
             raise ProductionPaused(f"{stage} awaiting human approval")
         # Serialize role claims in the same immediate transaction as cost
         # reservations. A different task ID or retry counter is not a new role.
-        role = label.removeprefix("openmontage:") if isinstance(label, str) else ""
         claim = None
-        if (role in {"om-criteria", "om-viewer", "om-reviewer", "om-arbiter"}
-                or role.startswith("om-unit:")) and single_pass(project, marker):
+        if plan and plan.single_pass and (assessment or plan.mode == "auto" and role.startswith("om-unit:")):
             epoch = sum(1 for g in grants if g["stage"] == stage and g.get("revisions"))
             claim = [stage, role, epoch]
             if any(row.get("claim") == claim for row in _entries(db, "usage")):
