@@ -88,9 +88,13 @@ saves the render report. For `blind`, collect only the anonymous viewer's
 observations and save the viewing receipt. Never create a substitute reviewer
 task or verdict. Preserve explicit human gates.
 
-For Auto 1.1+ and Direct 1.3 follow the single-pass reservations in
+For Auto 1.1+ and Direct 1.3+ follow the single-pass reservations in
 [adaptive production](skills/meta/adaptive-production.md#costs-and-stops).
-The author blocks and inspects actual renders before handoff. Bundle all checks
+For `artwork.per_scene`, start compose and follow the mandatory
+[visual workflow](docs/visual-workflow.md) in order. Plan every scene before
+drawing, inspect real keyframes before animation and watch a motion preview
+before final rendering. Use `visual.next` to resume. The same author inspects
+every scene of every export before handoff. Bundle all checks
 in one dispatch per scheduled assessment role per stage or unit. Recover saved
 results or pause on failure. Never automatically rerun a reviewer or viewer.
 Use the step's compiled review policy. For local work check the actual result.

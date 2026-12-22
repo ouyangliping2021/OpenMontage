@@ -32,7 +32,9 @@ a local correction. Include a concise optional `summary` for the user.
   through the change. Trace functional props, original shape decisions, subject
   clearance, physical contact and the result without reading the labels. When supplied, cite at least one exact
   `study_times` entry per version in each passing visual check. Include
-  additional moments you select from playback.
+  additional moments you select from playback. When scene_times is present,
+  inspect frame_studies[output_path][scene_id] for every scene and cite one
+  exact time from each scene per version in each passing visual check.
   A fixed camera or repeated subject can preserve evidence. Reject a sequence
   where only the copy changes and the claimed action never happens. Return
   every actionable repair together with its time, affected object and cause.

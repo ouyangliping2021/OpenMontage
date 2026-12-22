@@ -92,7 +92,7 @@ class VisualDirection(Contract):
 
 
 class Plan(Contract):
-    version: Literal["1.0", "1.1", "1.2", "1.3"] = "1.3"
+    version: Literal["1.0", "1.1", "1.2", "1.3", "1.4"] = "1.4"
     mode: Literal["auto", "direct"] = "auto"
     level: Literal["standard", "pro"] = "standard"
     request: Text
@@ -167,6 +167,13 @@ class Plan(Contract):
                     raise ValueError(f"{name} is disabled by {required}")
             if set(step.inputs) - seen:
                 raise ValueError(f"Missing or forward inputs for {step.name}")
+            if self.visual_process and step.name not in ("compose", "research"):
+                # Keep custom deliverables alongside the canonical planning artifact.
+                planning = step.name == "scene_plan" or (
+                    "scenes" in step.skills and not any(
+                        s.name == "scene_plan" or "scene_plan" in s.outputs for s in self.steps))
+                if planning and "scene_plan" not in step.outputs:
+                    step.outputs.append("scene_plan")
             if step.name in ("compose", "research"):
                 required = ["render_report", "final_review"] if step.name == "compose" else ["evidence_notes"]
                 if not self.final_review and step.name == "compose":
@@ -198,6 +205,8 @@ class Plan(Contract):
                 raise ValueError("Code animation is disabled")
             if not p.allow_web_search and set(step.tools) & {"web_search", "web_fetch"}:
                 raise ValueError("Web search is disabled")
+        if self.visual_process and "scene_plan" in seen and "scene_plan" not in self.steps[-1].inputs:
+            self.steps[-1].inputs.append("scene_plan")
         return self
 
     def parents(self, stage: str) -> list[str]:
@@ -231,11 +240,28 @@ class Plan(Contract):
 
     @property
     def single_pass(self):
-        return self.version == "1.3" or (self.mode == "auto" and self.version != "1.0")
+        return self.version in {"1.3", "1.4"} or (self.mode == "auto" and self.version != "1.0")
+
+    @property
+    def code_film(self):
+        skills = {k for s in self.steps for k in s.skills}
+        return self.mode == "auto" and self.permissions.allow_code_animation and (
+            self.method in {"code_only", "code_with_assets"}
+            or self.runtime in {"remotion", "hyperframes"}
+            or bool(skills.intersection(CREATION - {"images", "video", "render_study"}))
+            or self.method == "auto" and (
+                "scenes" in skills or any(s.name == "scene_plan" for s in self.steps)
+                or not self.materials and not skills.intersection({"edit", "images", "video", "stock"})
+            )
+        )
+
+    @property
+    def visual_process(self):
+        return self.version == "1.4" and self.code_film
 
     @property
     def authored(self):
-        return self.mode == "auto" and self.version != "1.0" and (
+        return self.visual_process or self.mode == "auto" and self.version != "1.0" and (
             self.method in {"code_only", "code_with_assets", "generative"}
             or any(CREATION.intersection(s.skills) for s in self.steps)
         )
@@ -253,8 +279,10 @@ class Plan(Contract):
                     review = "blind" if self.blind_review else "local"
             craft = list(s.skills)
             direction = {}
-            if self.authored and (final or CREATION.intersection(craft)):
-                for key in (*DESIGN, "render_study"):
+            planning = self.visual_process and ("scenes" in craft or s.name == "scene_plan" or "scene_plan" in s.outputs)
+            if self.authored and (final or planning or CREATION.intersection(craft)):
+                extra = ("motion", "cinematography") if self.visual_process else ()
+                for key in (*DESIGN, *extra, "render_study"):
                     if key not in craft:
                         craft.append(key)
                 direction["artwork"] = {
@@ -266,6 +294,15 @@ class Plan(Contract):
                     "workflow": "Block the action, draw, inspect real frames and repair before submission.",
                     "proof_per_export": final,
                 }
+                if self.visual_process:
+                    from lib.visual_workflow import PHASES
+                    direction["artwork"] = {
+                        "canvas": self.resolution or "1920x1080",
+                        "process": list(PHASES), "guide": "docs/visual-workflow.md", "intent": self.intent,
+                        "workflow": "Use the canonical scene_plan. Complete ordered visual steps during compose.",
+                        "proof_command": "python -m lib.production visual ID proof VIDEO",
+                        "proof_per_export": final, "per_scene": True,
+                    }
             skills = [catalog()[key]["skill"] for key in craft]
             contracts = {key: skill_contract(key) for key in craft}
             if final and not self.final_review:

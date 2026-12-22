@@ -17,9 +17,11 @@ from lib.material_inventory import annotate, excerpt, index_materials, validate_
 from lib.production import next_action
 from lib.production_plan import Plan, catalog, load_plan
 from lib.production_policy import PolicyDenied, project_scope
+from lib.visual_workflow import advance, capture
 from tests.contracts.test_phase0_contracts import sample_artifact
 from tests.lib.test_independent_review import TESTS, agent, capabilities, result, save
 from tools.base_tool import BaseTool, ToolResult
+from tests.lib.visual_fixtures import frozen, produce
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -162,7 +164,7 @@ def test_critical_research_and_selective_sendback(tmp_path):
         {"name": "check", "critical": True, "inputs": ["card"], "outputs": ["proof"],
          "goal": "Verify figure", "skills": ["data"]},
     ]
-    project = create(tmp_path, plan)
+    project = frozen(tmp_path, plan)
     identity = index_materials(project)[0]["id"]
     for n in range(2):
         run = StageReview(project, "research")
@@ -256,6 +258,7 @@ def test_dispatch_and_actual_export(tmp_path, level, options, authored):
                     steps=[dict(name="compose", goal="Show the pattern", skills=["code", "compose"])])
     project = create(tmp_path, data)
     plan = load_plan(project)
+    write_checkpoint(tmp_path, project.name, "compose", "in_progress", {})
     run = StageReview(project, "compose")
     full = level == "pro"
     final = full or options.get("final_review", False)
@@ -277,24 +280,25 @@ def test_dispatch_and_actual_export(tmp_path, level, options, authored):
     director = agent("director") if full else None
     with pytest.raises(Invalid, match="ffprobe"):
         run.submit(director, work)
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10",
+    if authored:
+        produce(project, video)
+    else:
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10",
                     "-t", "1", str(video)], check=True)
     report = probe_output(video)
     output = work["render_report"]["outputs"][0]
     output.update(resolution=report["resolution"], duration_seconds=report["duration_seconds"])
     artwork = None
     if authored:
-        from lib.artwork import make_study
         with pytest.raises(Invalid, match="artwork"):
             run.submit(director, work)
-        board = example("staging")
-        board.update(canvas=[160, 90], objects={
-            "bars": dict(job="Signal", design="Test pattern", support="Raster", z=1, box=[0, 0, 160, 90])
-        }, beats=[dict(at=t, focus="bars", action="Sweep", cue="Edge", state="Moving") for t in (.1, .4, .6)])
-        receipt = make_study(project, board, output["path"])
-        artwork = {output["path"]: dict(proof=receipt["proof"], weakest=1, decision="Keep contrast",
-                                      observations=["First stripe", "Center overlap", "Last stripe"])}
+        receipt = capture(project, output["path"])["s0"]
+        artwork = {output["path"]: {"s0": dict(proof=receipt["proof"], weakest=1, decision="Keep contrast",
+                                                observations=["Left", "Center", "Right"])}}
     run.submit(director, work, artwork=artwork)
+    if authored:
+        with pytest.raises(ValueError, match="sealed"):
+            advance(project, "scenes", {})
     if run.blind:
         assert set(run.blind_packet()) == {"audience", "media"}
         with pytest.raises(Invalid, match="blind.json" if final else "not scheduled"):
@@ -336,8 +340,9 @@ def test_dispatch_and_actual_export(tmp_path, level, options, authored):
     with pytest.raises(Invalid):
         run.record(agent("producer"), reply)
     if authored:
-        assert packet["frame_studies"][output["path"]].endswith("sheet.png")
+        assert packet["frame_studies"][output["path"]]["s0"].endswith("sheet.png")
         assert packet["study_times"][output["path"]] == [.1, .4, .6]
+        assert packet["scene_times"] == {"s0": [.1, .4, .6]}
         assert "Keep contrast" not in json.dumps(packet)
         assert set(packet["visual_tests"]) == {"visual_art", "visual_camera", "visual_graphics"}
         with pytest.raises(Invalid, match="cover the manifest"):
@@ -373,7 +378,7 @@ def test_dispatch_and_actual_export(tmp_path, level, options, authored):
 def test_same_issue_pauses_until_bounded_arbitration(tmp_path):
     data = {**example(), "version": "1.0"}
     data["steps"][0]["critical"] = True
-    project = create(tmp_path, data)
+    project = frozen(tmp_path, data)
     for n in range(2):
         run = StageReview(project, "balances")
         run.freeze(run.criteria_packet(), TESTS, host=capabilities(), coordinator="producer",
@@ -502,7 +507,6 @@ def test_default_delivery_never_dispatches_review(tmp_path, mode):
 @pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="Requires FFmpeg")
 @pytest.mark.parametrize("authored", [False, True])
 def test_standard_local_export_and_recovery(tmp_path, monkeypatch, authored):
-    from lib.artwork import make_study
     from lib.production import run
     from types import SimpleNamespace
 
@@ -530,7 +534,10 @@ def test_standard_local_export_and_recovery(tmp_path, monkeypatch, authored):
 
     with pytest.raises(Invalid, match="ffprobe"):
         submit()
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10",
+    if authored:
+        produce(project, video)
+    else:
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10",
                     "-t", "1", str(video)], check=True)
     report["outputs"][0]["duration_seconds"] = 2
     with pytest.raises(Invalid, match="differs"):
@@ -539,14 +546,10 @@ def test_standard_local_export_and_recovery(tmp_path, monkeypatch, authored):
     if authored:
         with pytest.raises(Invalid, match="artwork"):
             submit()
-        board = example("staging")
-        board.update(canvas=[160, 90], objects={
-            "bars": dict(job="Signal", design="Pattern", support="Raster", z=1, box=[0, 0, 160, 90])
-        }, beats=[dict(at=t, focus="bars", action="Sweep", cue="Edge", state="Moving") for t in (.1, .4, .6)])
         path = report["outputs"][0]["path"]
-        proof = make_study(project, board, path)
-        report["metadata"] = {"artwork": {path: dict(proof=proof["proof"], weakest=1, decision="Keep",
-                                                      observations=["Edge", "Motion", "Overlap"])}}
+        proof = capture(project, path)["s0"]
+        report["metadata"] = {"artwork": {path: {"s0": dict(proof=proof["proof"], weakest=1, decision="Keep",
+                                                             observations=["Left", "Center", "Right"])}}}
         assert submit()["action"] == "wait_for_user"
         doc.update(status="completed", human_approved=True)
     assert submit() == {"action": "finished"}

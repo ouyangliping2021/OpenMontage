@@ -130,12 +130,12 @@ function bird(t,phase) {
     })
   })
 }
-function drawAt(t) {
+function drawAt(t, poses) {
   ctx.drawImage(backdrop,0,0)
   const phase=6*clamp((t-1.35)/2.85)
   const path=i=>i===0 ? 0 : i>=6 ? 1 : (i-.5)/5
   const progress=path(Math.floor(phase))*(1-ease(phase%1))+path(Math.floor(phase)+1)*ease(phase%1)
-  const angle=-.116+.232*ease((t-3.82)/.99)+.012*Math.sin(13*(t-4.8))*ease((t-4.8)/.14)*(1-ease((t-4.8)/.68))
+  const angle=poses ? poses.beam.angle*Math.PI/180 : -.116+.232*ease((t-3.82)/.99)+.012*Math.sin(13*(t-4.8))*ease((t-4.8)/.14)*(1-ease((t-4.8)/.68))
   cut("#c57522","M790 980 L923 733 H998 L1130 980 Z",11)
   cut(gold,"M892 980 L950 747 H998 L1130 980 Z")
   layer(960,748,angle,()=>{

@@ -365,7 +365,7 @@ by the plan compiler.
 
 | Mode | Use it for | Example |
 | --- | --- | --- |
-| Auto (default) | A project-specific sequence of skills and tools | [Scene design and frame proofs](skills/meta/adaptive-production.md) · [Code animation](examples/production/auto.yaml) · [local manual and images](examples/production/local.yaml) |
+| Auto (default) | A project-specific sequence of skills and tools | [Required scene design, keyframes and motion preview for Auto animation](docs/visual-workflow.md) · [Code animation](examples/production/auto.yaml) · [local manual and images](examples/production/local.yaml) |
 | Direct | One operation or verification of an existing export | [Trim](examples/production/direct.yaml) |
 | Pipeline | A named workflow or an existing fixed project | [12 production manifests](pipeline_defs/) |
 

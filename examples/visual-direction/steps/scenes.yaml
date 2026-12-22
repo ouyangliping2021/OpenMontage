@@ -1,0 +1,8 @@
+version: '1.0'
+scenes:
+- id: lever
+  type: animation
+  start_seconds: 0
+  end_seconds: 7
+  description: In the orchard a small bird walks along a beam and lifts the pear.
+  shot_intent: The same little bird can lift the pear by moving farther from the pivot.

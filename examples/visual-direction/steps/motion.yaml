@@ -1,0 +1,59 @@
+lever:
+  tracks:
+    beam:
+      pivot: [0.5, 0.5]
+      constraint: Turn about the centre pin only.
+      poses:
+      - box: [220, 637, 1480, 222]
+        angle: -6.65
+        ease: smooth
+      - box: [220, 637, 1480, 222]
+        angle: -6.65
+        ease: smooth
+      - box: [220, 637, 1480, 222]
+        angle: -6.65
+        ease: smooth
+      - box: [220, 637, 1480, 222]
+        angle: 6.65
+        ease: smooth
+      - box: [220, 637, 1480, 222]
+        angle: 6.65
+        ease: smooth
+    bird:
+      pivot: [0.5, 1]
+      constraint: Plant feet on beam between steps.
+      poses:
+      - box: [957, 457, 304, 250]
+        angle: -6.65
+        ease: smooth
+      - box: [1270, 421, 315, 256]
+        angle: -6.65
+        ease: smooth
+      - box: [1388, 405, 312, 250]
+        angle: -6.65
+        ease: smooth
+      - box: [1445, 568, 307, 236]
+        angle: 6.65
+        ease: smooth
+      - box: [1445, 568, 307, 236]
+        angle: 6.65
+        ease: smooth
+    pear:
+      pivot: [0.5, 1]
+      constraint: Keep base fixed to beam.
+      poses:
+      - box: [532, 352, 287, 421]
+        angle: -6.65
+        ease: smooth
+      - box: [532, 352, 287, 421]
+        angle: -6.65
+        ease: smooth
+      - box: [532, 352, 287, 421]
+        angle: -6.65
+        ease: smooth
+      - box: [551, 313, 344, 391]
+        angle: 6.65
+        ease: smooth
+      - box: [551, 313, 344, 391]
+        angle: 6.65
+        ease: smooth

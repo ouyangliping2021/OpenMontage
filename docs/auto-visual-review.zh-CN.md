@@ -21,7 +21,7 @@ visual_direction:
   graphics: 只在比较信号间隔时出现时间标记。缩到手机宽度，读数不遮挡信号。
 ```
 
-新建 Auto 或 Direct 项目默认采用 1.3，支持以下两档。合成前的关键步骤和深度调研保留独立验收。固定流水线和旧项目继续使用原约定。
+新建 Auto 或 Direct 项目默认采用 1.4，支持以下两档。合成前的关键步骤和深度调研保留独立验收。固定流水线和旧项目继续使用原约定。
 
 | 计划顶层设置 | 观众盲审 | 最终独立评审 | 交付记录 |
 | --- | --- | --- | --- |
@@ -49,26 +49,71 @@ visual_direction:
 | `staging` | 先看低处的梨，后看脚步，最后让视线回到升起的梨 | 静音检查焦点交接和同一物件的状态 |
 | `render_study` | 用真实导出的帧对照预想位置 | 修正喙与山脊的切线，按相同时间再看 |
 
-在仓库根目录可先生成布局预览。命令不会调用模型或替你制作影片。
+## 代码动画必须逐场执行
+
+新建 Auto 代码动画时，Standard 和 Pro 均按以下顺序执行。查看 `artwork.per_scene` 和 `visual.next`。所有工序在同一次合成任务内完成。已有分镜步骤时，先通过上游分镜，再将原始计划交给合成。只有合成步骤的项目也必须先定分镜。
+
+| 顺序 | 输入 | 检查重点 |
+| --- | --- | --- |
+| 1. `scenes` | 标准分镜表 | 全片从零开始连续覆盖。每场有独立 ID、可见事件和观众应当理解的含义 |
+| 2. `direction` | 全片美术方向 | 调色板、轮廓语言、材质与光源如何贯穿全片 |
+| 3. `sets` | 逐场布景和造型 | 什么环境使动作成立，每件物体的用途、原创设计、支撑关系 |
+| 4. `layout` | 镜头与像素布局 | 每个对象的左、上、宽、高，前后层级和动作净空 |
+| 5. `staging` | 视线与场面调度 | 每场选 3 到 24 个全片绝对时刻，写焦点、动作、引导线索、结果状态和连续性 |
+| 6. `motion` | 动作轨道 | 轴心、约束、各姿势的位置、旋转角度、透明度、到下一姿势的缓动 |
+| 7. `keyframes` | 逐拍渲染美术关键帧 | 每个时刻一张目标尺寸的实际静帧，先看美术再制作完整动画 |
+| 8. `inspect` | 逐场静帧自查 | 缩小看焦点，放大看轮廓、光影、遮挡与接触，写下观察和处理决定 |
+| 9. `preview` | 全长动态预览及源码路径 | 允许降低分辨率和帧率。检查时长、画幅、与已看关键帧的差异及拍间变化 |
+| 10. `ready` | 逐场动态自查 | 静音原速看因果和衔接，逐帧看最难的接触动作，记录观察和决定 |
+| 最终渲染与 `proof` | 新成片 | 逐场解码，对照布局和关键帧，每个导出版本都要检查 |
+
+在 `artifacts/scene_plan.json` 的 `metadata.visual_design` 下按场景 ID 找到 `artifacts/scenes/<ID>.json`。动作设计完成后，该文件包含美术方向、布景、布局、镜头、调度与动作轨道。共享美术方向在 `artifacts/art_direction.json`，分步记录在 `artifacts/visual/`。例如七个场景各选三拍，至少需要 21 张真实关键帧，成片也要在这 21 个时刻逐场取帧。
+
+## 复现果园示例
+
+从仓库根目录运行。示例需要 Python Playwright、Chromium、FFmpeg 和 ffprobe。下面按顺序提交[已写好的示例设计](../examples/visual-direction/steps)，正式创作应逐步设计，依据每一步返回的结果继续。用 `python -m lib.production status orchard --brief` 查看进度。
 
 ```bash
-python -m lib.production init orchard --plan examples/visual-direction/plan.yaml
+export PYTHONPATH=.
+D=examples/visual-direction
+P=${OPENMONTAGE_PROJECTS_DIR:-projects}/orchard
+S=$P/artifacts/scenes/lever.json
+python -m lib.production init orchard --plan "$D/plan.yaml"
 python -m lib.production start orchard
-python -m lib.production block orchard examples/production/staging.yaml
+for phase in scenes direction sets layout staging motion
+do
+  python -m lib.production visual orchard "$phase" "$D/steps/$phase.yaml" || break
+done
 ```
 
-画板的 `canvas` 默认为 1920×1080，按目标分辨率设置。每个对象有用途、造型、支撑、绘制顺序和像素框，框依次为左、上、宽、高。`beats` 选 3 到 24 个有代表性的片内时刻，写明焦点、动作、视觉提示与留下的状态。`move` 只改发生变化的框，后续时刻继承，移出画面用 `null`。裁切或前层物体覆盖焦点中心时，命令在 `inspect` 提醒作者核对，实际遮挡取决于轮廓和透明度。
-
-正式制作按所选运行时执行。单独验证示例可以用下面的本地脚本。它只渲染随附的 HTML，需要 Python Playwright、Chromium、FFmpeg 和 ffprobe。示例使用默认项目目录，已设 `OPENMONTAGE_PROJECTS_DIR` 时按实际位置调整。已有成片可跳过第一条命令。
+打开 `motion` 返回的布局图。示例横梁的中心被支点覆盖，正是连接处。确认两端有活动空间后再绘制。示例用 `lib.visual_workflow.pose_at` 采样横梁的旋转角度，鸟脚步态和梨与横梁的连接由 HTML 绘图代码控制。
 
 ```bash
-python examples/visual-direction/render.py projects/orchard/renders/cut.mp4
-python -m lib.production proof orchard renders/cut.mp4 examples/production/staging.yaml
+mkdir -p "$P/src"
+cp "$D/lever.html" "$D/render.py" "$P/src/"
+python "$P/src/render.py" --scene "$S" --stills "$P/artifacts/keyframes/lever"
+python -m lib.production visual orchard keyframes "$D/steps/keyframes.yaml"
 ```
 
-打开返回的 `sheet` 和 `frames`。每组上方是缩小的实际画面，下方为灰度图叠加计划框。框来自作者，程序不会自动识别画面里的物体。再按原速观看，检查停顿和接触。发现问题由作者修改源码，另存新版本，重新取帧。已经提交的版本不可替换。
+打开五张 PNG。根据看到的画面写 `inspect.yaml`，每场一条，如 `lever: <哪一拍有遮挡风险、实际观察和决定>`。执行后才能提交动态预览。通过受管合成工具渲染预览时传入 `visual_purpose: preview`。
 
-合成时保存一份渲染报告，每个输出路径对应一份作者自查记录。以下是示例的 `save.yaml`，实际使用时填入上一步返回的 `proof`，根据看到的画面填写观察。单纯剪辑素材且没有 `artwork` 要求时可省略 `metadata`。
+```bash
+python -m lib.production visual orchard inspect inspect.yaml
+python "$P/src/render.py" --scene "$S" --preview "$P/renders/preview.mp4"
+python -m lib.production visual orchard preview "$D/steps/preview.yaml"
+```
+
+看动态预览，核对鸟脚先移动、横梁随后翻转、梨升起后是否有足够停留时间。用同样格式在 `ready.yaml` 记录每场动态观察。修正时从最早改变的工序重新提交，其后记录自动失效。示例脚本要求新的输出路径，返工请保留旧版并更新路径。
+
+```bash
+python -m lib.production visual orchard ready ready.yaml
+python "$P/src/render.py" --scene "$S" "$P/renders/cut.mp4"
+python -m lib.production visual orchard proof renders/cut.mp4
+```
+
+打开返回的 `sheet`、`frames` 和成片。每组上方是实际画面，下方为灰度图叠加作者设计的布局框。自动检查依赖文件摘要、时间和缩略图差异，微小动作可能漏检，无关运动也可能通过。程序无法判断审美、确认作者认真看过画面或限制独立运行的外部脚本。
+
+默认 Standard 的 `save.yaml` 示例如下。按输出路径、场景 ID 两层组织自查记录，观察条数与该场的拍数一致。Pro 及启用了盲审或终审的 Standard 使用同样的两层结构，通过 `run.submit(director, artifacts, artwork=studies)` 提交。独立评审每项通过的视觉检查均需覆盖各版本的每场取帧时间。
 
 ```yaml
 stage: compose
@@ -81,10 +126,11 @@ artifacts:
     metadata:
       artwork:
         renders/cut.mp4:
-          proof: <本次导出的 proof>
-          observations: [梨压低左端, 鸟走过数个刻度, 梨升起且支点不动]
-          weakest: 1
-          decision: 鸟脚和横梁反差较小，鸟身相对刻度的位移仍清楚。
+          lever:
+            proof: <本次返回的 lever.proof>
+            observations: [梨压低左端, 鸟走过数个刻度, 鸟喙仍在画内, 横梁绕固定支点转动, 梨在高处停住]
+            weakest: 3
+            decision: 支点遮住横梁中心，但两端都清晰可见，保留这个连接关系。
 ```
 
 `weakest` 从 0 计数。若有修正，在同一条记录补充 `previous`（修改前的 proof）和 `correction`（改了什么）。两次检查须包含同一时刻且对应帧确实变化。媒体摘要、画板、原始帧与拼图保存在项目的 `artwork/` 下。

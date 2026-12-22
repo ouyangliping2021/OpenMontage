@@ -213,6 +213,8 @@ def preflight_plan(plan):
     guard rechecks the actual runtime, provider, inputs and estimated price.
     """
     from tools.tool_registry import registry
+    if plan.code_film and not plan.visual_process:
+        raise ValueError("New authored Auto films require plan version 1.4. Omit version for new work.")
     if not any(s.tools for s in plan.steps):
         return
     registry.ensure_discovered()
@@ -268,6 +270,17 @@ def guarded(fn):
             stage = get_next_stage(project.parent, project.name)
             _deny(not stage, "tools on a completed project")
             step = next(s for s in plan.steps if s.name == stage)
+            if outer and stage == "compose" and plan.visual_process and tool.name in {
+                "video_compose", "hyperframes_compose", "remotion_render"
+            }:
+                from lib.visual_workflow import require_render
+                inputs = dict(inputs)
+                purpose = inputs.pop("visual_purpose", "final")
+                _deny(purpose not in ("preview", "final"), "unknown visual render purpose")
+                try:
+                    require_render(project, plan, preview=purpose == "preview")
+                except (ValueError, OSError) as exc:
+                    raise PolicyDenied(str(exc)) from exc
             allowed = step.operations.get(tool.name)
             check_tool(plan, tool, inputs, allowed=allowed, project=project)
             if allowed:

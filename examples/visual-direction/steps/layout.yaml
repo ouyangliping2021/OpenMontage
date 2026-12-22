@@ -1,0 +1,33 @@
+lever:
+  camera: Locked full shot at pin height
+  clearances: Leave the gap over the brass pin empty. Keep the horizon below the feet and allow both beam tips
+    to swing.
+  placements:
+    pear:
+      box:
+      - 532
+      - 352
+      - 287
+      - 421
+      z: 3
+    bird:
+      box:
+      - 957
+      - 457
+      - 304
+      - 250
+      z: 4
+    pivot:
+      box:
+      - 790
+      - 729
+      - 340
+      - 250
+      z: 2
+    beam:
+      box:
+      - 220
+      - 637
+      - 1480
+      - 222
+      z: 1

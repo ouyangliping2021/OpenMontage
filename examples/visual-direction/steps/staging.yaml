@@ -1,0 +1,28 @@
+lever:
+  continuity: Hold the same pear, bird and stationary pin throughout.
+  beats:
+  - at: 0.6
+    focus: pear
+    action: Establish the lower end before the small bird stirs.
+    cue: Follow the warm pear down to the diagonal.
+    state: Left tip down
+  - at: 3.25
+    focus: bird
+    action: The bird steps outward, crossing several brass ticks.
+    cue: Feet move against the quiet beam and stationary pin.
+    state: Load and bird unchanged in size
+  - at: 3.82
+    focus: bird
+    action: Last step beyond the balance point.
+    cue: The left tip still touches the low mark.
+    state: Bird near the right tip, beam about to turn
+  - at: 4.81
+    focus: beam
+    action: Right tip reaches its low point.
+    cue: Tick marks swing about the stationary pin.
+    state: Pear up, bird down
+  - at: 5.8
+    focus: pear
+    action: The lever tips and the fruit rises. Hold to let the eye compare both ends.
+    cue: Stem rises against the still orchard. The bird settles.
+    state: Right tip down, same bird and same pear

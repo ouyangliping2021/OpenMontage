@@ -24,6 +24,15 @@ Read the compiled `artwork` instruction. An authored Auto step receives creative
 guides in the same assignment, with its existing permissions, output names and
 runtime. Never schedule an agent for each guide.
 
+**If artwork.per_scene is true**, read [the visual workflow](../../docs/visual-workflow.md).
+Use the upstream canonical scene_plan if assigned. Start compose and submit
+scenes → direction → sets → layout → staging → motion → keyframes → inspect →
+preview → ready in order. Use `visual ID proof VIDEO` after final rendering.
+Keep a study for every scene, nested as `studies[output_path][scene_id]`.
+Use the storage rules in step 4 below. Never substitute a single board for a film.
+
+**For assignments with artwork and no per_scene flag** use the following board workflow.
+
 1. Choose a physical demonstration of the inference. Work through scene design,
    illustration, spatial layout and staging in order. For existing footage use
    the real setting and silhouettes, inventing only the authorized overlays.
@@ -42,7 +51,7 @@ runtime. Never schedule an agent for each guide.
 4. Where `proof_per_export` is true, key studies by the exact output path.
    For local delivery save them in `artifacts.render_report.metadata.artwork`.
    For blind, final or full use `run.submit(director, artifacts, artwork=studies)`.
-   Each entry follows this example.
+   Each individual study follows this example.
 
 ```yaml
 proof: <proof ID returned for this export>

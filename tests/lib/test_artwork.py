@@ -56,7 +56,8 @@ def test_layout_and_visibility(tmp_path):
 
 @pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="Needs FFmpeg")
 def test_pixels_correction_and_tampering(tmp_path):
-    project = create(tmp_path, dict(example(), resolution="160x90"))
+    from tests.lib.visual_fixtures import frozen
+    project = frozen(tmp_path, dict(example(), resolution="160x90"))
     board = example("staging")
     board["canvas"] = [160, 90]
     board["objects"] = {"bar": dict(job="Rise", design="Stripe", support="Base", z=1, box=[0, 0, 80, 50])}

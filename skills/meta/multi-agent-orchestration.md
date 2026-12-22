@@ -18,7 +18,7 @@ Skip this protocol for `local` delivery. For `blind` delivery, only the viewer
 is delegated. The project marker records orchestration support. The compiled
 step determines which roles run.
 
-On Auto 1.1+ and Direct 1.3 use [single-pass reservations](adaptive-production.md#costs-and-stops)
+On Auto 1.1+ and Direct 1.3+ use [single-pass reservations](adaptive-production.md#costs-and-stops)
 before each dispatch. Send all versions in one task per scheduled role per stage.
 Read existing results on resume. Never repeat a viewer, reviewer, criteria or
 acceptance task automatically. Pause on a sealed rejection. This takes precedence
@@ -104,6 +104,8 @@ request = run.criteria_packet() if run.plan else run.criteria_packet(brief)
 assignment = run.freeze(request, criteria, host=host, coordinator=session_id,
                         designer=designer)  # host is the validated capability report
 # For full, dispatch om-director. For blind or final the EP creates the work and director is None.
+# For artwork.per_scene the assigned author follows docs/visual-workflow.md
+# inside active compose. Submit all studies[output_path][scene_id] together.
 # One author self-check before any independent viewing. Include actual frame proofs.
 if assignment.get("artwork", {}).get("proof_per_export"):
     run.submit(director, artifacts, artwork=studies)  # see adaptive-production.md

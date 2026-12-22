@@ -348,10 +348,19 @@ class StageReview:
         if "studies" in submission:
             # Keep the author's verdict out of the independent assessment.
             packet["study_times"] = submission["study_times"]
-            packet["frame_studies"] = {
-                path: f"artwork/{study['proof']}/sheet.png"
-                for path, study in submission["studies"].items()
-            }
+            def sheet(study):
+                return f"artwork/{study['proof']}/sheet.png"
+            if self.plan.visual_process:
+                from lib.visual_workflow import require_render
+                data, _, _ = require_render(self.project, self.plan)
+                packet["scene_times"] = {k: [b["at"] for b in staging["beats"]]
+                                         for k, staging in data["staging"].items()}
+                packet["frame_studies"] = {
+                    path: {key: sheet(entry) for key, entry in scenes.items()}
+                    for path, scenes in submission["studies"].items()
+                }
+            else:
+                packet["frame_studies"] = {path: sheet(s) for path, s in submission["studies"].items()}
         if self.plan and self.stage == "research":
             from lib.material_inventory import inventory, validate_findings
             notes = packet["work"]["evidence_notes"]
@@ -387,6 +396,10 @@ class StageReview:
             if checks[key]["result"] == "pass":
                 _require(supported(key, checks[key].get("samples"), outputs, packet.get("study_times")),
                          f"{key} requires distinct timed samples for each export")
+                for scene, times in packet.get("scene_times", {}).items():
+                    for output in outputs.values():
+                        _require(any(s["output_path"] == output["path"] and s["at_seconds"] in times
+                                     for s in checks[key]["samples"]), f"{key}: missing evidence for {scene}")
         failed = sum(c["result"] != "pass" for c in checks.values())
         decision = result.get("decision")
         _require(decision in ("pass", "revise", "needs_evidence") and (decision == "pass") == (failed == 0),

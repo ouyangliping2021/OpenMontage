@@ -146,16 +146,18 @@ def _local(project, path):
     return resolved
 
 
-def make_study(project: Path, data: dict, video: str | None = None):
-    board = Board.model_validate(data)
+def make_study(project: Path, data: dict, video: str | None = None, *, workflow=None, media_hash=None):
     plan = load_plan(project)
+    source = _local(project, video) if video else None
+    if source and plan.visual_process and not workflow:
+        raise ValueError("Use visual ID proof VIDEO after completing the visual workflow")
+    board = Board.model_validate(data)
     if not plan.authored:
         raise ValueError("Expected an authored Auto project")
     resolution = "%dx%d" % tuple(board.canvas)
     if plan.resolution and resolution != plan.resolution:
         raise ValueError("Design at the planned resolution")
-    source = _local(project, video) if video else None
-    if source:
+    if source and not media_hash:
         info = probe_output(source)
         if info["resolution"] != resolution or board.beats[-1].at >= info["duration_seconds"]:
             raise ValueError("Check board dimensions and sample times against the actual export")
@@ -163,14 +165,16 @@ def make_study(project: Path, data: dict, video: str | None = None):
         raise ValueError("Beat outside planned duration")
     root = _local(project, "artwork")
     root.mkdir(exist_ok=True)
-    media = fingerprint(source) if source else None
+    media = media_hash or (fingerprint(source) if source else None)
     with TemporaryDirectory(dir=root) as tmp:
         folder = Path(tmp)
         _sheet(folder, board, source)
-        if source and fingerprint(source) != media:
+        if source and not media_hash and fingerprint(source) != media:
             raise ValueError("Render changed during capture")
         record = {"board": board.model_dump(), "media": media,
                   "files": {f.name: fingerprint(f) for f in folder.iterdir()}}
+        if workflow:
+            record["workflow"] = workflow
         key = digest(record)
         target = _local(project, root / key)
         if not target.exists():
@@ -202,23 +206,31 @@ def verify_studies(project, outputs, studies):
     """Bind each export to the author’s frame study without inferring quality."""
     if not isinstance(studies, dict) or set(studies) != {o["path"] for o in outputs.values()}:
         raise ValueError("Submit artwork for every export using its exact output path")
+    plan = load_plan(project)
+    if plan.visual_process:
+        from lib.visual_workflow import verify_film
+        return verify_film(project, plan, outputs, studies)
     sample_times = {}
     for output in outputs.values():
-        study = Study.model_validate(studies[output["path"]])
-        record = read_study(project, study.proof)
-        beats = record["board"]["beats"]
-        sample_times[output["path"]] = [beat["at"] for beat in beats]
-        if record["media"] != output["sha256"]:
-            raise ValueError("Artwork proof does not match the actual export")
-        if len(study.observations) != len(beats) or study.weakest >= len(beats):
-            raise ValueError("Observe every sampled frame and identify the weakest index")
-        if bool(study.previous) != bool(study.correction):
-            raise ValueError("A correction needs both the previous proof and the change")
-        if study.previous:
-            prior = read_study(project, study.previous)
-            at = beats[study.weakest]["at"]
-            match = next((i for i, b in enumerate(prior["board"]["beats"]) if b["at"] == at), None)
-            if (not prior["media"] or prior["media"] == record["media"] or match is None
-                    or prior["files"][f"{match}.png"] == record["files"][f"{study.weakest}.png"]):
-                raise ValueError("Compare the repaired instant against a different render at the same time")
+        record = verify_one(project, output, Study.model_validate(studies[output["path"]]))
+        sample_times[output["path"]] = [beat["at"] for beat in record["board"]["beats"]]
     return sample_times
+
+
+def verify_one(project, output, study):
+    record = read_study(project, study.proof)
+    beats = record["board"]["beats"]
+    if record["media"] != output["sha256"]:
+        raise ValueError("Artwork proof does not match the actual export")
+    if len(study.observations) != len(beats) or study.weakest >= len(beats):
+        raise ValueError("Observe every sampled frame and identify the weakest index")
+    if bool(study.previous) != bool(study.correction):
+        raise ValueError("A correction needs both the previous proof and the change")
+    if study.previous:
+        prior = read_study(project, study.previous)
+        at = beats[study.weakest]["at"]
+        match = next((i for i, b in enumerate(prior["board"]["beats"]) if b["at"] == at), None)
+        if (not prior["media"] or prior["media"] == record["media"] or match is None
+                or prior["files"][f"{match}.png"] == record["files"][f"{study.weakest}.png"]):
+            raise ValueError("Compare the repaired instant against a different render at the same time")
+    return record

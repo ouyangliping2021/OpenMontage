@@ -1,0 +1,4 @@
+video: renders/preview.mp4
+sources:
+- src/lever.html
+- src/render.py

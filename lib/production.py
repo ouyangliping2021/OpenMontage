@@ -54,6 +54,9 @@ def next_action(project: Path) -> dict:
     if pipeline in DYNAMIC:
         plan = load_plan(project)
         result.update(mode=plan.mode, level=plan.level)
+        if stage == "compose" and plan.visual_process:
+            from lib.visual_workflow import status as visual_status
+            result["visual"] = visual_status(project, plan)
         if stage == "compose":
             result["final_review"] = plan.final_review
         if plan.single_pass:
@@ -128,6 +131,11 @@ def run(args):
     if Path(args.project).name != args.project or args.project in {"", ".", ".."}:
         raise ValueError("Expected a project ID")
     project = PROJECTS_DIR / args.project
+    if args.command == "visual":
+        from lib.visual_workflow import advance, capture
+        if args.phase == "proof":
+            return capture(project, args.path)
+        return advance(project, args.phase, _read(args.path))
     if args.command in ("block", "proof"):
         from lib.artwork import make_study
         return make_study(project, _read(args.path), getattr(args, "video", None))
@@ -177,7 +185,7 @@ def run(args):
     info = next_action(project)
     if args.command == "status" and getattr(args, "brief", False):
         keep = {"review_policy", "action", "stage", "reason", "next", "gate", "review",
-                "blind", "final_review", "level", "mode", "materials", "usage"}
+                "blind", "final_review", "visual", "level", "mode", "materials", "usage"}
         return {k: v for k, v in info.items() if k in keep}
     if args.command == "start" and info["action"] in {"start", "revise"}:
         write_checkpoint(project.parent, project.name, info["stage"], "in_progress", {})
@@ -210,6 +218,11 @@ def main():
         cmd.add_argument("path")
     for name in ("check", "probe", "intake"):
         sub.add_parser(name).add_argument("path")
+    from lib.visual_workflow import PHASES
+    visual = sub.add_parser("visual", help="Advance an authored Auto film or capture its final frames")
+    visual.add_argument("project")
+    visual.add_argument("phase", choices=(*PHASES, "proof"))
+    visual.add_argument("path", help="YAML or JSON input, or a project-relative video for proof")
     for action in ("block", "proof"):
         cmd = sub.add_parser(action, help="Preview composition or examine exported frames against layout")
         cmd.add_argument("project")

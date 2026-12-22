@@ -218,6 +218,12 @@ def _validate_checkpoint(checkpoint, project, specs=None):
         for key in spec["produces"]:
             if key not in artifacts or artifacts[key] in (None, "", [], {}):
                 raise CheckpointValidationError(f"Missing output {key} from {stage}")
+        if "scene_plan" in artifacts and spec.get("artwork", {}).get("per_scene"):
+            from lib.visual_workflow import timeline
+            try:
+                timeline(artifacts["scene_plan"], load_plan(project))
+            except ValueError as exc:
+                raise CheckpointValidationError(str(exc)) from exc
         if stage == "research":
             from lib.material_inventory import validate_findings
             validate_findings(project, artifacts["evidence_notes"])

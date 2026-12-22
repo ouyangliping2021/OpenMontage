@@ -1,0 +1,20 @@
+lever:
+  world: A hillside orchard. A pear is fixed to one end of a wooden scale. The perch turns around its brass
+    pin.
+  objects:
+    pear:
+      job: The load stays at a fixed distance to the left.
+      design: Vermilion pear with a bent stem, folded leaf, broad base and a highlight following the skin.
+      support: Fixed to the left end of the beam
+    bird:
+      job: The same small weight moves out along the right arm.
+      design: Cobalt songbird with a pale cheek, gold beak and two separate feet.
+      support: Feet on the top edge of the beam
+    pivot:
+      job: A fixed point to compare the two distances.
+      design: Sunlit ochre triangle and brass bearing
+      support: Ground
+    beam:
+      job: Connect the two loads. Change angle only after the bird crosses the balance point.
+      design: Dark teal plank with distance marks. The pin stays fixed while the plank turns.
+      support: Pivot pin

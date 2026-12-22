@@ -1,6 +1,11 @@
 # Inspect the painting in motion
 
-Use the board format in examples/production/staging.yaml. Plan the most revealing
+With `artwork.per_scene` follow [the visual workflow](../../docs/visual-workflow.md)
+first. Inspect real stills and a moving preview before final rendering.
+Capture each export with `python -m lib.production visual ID proof VIDEO`.
+Apply the inspection below to every scene and version.
+
+For the single-board workflow use examples/production/staging.yaml. Plan the most revealing
 sequence before coding. Include the vulnerable pose, peak overlap and payoff.
 Use more beats for other pivotal changes. Render through the permitted runtime.
 Run `python -m lib.production proof ID renders/cut.mp4 board.yaml` for each

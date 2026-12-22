@@ -47,7 +47,8 @@ def visual_tests(plan: Plan) -> dict:
         tests["visual_graphics"]["evidence"] += (
             " Check the critical overlap against the blocking sheet. Explain what survives with text covered.")
         for test in tests.values():
-            test["evidence"] += " Include at least one exact study_times entry per version."
+            test["evidence"] += (" Include an exact scene_times sample for every scene in every version."
+                                 if plan.visual_process else " Include at least one exact study_times entry per version.")
     return tests
 
 

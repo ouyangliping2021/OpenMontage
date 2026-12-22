@@ -296,7 +296,7 @@ OpenMontage 会在提案阶段在 Remotion 和 HyperFrames 之间进行选择（
 
 | 模式 | 适合的任务 | 计划示例 |
 | --- | --- | --- |
-| Auto（默认） | 根据每个镜头需要的表达方式组合技能和工具 | [从空画布到动画与实帧检查](docs/auto-visual-review.zh-CN.md) · [纯代码图表](examples/production/auto.yaml) · [手册和照片](examples/production/local.yaml) |
+| Auto（默认） | 根据每个镜头需要的表达方式组合技能和工具 | [代码动画必经流程与实帧检查](docs/auto-visual-review.zh-CN.md) · [纯代码图表](examples/production/auto.yaml) · [手册和照片](examples/production/local.yaml) |
 | Direct | 剪掉片尾、修改封装或验收现有成片 | [一次裁剪](examples/production/direct.yaml) |
 | Pipeline | 明确选择固定流程，或恢复原有项目 | [12 条制作流水线](pipeline_defs/) |
 
