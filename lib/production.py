@@ -54,7 +54,7 @@ def next_action(project: Path) -> dict:
     if pipeline in DYNAMIC:
         plan = load_plan(project)
         result["mode"] = plan.mode
-        if plan.adaptive_v11:
+        if plan.single_pass:
             result["review_policy"] = "single_pass"
         result["core_strength"] = plan.core_strength
         result["permissions"] = plan.permissions.model_dump()
@@ -65,7 +65,12 @@ def next_action(project: Path) -> dict:
         result["audience"] = plan.audience
         result["success_test"] = plan.success_test
         from lib.visual_review import visual_tests
-        if checks := visual_tests(plan):
+        if plan.local_delivery:
+            if stage == "compose":
+                result["review_policy"] = "local_delivery"
+            if plan.visual_direction:
+                result["visual_direction"] = plan.visual_direction.model_dump()
+        elif checks := visual_tests(plan):
             result["visual_tests"] = checks
     if (project / "materials.json").exists():
         result["materials"] = material_summary(project, plan if pipeline in DYNAMIC else None)

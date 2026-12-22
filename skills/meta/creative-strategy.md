@@ -72,6 +72,10 @@ Keep the delivery promise, taste profile and technical checks in force.
 
 ## Watch the actual export before delivery
 
+For `review_policy: local_delivery`, the author watches the export against the
+plan, repairs defects and saves the [local report](adaptive-production.md).
+Stop here. The independent review instructions below apply only when scheduled.
+
 When blind viewing is scheduled, collect [blind observations](audience-blind-review.md)
 from a fresh viewer first. Send the approved test and any required observations
 to a separate [independent reviewer](independent-reviewer.md). The reviewer must

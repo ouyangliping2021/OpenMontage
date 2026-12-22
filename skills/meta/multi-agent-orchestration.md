@@ -14,7 +14,12 @@ Fixed stage examples never create extra approvals, steps or permissions.
 
 ## Host dispatch
 
-On Auto 1.1 use [single-pass reservations](adaptive-production.md#costs-and-stops)
+For Auto 1.2 compose, skip this protocol entirely. The host inspects the
+render and saves it under the local policy, including on Pro and critical steps.
+The project marker records orchestration support. Only the compiled step
+determines whether delegation is needed.
+
+On Auto 1.1 and 1.2 use [single-pass reservations](adaptive-production.md#costs-and-stops)
 before each dispatch. Send all versions in one task per scheduled role per stage.
 Read existing results on resume. Never repeat a viewer, reviewer, criteria or
 acceptance task automatically. Pause on a sealed rejection. This takes precedence

@@ -42,9 +42,9 @@ def test_skill_catalog():
 
 
 @pytest.mark.parametrize("level,reviews,blind", [
-    ("lite", ["local", "local", "final"], False),
-    ("standard", ["local", "local", "final"], True),
-    ("pro", ["full"] * 3, True),
+    ("lite", ["local"] * 3, False),
+    ("standard", ["local"] * 3, False),
+    ("pro", ["full", "full", "local"], False),
 ])
 def test_compiler(level, reviews, blind):
     steps = Plan.model_validate({**example(), "level": level}).manifest()["stages"]
@@ -53,7 +53,7 @@ def test_compiler(level, reviews, blind):
 
 
 @pytest.mark.parametrize("change", [
-    {"mode": "direct"}, {"level": "pro", "blind_review": False}, {"steps": []},
+    {"mode": "direct"}, {"level": "pro", "blind_review": True}, {"steps": []},
     {"method": "code_only", "permissions": {"allow_video_generation": True}},
     {"permissions": {"allow_web_search": True}}, {"limits": {"max_cost_usd": -1}},
     {"research": "deep_research"}, {"research": "local_only", "permissions": {"allow_network": True}},
@@ -247,7 +247,7 @@ def test_dispatch_and_actual_export(tmp_path, level, authored):
     data = {**example("direct"), "level": level, "duration_seconds": 1,
             "resolution": "160x90", "require_audio": False}
     if authored:
-        data.update(mode="auto", method="code_only",
+        data.update(mode="auto", version="1.1", method="code_only",
                     steps=[dict(name="compose", goal="Show the pattern", skills=["code", "compose"])])
     project = create(tmp_path, data)
     plan = load_plan(project)
@@ -429,3 +429,87 @@ def test_direction_handoff_and_legacy_plans(tmp_path):
     assert not supported("visual_graphics", samples, outputs)
     assert not supported("visual_graphics", samples + [dict(samples[0], output_path="C")], outputs)
     assert supported("visual_graphics", samples + [dict(samples[0], output_path="B")], outputs)
+
+
+@pytest.mark.parametrize("level", ["lite", "standard", "pro"])
+def test_auto_delivery_never_dispatches_review(tmp_path, level):
+    data = dict(example("direct"), mode="auto", level=level, blind_review=False)
+    data["steps"][0]["critical"] = True
+    project = create(tmp_path, data)
+    action = next_action(project)
+    assert action["review"] == "local" and not action["blind"]
+    assert action["review_policy"] == "local_delivery"
+    assert action["outputs"] == action["skill_contracts"]["compose"]["fields"] == ["render_report"]
+    assert "visual_tests" not in action
+    run = StageReview(project, "compose")
+    with pytest.raises(Invalid, match="Local"):
+        run.criteria_packet()
+    with pytest.raises(Invalid, match="not scheduled"):
+        run.blind_packet()
+    for role in ["om-criteria", "om-viewer", "openmontage:om-reviewer", "om-arbiter"]:
+        with pytest.raises(ProductionPaused, match="Local delivery"):
+            reserve(project, "compose", label=role)
+    with pytest.raises(Invalid, match="verdicts"):
+        write_checkpoint(tmp_path, "film", "compose", "completed", {}, review={"decision": "pass"})
+    assert not (project / "reviews").exists()
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="Requires FFmpeg")
+@pytest.mark.parametrize("authored", [False, True])
+def test_auto_local_export_and_recovery(tmp_path, monkeypatch, authored):
+    from lib.artwork import make_study
+    from lib.production import run
+    from types import SimpleNamespace
+
+    data = dict(example("direct"), mode="auto", duration_seconds=1, resolution="160x90",
+                require_audio=False, visual_direction=example()["visual_direction"])
+    if authored:
+        data.update(method="code_only", steps=[dict(name="compose", goal="Animate bars",
+                                                   skills=["code", "compose"], gate=True)])
+    project = create(tmp_path, data)
+    monkeypatch.setattr("lib.production.PROJECTS_DIR", tmp_path)
+    info = run(SimpleNamespace(command="start", project="film"))
+    assert info["visual_direction"] == data["visual_direction"]
+    assert "visual_tests" not in info
+    video = project / "renders/output.mp4"
+    video.write_bytes(b"bad")
+    report = {"version": "1.0", "outputs": [dict(path="renders/output.mp4", format="mp4",
+                                                 duration_seconds=1, resolution="160x90")]}
+    doc = dict(stage="compose", status="awaiting_human" if authored else "completed",
+               artifacts={"render_report": report})
+
+    def submit():
+        path = tmp_path / "save.json"
+        path.write_text(json.dumps(doc))
+        return run(SimpleNamespace(command="save", project="film", path=path))
+
+    with pytest.raises(Invalid, match="ffprobe"):
+        submit()
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10",
+                    "-t", "1", str(video)], check=True)
+    report["outputs"][0]["duration_seconds"] = 2
+    with pytest.raises(Invalid, match="differs"):
+        submit()
+    report["outputs"][0]["duration_seconds"] = 1
+    if authored:
+        with pytest.raises(Invalid, match="artwork"):
+            submit()
+        board = example("staging")
+        board.update(canvas=[160, 90], objects={
+            "bars": dict(job="Signal", design="Pattern", support="Raster", z=1, box=[0, 0, 160, 90])
+        }, beats=[dict(at=t, focus="bars", action="Sweep", cue="Edge", state="Moving") for t in (.1, .4, .6)])
+        path = report["outputs"][0]["path"]
+        proof = make_study(project, board, path)
+        report["metadata"] = {"artwork": {path: dict(proof=proof["proof"], weakest=1, decision="Keep",
+                                                      observations=["Edge", "Motion", "Overlap"])}}
+        assert submit()["action"] == "wait_for_user"
+        doc.update(status="completed", human_approved=True)
+    assert submit() == {"action": "finished"}
+    assert not (project / "reviews").exists()
+    monkeypatch.setattr("lib.export_probe.probe_output", lambda *_: pytest.fail("repeated ffprobe"))
+    assert next_action(project) == {"action": "finished"}
+    if authored:
+        Path(proof["frames"][1]).write_bytes(b"modified")
+    else:
+        video.write_bytes(b"modified")
+    assert next_action(project)["stage"] == "compose"

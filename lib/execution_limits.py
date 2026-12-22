@@ -24,7 +24,7 @@ class ProductionPaused(CheckpointValidationError):
 
 
 def single_pass(project, marker):
-    return marker["pipeline_type"] == "auto" and load_plan(project).adaptive_v11
+    return marker["pipeline_type"] == "auto" and load_plan(project).single_pass
 
 
 def _limits(project, marker):
@@ -205,7 +205,13 @@ def reserve(project, stage, *, cost=0., tokens=0, label="host", task_id=None, at
     if type(attempt) is not int or attempt < 1:
         raise ValueError("Invalid attempt")
     marker = json.loads((project / "project.json").read_text())
-    limits = _limits(project, marker)
+    role = label.removeprefix("openmontage:") if isinstance(label, str) else ""
+    assessment = role in {"om-criteria", "om-viewer", "om-reviewer", "om-arbiter"}
+    # Reject unscheduled delivery work before opening or charging the journal.
+    plan = load_plan(project) if marker["pipeline_type"] == "auto" else None
+    if plan and plan.local_delivery and (role == "om-viewer" or stage == "compose" and assessment):
+        raise ProductionPaused(f"Local delivery does not dispatch {role}")
+    limits = plan.limits if plan else _limits(project, marker)
     key = uuid4().hex
     with _journal(project) as db:
         grants = _entries(db, "grant")
@@ -216,10 +222,8 @@ def reserve(project, stage, *, cost=0., tokens=0, label="host", task_id=None, at
             raise ProductionPaused(f"{stage} awaiting human approval")
         # Serialize role claims in the same immediate transaction as cost
         # reservations. A different task ID or retry counter is not a new role.
-        role = label.removeprefix("openmontage:") if isinstance(label, str) else ""
         claim = None
-        if (role in {"om-criteria", "om-viewer", "om-reviewer", "om-arbiter"}
-                or role.startswith("om-unit:")) and single_pass(project, marker):
+        if plan and plan.single_pass and (assessment or role.startswith("om-unit:")):
             epoch = sum(1 for g in grants if g["stage"] == stage and g.get("revisions"))
             claim = [stage, role, epoch]
             if any(row.get("claim") == claim for row in _entries(db, "usage")):

@@ -92,7 +92,7 @@ class VisualDirection(Contract):
 
 
 class Plan(Contract):
-    version: Literal["1.0", "1.1"] = "1.1"
+    version: Literal["1.0", "1.1", "1.2"] = "1.2"
     mode: Literal["auto", "direct"] = "auto"
     level: Literal["lite", "standard", "pro"] = "standard"
     request: Text
@@ -125,7 +125,11 @@ class Plan(Contract):
             raise ValueError("Unique ordered steps ending with compose are required. Release is separate.")
         if self.mode == "direct" and len(ids) != 1:
             raise ValueError("Direct uses a single compose step")
-        if self.level == "pro" and self.blind_review is False:
+        if self.local_delivery:
+            if self.blind_review:
+                raise ValueError("Auto 1.2 delivers locally. Remove blind_review from the plan.")
+            self.blind_review = False
+        elif self.level == "pro" and self.blind_review is False:
             raise ValueError("Pro requires blind review")
         if self.research == "none" and "research" in ids:
             raise ValueError("Remove research when mode is none")
@@ -169,6 +173,10 @@ class Plan(Contract):
                 raise ValueError(f"Missing or forward inputs for {step.name}")
             if step.name in ("compose", "research"):
                 required = ["render_report", "final_review"] if step.name == "compose" else ["evidence_notes"]
+                if self.local_delivery and step.name == "compose":
+                    required = ["render_report"]
+                    if "review" in step.skills:
+                        raise ValueError("Auto delivery does not use the independent review skill")
                 if step.outputs and step.outputs != required:
                     raise ValueError(f"{step.name} produces {required}")
                 step.outputs = required
@@ -213,12 +221,16 @@ class Plan(Contract):
         return self.model_dump(include={"request", "intent", "audience", "assumptions", "constraints"})
 
     @property
-    def adaptive_v11(self):
-        return self.mode == "auto" and self.version == "1.1"
+    def local_delivery(self):
+        return self.mode == "auto" and self.version == "1.2"
+
+    @property
+    def single_pass(self):
+        return self.mode == "auto" and self.version in {"1.1", "1.2"}
 
     @property
     def authored(self):
-        return self.adaptive_v11 and (
+        return self.single_pass and (
             self.method in {"code_only", "code_with_assets", "generative"}
             or any(CREATION.intersection(s.skills) for s in self.steps)
         )
@@ -246,6 +258,14 @@ class Plan(Contract):
                     "proof_per_export": final,
                 }
             skills = [catalog()[key]["skill"] for key in craft]
+            contracts = {key: skill_contract(key) for key in craft}
+            if final and self.local_delivery:
+                review = "local"
+                if "compose" in contracts:
+                    contracts["compose"].update(fields=["render_report"], output="Verified render report",
+                                                 revise="Repair and recheck the affected export locally")
+                if "artwork" in direction:
+                    direction["artwork"]["save_as"] = "render_report.metadata.artwork"
             stages.append({
                 "name": s.name, "skill": skills[0], "skills": skills, "produces": s.outputs,
                 **direction, "craft": craft, "operations": s.operations, "techniques": s.techniques,
@@ -253,7 +273,7 @@ class Plan(Contract):
                 "human_approval_default": s.gate, "acceptance_challenge": s.goal,
                 "review_focus": [s.goal], "success_criteria": [self.success_test if final else s.goal],
                 "review": review, "blind": final and blind,
-                "skill_contracts": {key: skill_contract(key) for key in craft},
+                "skill_contracts": contracts,
             })
         return {"name": self.mode, "stages": stages, "orchestration": {"mode": "multi-agent"}}
 

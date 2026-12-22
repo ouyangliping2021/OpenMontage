@@ -15,6 +15,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from lib.file_digest import fingerprint
+from lib.export_probe import export_path, export_records
 from lib.visual_review import supported, visual_tests
 from lib.checkpoint import CheckpointValidationError, _enforce_stage_prerequisites
 from lib.pipeline_loader import get_stage_order
@@ -173,7 +174,7 @@ class StageReview:
         """Send only this packet to the criteria designer, before producing work."""
         _require(self.spec.get("review") != "local", "Local steps do not require reviewer tasks")
         check_start(self.project, self.stage, resume=True,
-                    new_round=bool(self.round and self.plan and self.plan.adaptive_v11))
+                    new_round=bool(self.round and self.plan and self.plan.single_pass))
         if brief is None and self.plan:
             brief = self.plan.brief()
         return self._base(brief, self._inputs())
@@ -227,14 +228,6 @@ class StageReview:
         return {name: _read(self.project / f"checkpoint_{name}.json")["review"]["packet_id"]
                 for name in (self.plan.parents(self.stage) if self.plan else self.order[:self.order.index(self.stage)])}
 
-    def _source(self, path):
-        src = Path(path).resolve()
-        if not src.is_relative_to(self.project):
-            src = (self.project / path).resolve()
-        _require(src.is_relative_to(self.project) and src.is_file() and src.stat().st_size,
-                 "missing or invalid project export")
-        return src
-
     def _outputs(self, artifacts, *, prepare=False):
         """Give the viewer neutral media handles. Keep the mapping with the coordinator."""
         if self.stage != "compose":
@@ -242,19 +235,7 @@ class StageReview:
         if self.bind_materials:
             from lib.material_inventory import verify_materials
             verify_materials(self.project, self.plan)
-        outputs = artifacts.get("render_report", {}).get("outputs", [])
-        _require(outputs and len({o["path"] for o in outputs}) == len(outputs), "missing or duplicate exports")
-        records = {}
-        for i, output in enumerate(outputs, 1):
-            src = self._source(output["path"])
-            _require(output["duration_seconds"] > 0, "missing or invalid project export")
-            if self.plan and prepare:
-                from lib.export_probe import verify_output
-                verify_output(self.plan, src, output)
-            alias = f"clip-{i:02d}{src.suffix.lower()}"
-            records[alias] = {"path": output["path"], "duration": output["duration_seconds"],
-                              "sha256": fingerprint(src)}
-        return records
+        return export_records(self.project, artifacts, probe_plan=self.plan if prepare else None)
 
     def submit(self, director, artifacts, *, artwork=None):
         contract = _read(self.attempt / "criteria.json")
@@ -282,7 +263,7 @@ class StageReview:
             media = self.attempt / "media"
             media.mkdir(exist_ok=True)
             for alias, output in outputs.items():
-                src = self._source(output["path"])
+                src = export_path(self.project, output["path"])
                 try:
                     os.link(src, media / alias)
                 except FileExistsError:
