@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Leverage · a silent blocking study</title>
+<style>
+body { margin:0; background:#183d44; display:grid; place-items:center; height:100vh }
+canvas { width:min(100vw,177.77vh) }
+</style>
+<canvas width="1920" height="1080" aria-label="A small bird steps away from the pivot and raises a large pear"></canvas>
+<script>
+// A shot-specific drawing. Seek with drawAt(seconds). No network, media or fonts.
+const canvas = document.querySelector("canvas")
+const ctx = canvas.getContext("2d")
+const paper = "#fff1cb", teal = "#103e48", pine = "#14605c", gold = "#ffb528"
+const clamp = n => Math.max(0, Math.min(1, n))
+function ease(n) {
+  const t = clamp(n)
+  return t*t*(3-2*t)
+}
+function layer(x,y,angle,draw) {
+  ctx.save()
+  ctx.translate(x,y)
+  ctx.rotate(angle)
+  draw()
+  ctx.restore()
+}
+function cut(color, path, depth=0) {
+  ctx.save()
+  ctx.fillStyle=color
+  ctx.shadowColor=depth ? "#32201c40" : "transparent"
+  ctx.shadowOffsetX=-depth*0.35
+  ctx.shadowOffsetY=depth
+  ctx.shadowBlur=depth*1.4
+  ctx.fill(typeof path === "string" ? new Path2D(path) : path)
+  ctx.restore()
+}
+function oval(x,y,w,h,color,depth=0) {
+  const p=new Path2D()
+  p.ellipse(x,y,w,h,0,0,2*Math.PI)
+  cut(color,p,depth)
+}
+function leaf(x,y,a,s,color,fold) {
+  layer(x,y,a,()=>{
+    ctx.scale(s,s)
+    cut(color,"M0 0 Q-45 -105 66 -179 Q126 -48 0 0",6)
+    cut(fold,"M0 0 Q49 -83 66 -179 Q126 -48 0 0")
+  })
+}
+function orchard() {
+  ctx.fillStyle="#f5e6bf"
+  ctx.fillRect(0,0,1920,1080)
+  oval(1380,240,122,122,"#ffbe37",7)
+  cut("#fff9e7","M190 255 Q200 212 267 214 C307 120 443 120 457 217 Q536 203 556 254 Z",5)
+  cut("#fff9e7","M1457 271 Q1478 234 1537 237 C1577 179 1655 188 1670 244 Q1733 236 1768 272 Z",4)
+  cut("#e2be81","M0 493 Q194 300 425 500 T915 514 Q1170 512 1394 626 L1760 552 1920 458 V1080 H0Z")
+  cut("#97b9a0","M0 454 Q276 443 522 643 Q920 449 1278 633 Q1484 636 1920 479 V1080 H0Z",6)
+  cut("#498d7a","M0 534 Q349 616 564 780 Q1024 602 1358 765 Q1650 576 1920 574 V1080 H0Z",9)
+  cut("#1f7365","M0 651 Q205 664 675 949 Q1464 888 1920 696 V1080 H0Z",6)
+  cut("#edc27a","M0 947 Q890 854 1920 916 V1080 H0Z",9)
+  oval(956,980,532,21,"#b97e51")
+  // The frame edges are close orchard boughs, leaving a clear action corridor.
+  for(const side of [1,-1]) layer(side===1?0:1920,0,0,()=>{
+    ctx.scale(side,1)
+    cut(teal,"M-50 635 Q5 235 219 61 L416 -40 98 -10 Q-105 195 -50 635",12)
+    for(const [x,y,a,s] of [[38,232,1.5,1.05],[81,169,2.15,.97],[126,118,.79,1.4],[240,56,1.6,.85],[267,31,1.24,1.37]])
+      leaf(x,y,a,s,pine,"#228071")
+    for(const [x,y,r] of [[92,205,33],[154,166,23],[176,223,37]]) oval(x,y,r,r,"#ed6936",6)
+    for(const [x,y,a,s] of [[25,1084,-.38,2.4],[36,1092,.37,1.57],[120,1128,.98,1.41],[185,1110,.61,1.14],[276,1150,1,1.1]])
+      leaf(x,y,a,s,teal,pine)
+  })
+}
+// Cache only static scenery and deterministic paper fibers.
+function cache(draw) {
+  const out=document.createElement("canvas")
+  out.width=1920
+  out.height=1080
+  draw(out.getContext("2d"))
+  return out
+}
+orchard()
+const backdrop=cache(g=>g.drawImage(canvas,0,0))
+const grain=cache(g=>{
+  let seed=3381
+  const random=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
+  const data=g.createImageData(1920,1080)
+  for(let i=0;i<data.data.length;i+=4){
+    const n=random()
+    data.data[i]=data.data[i+1]=data.data[i+2]=n<.5?0:255
+    data.data[i+3]=Math.abs(n-.5)*28
+  }
+  g.putImageData(data,0,0)
+  for(let i=0;i<6800;i++) {
+    g.fillStyle=i%2 ? "#47252e18" : "#fffcd746"
+    g.fillRect(random()*1920,random()*1080,1+random()*4,1.3)
+  }
+})
+function pear(){
+  oval(0,-2,112,6,"#211a212f")
+  cut("#713927","M-10 -282 Q-21 -328 22 -390 L38 -383 Q6 -332 6 -279Z")
+  leaf(10,-349,1.13,.75,pine,"#478545")
+  cut("#c4351e","M-35 0 C-178 -6 -148 -140 -99 -192 C-58 -240 -78 -322 1 -319 C80 -318 56 -241 102 -188 C156 -120 157 -22 50 0 Z",10)
+  cut("#f25625","M-36 -12 C-112 -68 -71 -153 -50 -192 Q-22 -246 -33 -304 Q-12 -324 18 -317 C83 -303 56 -238 102 -188 C151 -127 148 -38 68 -12 Q0 7 -36 -12")
+  cut("#ff9f43","M52 -195 Q100 -176 111 -109 Q85 -156 52 -170Z")
+  for(let i=0;i<15;i++) oval(Math.sin(i*7)*41-24,-114+Math.cos(i*2)*46,3,4,"#a13420")
+}
+function bird(t,phase) {
+  const step = Math.sin(phase*Math.PI)
+  const look = ease((t-4.85)/.54)
+  oval(0,-2,83,5,"#1823323b")
+  // During each stride the supporting foot stays fixed relative to the beam.
+  const stride=Math.floor(phase)
+  const reach=i=>i===0 || i===6 ? 0 : (i%2 ? 1 : -1)*46.4
+  const offset=reach(stride)*(1-ease(phase%1))+reach(stride+1)*ease(phase%1)
+  for(const side of [-1,1]) {
+    const dx=side*offset, dy=-Math.max(0,step*side)*24
+    layer(25*side,0,0,()=>{
+      cut("#522f21",`M-5 -49 H5 L${dx+6} ${dy-9} h15 l7 9 H${dx-7}Z`)
+    })
+  }
+  layer(0,-Math.abs(step)*9,.04*step,()=>{
+    cut("#12376d","M-54 -61 L-169 -137 L-138 -77 L-173 -75 L-53 -45 Z",6)
+    cut("#1447b1","M-112 -126 C-84 -112 -62 -122 -44 -172 C-13 -262 105 -225 99 -152 C103 -66 78 -33 1 -33 Q-68 -32 -112 -126",8)
+    cut("#ffeac2","M90 -169 Q102 -156 99 -119 Q93 -41 25 -37 Q35 -117 90 -169")
+    cut("#326fed","M-113 -113 Q-43 -142 -4 -111 Q-29 -56 -113 -113",5)
+    cut("#9fbaff","M-89 -112 L-42 -110 L-64 -104Z")
+    layer(39,-166,-look*.3,()=>{
+      oval(0,0,32,34,"#fff6e2")
+      oval(6-16*look,0,12,Math.abs(t-1.2)<.065?2:14,"#142331")
+      cut("#f5951e","M52 -7 L89 7 L52 19Z")
+    })
+  })
+}
+function drawAt(t) {
+  ctx.drawImage(backdrop,0,0)
+  const phase=6*clamp((t-1.35)/2.85)
+  const path=i=>i===0 ? 0 : i>=6 ? 1 : (i-.5)/5
+  const progress=path(Math.floor(phase))*(1-ease(phase%1))+path(Math.floor(phase)+1)*ease(phase%1)
+  const angle=-.116+.232*ease((t-3.82)/.99)+.012*Math.sin(13*(t-4.8))*ease((t-4.8)/.14)*(1-ease((t-4.8)/.68))
+  cut("#c57522","M790 980 L923 733 H998 L1130 980 Z",11)
+  cut(gold,"M892 980 L950 747 H998 L1130 980 Z")
+  layer(960,748,angle,()=>{
+    cut(teal,"M-738 -26 H738 L729 26 H-725Z",10)
+    cut("#337167","M-738 -26 H738 L737 -17 H-736Z")
+    for(let i=-14;i<=14;i++) {
+      ctx.fillStyle=paper
+      ctx.fillRect(i*50,-13,3,i%2?10:21)
+    }
+    layer(-277,-26,0,pear)
+    layer(185+464*progress,-26,0,()=>bird(t,phase))
+  })
+  oval(960,748,44,44,gold,7)
+  oval(960,748,22,22,teal)
+  oval(965,742,6,6,paper)
+  ctx.drawImage(grain,0,0)
+}
+if(!window.captureMode) {
+  const start=performance.now()
+  function play(now) {
+    drawAt(((now-start)/1000)%7)
+    requestAnimationFrame(play)
+  }
+  requestAnimationFrame(play)
+}
+</script>
+</html>

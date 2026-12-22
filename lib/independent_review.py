@@ -151,6 +151,8 @@ class StageReview:
         scope = {}
         if self.plan:
             scope["plan_id"] = self.marker["plan_id"]
+            if "artwork" in self.spec:
+                scope["artwork"] = self.spec["artwork"]
             if self.stage == "compose" and (checks := visual_tests(self.plan)):
                 scope["visual_tests"] = checks
             if self.bind_materials and (self.stage == "compose" or "meta/materials" in self.spec["skills"]):
@@ -170,7 +172,8 @@ class StageReview:
     def criteria_packet(self, brief=None):
         """Send only this packet to the criteria designer, before producing work."""
         _require(self.spec.get("review") != "local", "Local steps do not require reviewer tasks")
-        check_start(self.project, self.stage, resume=True)
+        check_start(self.project, self.stage, resume=True,
+                    new_round=bool(self.round and self.plan and self.plan.adaptive_v11))
         if brief is None and self.plan:
             brief = self.plan.brief()
         return self._base(brief, self._inputs())
@@ -224,6 +227,14 @@ class StageReview:
         return {name: _read(self.project / f"checkpoint_{name}.json")["review"]["packet_id"]
                 for name in (self.plan.parents(self.stage) if self.plan else self.order[:self.order.index(self.stage)])}
 
+    def _source(self, path):
+        src = Path(path).resolve()
+        if not src.is_relative_to(self.project):
+            src = (self.project / path).resolve()
+        _require(src.is_relative_to(self.project) and src.is_file() and src.stat().st_size,
+                 "missing or invalid project export")
+        return src
+
     def _outputs(self, artifacts, *, prepare=False):
         """Give the viewer neutral media handles. Keep the mapping with the coordinator."""
         if self.stage != "compose":
@@ -231,33 +242,21 @@ class StageReview:
         if self.bind_materials:
             from lib.material_inventory import verify_materials
             verify_materials(self.project, self.plan)
-        media = self.attempt / "media"
-        if prepare:
-            media.mkdir(exist_ok=True)
         outputs = artifacts.get("render_report", {}).get("outputs", [])
         _require(outputs and len({o["path"] for o in outputs}) == len(outputs), "missing or duplicate exports")
         records = {}
         for i, output in enumerate(outputs, 1):
-            src = Path(output["path"])
-            if not src.is_absolute():
-                src = src.resolve() if src.resolve().is_relative_to(self.project) else self.project / src
-            src = src.resolve()
-            _require(src.is_relative_to(self.project) and src.is_file() and src.stat().st_size
-                     and output["duration_seconds"] > 0, "missing or invalid project export")
+            src = self._source(output["path"])
+            _require(output["duration_seconds"] > 0, "missing or invalid project export")
             if self.plan and prepare:
                 from lib.export_probe import verify_output
                 verify_output(self.plan, src, output)
             alias = f"clip-{i:02d}{src.suffix.lower()}"
-            if prepare:
-                try:
-                    os.link(src, media / alias)
-                except OSError:
-                    shutil.copyfile(src, media / alias)
             records[alias] = {"path": output["path"], "duration": output["duration_seconds"],
                               "sha256": fingerprint(src)}
         return records
 
-    def submit(self, director, artifacts):
+    def submit(self, director, artifacts, *, artwork=None):
         contract = _read(self.attempt / "criteria.json")
         check_start(self.project, self.stage, resume=True)
         if "approved_media" in contract["packet"]:
@@ -272,10 +271,35 @@ class StageReview:
         _require(not (self.attempt / "submission.json").exists(), "submission already frozen")
         _require(all(k in artifacts for k in self.spec["produces"] if k != "decision_log"),
                  "missing declared stage output")
+        extra = {}
+        outputs = self._outputs(artifacts, prepare=True)
+        if self.spec.get("artwork", {}).get("proof_per_export"):
+            extra["study_times"] = self._check_artwork(outputs, artwork)
+            extra["studies"] = artwork
+        else:
+            _require(artwork is None, "unexpected artwork")
+        if outputs:
+            media = self.attempt / "media"
+            media.mkdir(exist_ok=True)
+            for alias, output in outputs.items():
+                src = self._source(output["path"])
+                try:
+                    os.link(src, media / alias)
+                except FileExistsError:
+                    _require(fingerprint(media / alias) == output["sha256"], "stale media alias")
+                except OSError:
+                    shutil.copyfile(src, media / alias)
         _save(self.attempt / "submission.json", {
             "actor": director, "contract": _digest(contract), "content": _content(artifacts),
-            "outputs": self._outputs(artifacts, prepare=True),
+            "outputs": outputs, **extra,
         })
+
+    def _check_artwork(self, outputs, studies):
+        from lib.artwork import verify_studies
+        try:
+            return verify_studies(self.project, outputs, studies)
+        except (ValueError, OSError, KeyError) as exc:
+            raise CheckpointValidationError(f"Invalid artwork: {exc}") from exc
 
     def blind_packet(self):
         _require(self.blind, "blind viewing not scheduled")
@@ -311,6 +335,9 @@ class StageReview:
         _require(contract["project_id"] == self.project.name and contract["packet"]["stage"] == self.stage
                  and submission["contract"] == _digest(contract) and contract["round"] == self.round,
                  "frozen contract changed")
+        if self.spec.get("artwork", {}).get("proof_per_export"):
+            times = self._check_artwork(submission["outputs"], submission.get("studies"))
+            _require(times == submission.get("study_times"), "study times changed")
         blind = None
         if self.blind:
             blind = _read(self.attempt / "blind.json")
@@ -323,6 +350,13 @@ class StageReview:
                   "packet_id": _digest([contract, submission, blind]),
                   "work": _public({k: submission["content"][k] for k in self.spec["produces"]
                                    if k != "decision_log"})}
+        if "studies" in submission:
+            # Keep the author's verdict out of the independent assessment.
+            packet["study_times"] = submission["study_times"]
+            packet["frame_studies"] = {
+                path: f"artwork/{study['proof']}/sheet.png"
+                for path, study in submission["studies"].items()
+            }
         if self.plan and self.stage == "research":
             from lib.material_inventory import inventory, validate_findings
             notes = packet["work"]["evidence_notes"]
@@ -356,7 +390,7 @@ class StageReview:
             outputs = _read(self.attempt / "submission.json")["outputs"]
         for key in visual:
             if checks[key]["result"] == "pass":
-                _require(supported(key, checks[key].get("samples"), outputs),
+                _require(supported(key, checks[key].get("samples"), outputs, packet.get("study_times")),
                          f"{key} requires distinct timed samples for each export")
         failed = sum(c["result"] != "pass" for c in checks.values())
         decision = result.get("decision")

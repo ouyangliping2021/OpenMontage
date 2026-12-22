@@ -14,6 +14,12 @@ Fixed stage examples never create extra approvals, steps or permissions.
 
 ## Host dispatch
 
+On Auto 1.1 use [single-pass reservations](adaptive-production.md#costs-and-stops)
+before each dispatch. Send all versions in one task per scheduled role per stage.
+Read existing results on resume. Never repeat a viewer, reviewer, criteria or
+acceptance task automatically. Pause on a sealed rejection. This takes precedence
+over generic retry guidance below.
+
 Use the scoped roles below or the fixed manifest’s `orchestration` roles. The host coordinates each task through
 its own tools. Check the actual session before dispatch. A profile file
 alone cannot establish that a task has a new context or a distinct ID.
@@ -94,7 +100,11 @@ request = run.criteria_packet() if run.plan else run.criteria_packet(brief)
 assignment = run.freeze(request, criteria, host=host, coordinator=session_id,
                         designer=designer)  # host is the validated capability report
 # For full, dispatch om-director. For final the EP creates the work and director is None.
-run.submit(director, artifacts)
+# One author self-check before any independent viewing. Include actual frame proofs.
+if assignment.get("artwork", {}).get("proof_per_export"):
+    run.submit(director, artifacts, artwork=studies)  # see adaptive-production.md
+else:
+    run.submit(director, artifacts)
 if run.blind:
     viewing = run.blind_packet()
     # Send viewing and the matching media attachments to om-viewer.

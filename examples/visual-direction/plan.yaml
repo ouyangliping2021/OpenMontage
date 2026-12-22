@@ -1,0 +1,19 @@
+mode: auto
+method: code_only
+request: 用一个无声镜头演示小鸟怎样抬起更重的梨。
+intent: 观众跟随小鸟的脚步，看出它到支点的距离改变了结果。
+audience: 第一次接触杠杆的小学生
+core_strength: 同一只小鸟没有变大，走远后却能抬起梨。
+success_test: 盖住文字，观众仍能指出什么移动了、什么保持不动、哪端升起。
+visual_direction:
+  art: 梨有宽底和弯枝，小鸟有尖尾和独立的脚。检查轮廓和接触位置。
+  camera: 保持黄铜支点静止，让观众看清脚步与横梁翻转的先后关系。
+  graphics: 刻度随横梁转动，不用箭头或屏幕文字代替动作。
+duration_seconds: 7
+resolution: 1920x1080
+research: none
+steps:
+  - name: compose
+    goal: 先画初始、接触和结果构图。用原创造型画果园和支点，渲染后对照关键帧自查。
+    skills: [code, compose]
+    tools: [frame_sampler, video_compose]

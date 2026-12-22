@@ -3,6 +3,47 @@
 Use this contract for Auto and Direct. When delegated an individual step,
 stay inside the assignment. The host alone handles planning and checkpoints.
 
+## Auto 1.1 · make the picture before requesting a verdict
+
+Start new plans at the default version. Frozen 1.0 plans keep their prior contract.
+Read the compiled `artwork` instruction. An authored Auto step receives creative
+guides in the same assignment, with its existing permissions, output names and
+runtime. Never schedule an agent for each guide.
+
+1. Choose a physical demonstration of the inference. Work through scene design,
+   illustration, spatial layout and staging in order. For existing footage use
+   the real setting and silhouettes, inventing only the authorized overlays.
+   Write a compact board like [this lever study](../../examples/production/staging.yaml).
+   Use [the drawing](../../examples/visual-direction/lever.html) to study contact
+   and focus. Invent the actual subject and artwork for the brief.
+2. Run `python -m lib.production block ID board.yaml` before implementing.
+   Inspect the boxes. Revise the layout until cause, contact and payoff have
+   space. For multi-step work carry the board through a declared output and
+   compose input. Keep output-specific boards for different crops or timings.
+3. Use the selected runtime. Make a rough motion test, then inspect the actual
+   export using the render study guide. Run
+   `python -m lib.production proof ID renders/cut.mp4 board.yaml` for each
+   version. Video paths are project relative. Inspect the sheet, decoded frames
+   and playback. Correct defects locally before asking for a verdict.
+4. Where `proof_per_export` is true, pass a mapping to
+   `run.submit(director, artifacts, artwork=studies)`. Use the exact
+   render_report path as key. Each value has this form:
+
+```yaml
+proof: <proof ID returned for this export>
+observations: [Pear is low, Feet clear the marks, Same pear rises above the pin]
+weakest: 1
+decision: The beak now reads against empty sky.
+previous: <previous proof ID if corrected>
+correction: Lowered the distant ridge behind the moving beak.
+```
+
+Use a zero-based weakest index. Keep the corrected instant in both studies.
+Omit both optional repair fields when the first version holds. Provide an honest
+reason for keeping it. A missing or stale frame proof blocks submission.
+The blind viewer gets anonymous media only. The reviewer gets the sheet and
+actual work without producer judgements.
+
 ## Direct the image before scaling up
 
 For original visual storytelling, specify `visual_direction` with three concrete
@@ -13,7 +54,7 @@ where useful. Compare a sparse and a dense frame plus a moving test of the harde
 action before batch rendering. Record the weakest choice, change it and inspect
 the result. Send the decisions to compose through declared inputs.
 
-New Standard and Pro Auto plans with visual authoring skills receive default
+New authored Auto plans (including Lite) and Standard or Pro visual plans receive default
 `visual_tests` even without a custom direction. A direction opts other adaptive
 plans in. The coordinator still supplies project-specific criteria at freeze.
 See [independent reviewer](independent-reviewer.md) for evidence requirements.
@@ -105,6 +146,16 @@ the absolute project directory. Preflight and inspect any authored code.
 Host-native search, model calls, custom code and shell commands are outside
 the Python tool guard. Enforce the same scope in the host. Never use these to
 bypass policy. Do not print secrets.
+
+For `review_policy: single_pass`, dispatch each scheduled assessment role
+once per stage, including criteria, viewer, reviewer and any arbiter. Bundle
+all versions and checks. Use the canonical labels `om-criteria`, `om-viewer`,
+`om-reviewer`, `om-arbiter` and `om-unit:<unit ID>` for separate unit acceptance.
+Recover saved task results on restart or missing usage. Resume the frozen
+assignment for corrections before submission. Never spawn a replacement for
+a malformed answer. A failed or incomplete verdict blocks delivery. Pause and
+surface the defect instead of retrying. Only an explicit user extension permits
+another pass. Technical checks and the author's own edits do not dispatch agents.
 
 Before each delegated or external call reserve a bounded estimate with
 `key = lib.execution_limits.reserve(project, stage, tokens=maximum, cost=usd, label=role)`.

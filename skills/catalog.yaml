@@ -991,3 +991,53 @@ join_check:
   - joins
   verify: Play each boundary at normal speed and step frames around suspect joins
   revise: Adjust only failed trims or transition handles
+scene_design:
+  category: capability
+  skill: creative/scene-design
+  use: Turn the intended inference into a place with functional props
+  input_fields: [intent, audience]
+  inputs: Viewer inference and audience
+  fields: [world, objects]
+  output: Setting, physical rules and the job of each prop
+  verify: Hide text and trace what changes, where it came from and where it lands
+  revise: Replace the least informative prop or change the physical analogy
+illustration:
+  category: capability
+  skill: creative/illustration
+  use: Invent subject-specific silhouettes, construction and surface detail
+  input_fields: [world, objects]
+  inputs: Setting and cast of objects
+  fields: [shape_language, designs]
+  output: Construction, material, light and distinguishing landmarks
+  verify: Compare silhouettes in miniature and inspect contact, edges and light at full size
+  revise: Redraw the weak contour or contact before adding decoration
+spatial_layout:
+  category: capability
+  skill: creative/spatial-layout
+  use: Block a canvas around support, scale, depth and travel
+  input_fields: [canvas, objects, action]
+  inputs: Canvas size, prop inventory and causal action
+  fields: [placements, clearances]
+  output: Pixel boxes, draw order, support and reserved action space
+  verify: Inspect the widest pose and busiest overlap at delivery size
+  revise: Change scale, occlusion or travel space and recheck the affected poses
+staging:
+  category: capability
+  skill: creative/staging
+  use: Direct the eye through a visible cause, contact and consequence
+  input_fields: [intent, placements]
+  inputs: Intended inference and blocked scene
+  fields: [beats, continuity]
+  output: Timed focal objects, paths, contact, settling and carried state
+  verify: Play muted and trace the moving part through contact to a readable result
+  revise: Restage the transfer and check the same moments in the corrected render
+render_study:
+  category: capability
+  skill: creative/render-study
+  use: Inspect actual exported pixels and repair the weakest pose before handoff
+  input_fields: [board, export]
+  inputs: Shot board and local render
+  fields: [proof, observations]
+  output: Bound contact sheet and specific observations
+  verify: Match each observation to an exported frame and verify repairs in a fresh render
+  revise: Keep the previous proof and compare the affected time in a new export

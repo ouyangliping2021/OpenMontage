@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from lib.checkpoint import CheckpointValidationError, init_project, write_checkpoint
-from lib.execution_limits import ProductionPaused
+from lib.execution_limits import ProductionPaused, authorize_extension
 from lib.operation_contracts import contract, operation, operation_map
 from lib.pipeline_loader import list_pipelines, load_pipeline_readonly
 from lib.production import execute_tool, next_action
@@ -130,7 +130,7 @@ def test_local_catalogs_and_offline_ranking(tmp_path, monkeypatch):
 
 
 def test_documentary_reject_revise_and_propagate_only_to_readers(tmp_path):
-    project = active(tmp_path, ["shot_selection", "reuse_check", "rights_check"], {}, mode="auto")
+    project = active(tmp_path, ["shot_selection", "reuse_check", "rights_check"], {}, mode="auto", version="1.0")
     slot = dict(slot_id="first", asset_id="harbor", in_seconds=3, out_seconds=7, rationale="reveal")
     packet = submit(project, "shot_selection", slot)
     with pytest.raises(ValueError, match="distinct reviewer"):
@@ -365,6 +365,10 @@ def test_frozen_technique_is_in_review_and_cannot_be_swapped(tmp_path, mode):
     review(project, packet, passed=False)
     feedback = run(project, {"action": "feedback", "unit": "shot_selection", "revision": 1})
     assert feedback["revise"] == catalog()["shot_selection"]["revise"]
+    if mode == "auto":
+        with pytest.raises(ProductionPaused, match="Single review pass"):
+            submit(project, "shot_selection", dict(shot, in_seconds=3), retry=1)
+        authorize_extension(project, "compose", revisions=1, user_decision="Allow this correction")
     revised = submit(project, "shot_selection", dict(shot, in_seconds=3), retry=1)
     assert revised["technique"] == "archive_match" and revised["receipt"] != packet["receipt"]
     review(project, revised)

@@ -23,6 +23,10 @@ class ProductionPaused(CheckpointValidationError):
     """Pause for a user decision. Existing evidence remains available."""
 
 
+def single_pass(project, marker):
+    return marker["pipeline_type"] == "auto" and load_plan(project).adaptive_v11
+
+
 def _limits(project, marker):
     pipeline = marker["pipeline_type"]
     if pipeline in DYNAMIC:
@@ -132,6 +136,17 @@ def status(project: Path, stage: str, *, new_round=False, finishing=False) -> di
         failures, grants, meter = [], [], {"calls": 0, "tokens": 0, "cost_usd": 0}
     remaining = _remaining(limits, meter, grants, marker["created_at"])
     reason = _reason(project, stage, limits, failures, grants, remaining, new_round=new_round, finishing=finishing)
+    if not reason and single_pass(project, marker):
+        reviewed = project / "reviews" / stage
+        # Author revisions happen before a submission. A new independent pass
+        # requires a recorded user decision, even after a restart or send-back.
+        rounds = [int(p.name) for p in reviewed.glob("[0-9]*") if p.name.isdigit()]
+        last = max(rounds, default=0)
+        if last and not any(g["stage"] == stage and g["round"] == last and g.get("revisions")
+                            for g in grants):
+            if new_round or (reviewed / str(last) / "retired").exists() or any(
+                    f["stage"] == stage and f["round"] == last for f in failures):
+                reason = f"{stage} single review pass used. Resume saved records or pause for user direction"
     return {**meter, "remaining": remaining, "failures": len(failures),
             "send_backs": sum(bool(f["target"]) and f["target"] != f["stage"] for f in failures),
             "paused": reason}
@@ -199,6 +214,16 @@ def reserve(project, stage, *, cost=0., tokens=0, label="host", task_id=None, at
         checkpoint = project / f"checkpoint_{stage}.json"
         if checkpoint.is_file() and json.loads(checkpoint.read_text()).get("status") == "awaiting_human":
             raise ProductionPaused(f"{stage} awaiting human approval")
+        # Serialize role claims in the same immediate transaction as cost
+        # reservations. A different task ID or retry counter is not a new role.
+        role = label.removeprefix("openmontage:") if isinstance(label, str) else ""
+        claim = None
+        if (role in {"om-criteria", "om-viewer", "om-reviewer", "om-arbiter"}
+                or role.startswith("om-unit:")) and single_pass(project, marker):
+            epoch = sum(1 for g in grants if g["stage"] == stage and g.get("revisions"))
+            claim = [stage, role, epoch]
+            if any(row.get("claim") == claim for row in _entries(db, "usage")):
+                raise ProductionPaused(f"{role} already dispatched. Recover its result; do not redispatch")
         if task_id and any(row.get("task_id") == task_id and row["stage"] == stage
                            and row.get("attempt") == attempt for row in _entries(db, "usage")):
             raise ProductionPaused("Task attempt already reserved. Check its result before retrying")
@@ -211,7 +236,7 @@ def reserve(project, stage, *, cost=0., tokens=0, label="host", task_id=None, at
             raise ProductionPaused(reason or "Estimated call exceeds remaining budget")
         _event(db, key, "usage", {"tokens": tokens, "cost": cost, "label": label, "stage": stage,
                                   "reserved_tokens": tokens, "reserved_cost_usd": cost,
-                                  "task_id": task_id, "attempt": attempt})
+                                  "task_id": task_id, "attempt": attempt, "claim": claim})
     return key
 
 

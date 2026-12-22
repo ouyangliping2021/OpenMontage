@@ -61,14 +61,13 @@ visual (a candle, a browser frame, a score ring), then re-use it every scene wit
 text underneath. The piece feels custom because the hero is custom — but every scene is
 mechanically the same composition. That's branded slides, not a film. **Don't do that.**
 
-The signature device named in your art-direction is meant to appear in **one or at most two
-beats** — typically the climactic moment — not as the visual scaffolding of every scene. It
-earns its weight by being scarce.
+A recurring subject can carry evidence from beat to beat. Record its changing
+state, the new relationship or the discovery enabled by the framing. Keep
+decorative signature flourishes rare so that they do not compete with the action.
 
 For each scene in the plan, answer concretely *before* writing code:
 
-- **What is this scene's primary visual subject?** It must be *different* from the previous
-  scene's. A character. A diagram. A piece of evidence. A landscape. A typographic moment. The
+- **What is this scene's primary visual subject?** What does the viewer newly see? A character. A diagram. A piece of evidence. A landscape. A typographic moment. The
   signature device. A void. Each scene's primary subject is its job.
 - **Why does this beat exist?** What does it do for the story that no other beat does? If you
   can collapse two scenes into one without losing meaning, you should.
@@ -80,8 +79,8 @@ For each scene in the plan, answer concretely *before* writing code:
 
 The reviewer enforces this as a "scene_distinctness" check (see
 `skills/meta/reviewer.md` → Composition Authoring Mode Review): a recorded inventory of
-each scene's primary subject + first frame, and an explicit answer to "do any two scenes
-share their primary visual subject?" Yes ⇒ CRITICAL ⇒ re-plan.
+each scene's primary subject, entry, action and consequence. Re-plan beats where
+only the caption or cosmetic motion changes and there is no new visual evidence.
 
 The corollary: the per-scene plan is a *first-class artifact*, not implied. Write it down
 (in `art-direction.md` or a sibling `scenes.md`) before authoring `Composition.tsx`.

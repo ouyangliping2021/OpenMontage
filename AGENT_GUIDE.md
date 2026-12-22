@@ -80,6 +80,11 @@ See [production methods](skills/meta/production-method.md).
 
 ## Reviewer Protocol
 
+For Auto 1.1 follow the single-pass reservations in
+[adaptive production](skills/meta/adaptive-production.md#costs-and-stops).
+The author blocks and inspects actual renders before handoff. Bundle all checks
+in one dispatch per scheduled assessment role per stage or unit. Recover saved
+results or pause on failure. Never automatically rerun a reviewer or viewer.
 Use the step's compiled review policy. For local work check the actual result.
 For final or full review, freeze falsifiable tests first, submit the actual work,
 collect any scheduled anonymous first viewing and obtain a fresh independent

@@ -12,13 +12,13 @@ AUTHORED = frozenset({
 def visual_tests(plan: Plan) -> dict:
     """Preserve pre-upgrade packets. New projects serialize the optional field even when null."""
     direction = plan.visual_direction
-    if direction is None and (
+    if direction is None and not plan.authored and (
         "visual_direction" not in plan.model_fields_set
         or plan.mode != "auto" or plan.level == "lite"
         or not any(AUTHORED.intersection(s.skills) for s in plan.steps)
     ):
         return {}
-    return {
+    tests = {
         "visual_art": {
             "test": direction.art if direction else
                 f"Identify a distinctive subject-specific visual idea that serves {plan.intent}",
@@ -39,8 +39,19 @@ def visual_tests(plan: Plan) -> dict:
         },
     }
 
+    if plan.authored:
+        tests["visual_art"]["evidence"] += (
+            " Name a subject-specific silhouette, functional prop and support or depth cue in the actual render.")
+        tests["visual_camera"]["evidence"] += (
+            " Follow cause, contact and result. A persistent subject is valid if its visible state evolves.")
+        tests["visual_graphics"]["evidence"] += (
+            " Check the critical overlap against the blocking sheet. Explain what survives with text covered.")
+        for test in tests.values():
+            test["evidence"] += " Include at least one exact study_times entry per version."
+    return tests
 
-def supported(key: str, samples, outputs: dict) -> bool:
+
+def supported(key: str, samples, outputs: dict, study_times=None) -> bool:
     """Validate coverage and time bounds, never infer beauty from metadata."""
     times = {entry["path"]: set() for entry in outputs.values()}
     if not times or not isinstance(samples, list):
@@ -56,4 +67,7 @@ def supported(key: str, samples, outputs: dict) -> bool:
             return False
         times[path].add(t)
     minimum = 2 if key in {"visual_camera", "visual_art"} else 1
-    return all(len(seen) >= minimum for seen in times.values())
+    # Allow additional moments of the reviewer's choice. Ground each judgement
+    # in at least one of the frames actually decoded for this specific version.
+    return all(len(seen) >= minimum and (not study_times or seen.intersection(study_times[path]))
+               for path, seen in times.items())

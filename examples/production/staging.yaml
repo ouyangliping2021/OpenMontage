@@ -1,0 +1,51 @@
+# One pivotal action on a 1920 by 1080 design canvas. Boxes use x, y, width, height.
+inference: The same little bird can lift the pear by moving farther from the pivot.
+world: A hillside orchard. A pear is fixed to one end of a wooden scale. The perch turns around its brass pin.
+shape_language: Round fruit against a blue bird with angular tail feathers. Warm rim light from the right, crisp cut edges.
+clearances: Leave the gap over the brass pin empty. Keep the horizon below the feet and allow both beam tips to swing.
+objects:
+  pear:
+    job: The load stays at a fixed distance to the left.
+    design: Vermilion pear with a bent stem, folded leaf, broad base and a highlight following the skin.
+    support: Fixed to the left end of the beam
+    z: 3
+    box: [532, 352, 287, 421]
+  bird:
+    job: The same small weight moves out along the right arm.
+    design: Cobalt songbird with a pale cheek, gold beak and two separate feet.
+    support: Feet on the top edge of the beam
+    z: 4
+    box: [957, 457, 304, 250]
+  pivot:
+    job: A fixed point to compare the two distances.
+    design: Sunlit ochre triangle and brass bearing
+    support: Ground
+    z: 2
+    box: [790, 729, 340, 250]
+  beam:
+    job: Connect the two loads. Change angle only after the bird crosses the balance point.
+    design: Dark teal plank with distance marks. The pin stays fixed while the plank turns.
+    support: Pivot pin
+    z: 1
+    box: [220, 637, 1480, 222]
+beats:
+  - at: 0.6
+    focus: pear
+    action: Establish the lower end before the small bird stirs.
+    cue: Follow the warm pear down to the diagonal.
+    state: Left tip down
+  - at: 3.25
+    focus: bird
+    move: {bird: [1270, 421, 315, 256]}
+    action: The bird steps outward, crossing several brass ticks.
+    cue: Feet move against the quiet beam and stationary pin.
+    state: Load and bird unchanged in size
+  - at: 5.8
+    focus: pear
+    move:
+      pear: [551, 313, 344, 391]
+      bird: [1445, 568, 307, 236]
+      beam: [220, 637, 1480, 222]
+    action: The lever tips and the fruit rises. Hold to let the eye compare both ends.
+    cue: Stem rises against the still orchard. The bird settles.
+    state: Right tip down, same bird and same pear

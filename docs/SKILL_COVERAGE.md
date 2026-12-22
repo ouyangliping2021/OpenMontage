@@ -1,7 +1,7 @@
 # Skill coverage
 
 Generated with `python -m lib.skill_audit`. Run it again after changing the catalog or a manifest.
-Checked 194 guides and 88 named pipeline stages. This is a routing and dependency check.
+Checked 199 guides and 88 named pipeline stages. This is a routing and dependency check.
 It cannot judge creative quality or provider availability.
 
 Auto and Direct select capabilities and methods by ID. Fixed directors may consult them too.
@@ -53,6 +53,7 @@ for common fixed-workflow redirects. This wording check cannot prove semantic co
 | [creative/diagram-gen-usage](../skills/creative/diagram-gen-usage.md) | capability | diagram |
 | [creative/enhancement-strategy](../skills/creative/enhancement-strategy.md) | method | enhancement |
 | [creative/face-restore-usage](../skills/creative/face-restore-usage.md) | capability | face_restore |
+| [creative/illustration](../skills/creative/illustration.md) | capability | illustration |
 | [creative/image-gen-usage](../skills/creative/image-gen-usage.md) | capability | images |
 | [creative/image-provider-usage](../skills/creative/image-provider-usage.md) | capability | image_provider |
 | [creative/ink-theater](../skills/creative/ink-theater.md) | method | ink |
@@ -66,10 +67,14 @@ for common fixed-workflow redirects. This wording check cannot prove semantic co
 | [creative/prompting/seedance-prompting](../skills/creative/prompting/seedance-prompting.md) | capability | seedance_prompt |
 | [creative/prompting/sora-prompting](../skills/creative/prompting/sora-prompting.md) | capability | sora_prompt |
 | [creative/prompting/veo-prompting](../skills/creative/prompting/veo-prompting.md) | capability | veo_prompt |
+| [creative/render-study](../skills/creative/render-study.md) | capability | render_study |
+| [creative/scene-design](../skills/creative/scene-design.md) | capability | scene_design |
 | [creative/scene-detect-usage](../skills/creative/scene-detect-usage.md) | capability | scene_detect |
 | [creative/screen-recording](../skills/creative/screen-recording.md) | method | capture |
 | [creative/short-form](../skills/creative/short-form.md) | method | short_form |
 | [creative/sound-design](../skills/creative/sound-design.md) | capability | audio |
+| [creative/spatial-layout](../skills/creative/spatial-layout.md) | capability | spatial_layout |
+| [creative/staging](../skills/creative/staging.md) | capability | staging |
 | [creative/stock-sourcing-usage](../skills/creative/stock-sourcing-usage.md) | method | stock |
 | [creative/storytelling](../skills/creative/storytelling.md) | capability | script |
 | [creative/talking-head-gen-usage](../skills/creative/talking-head-gen-usage.md) | method | presenter |

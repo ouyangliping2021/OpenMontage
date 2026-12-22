@@ -153,6 +153,7 @@ def test_critical_research_and_selective_sendback(tmp_path):
     source = tmp_path / "facts.txt"
     source.write_text("73% of users prefer X")
     plan = example("local")
+    plan["version"] = "1.0"  # Frozen legacy projects retain automatic independent retries.
     plan["materials"] = [str(source)]
     plan["steps"][1:1] = [
         {"name": "logo", "goal": "Plan wordmark", "outputs": ["mark"], "skills": ["code"]},
@@ -270,7 +271,19 @@ def test_dispatch_and_actual_export(tmp_path, level, authored):
     report = probe_output(video)
     output = work["render_report"]["outputs"][0]
     output.update(resolution=report["resolution"], duration_seconds=report["duration_seconds"])
-    run.submit(director, work)
+    artwork = None
+    if authored:
+        from lib.artwork import make_study
+        with pytest.raises(Invalid, match="artwork"):
+            run.submit(director, work)
+        board = example("staging")
+        board.update(canvas=[160, 90], objects={
+            "bars": dict(job="Signal", design="Test pattern", support="Raster", z=1, box=[0, 0, 160, 90])
+        }, beats=[dict(at=t, focus="bars", action="Sweep", cue="Edge", state="Moving") for t in (.1, .4, .6)])
+        receipt = make_study(project, board, output["path"])
+        artwork = {output["path"]: dict(proof=receipt["proof"], weakest=1, decision="Keep contrast",
+                                      observations=["First stripe", "Center overlap", "Last stripe"])}
+    run.submit(director, work, artwork=artwork)
     if run.blind:
         assert set(run.blind_packet()) == {"audience", "media"}
         run.record_blind(agent("viewer"), {"clip-01.mp4": {"takeaway": "Two colors",
@@ -287,6 +300,9 @@ def test_dispatch_and_actual_export(tmp_path, level, authored):
     with pytest.raises(Invalid):
         run.record(agent("producer"), reply)
     if authored:
+        assert packet["frame_studies"][output["path"]].endswith("sheet.png")
+        assert packet["study_times"][output["path"]] == [.1, .4, .6]
+        assert "Keep contrast" not in json.dumps(packet)
         assert set(packet["visual_tests"]) == {"visual_art", "visual_camera", "visual_graphics"}
         with pytest.raises(Invalid, match="cover the manifest"):
             run.record(agent("critic"), reply)
@@ -300,6 +316,11 @@ def test_dispatch_and_actual_export(tmp_path, level, authored):
             with pytest.raises(Invalid, match="visual_camera"):
                 run.record(agent("critic"), reply)
         second["at_seconds"] = .6
+        samples = reply["checks"]["visual_graphics"]["samples"]
+        reply["checks"]["visual_graphics"]["samples"] = [dict(samples[0], at_seconds=.3)]
+        with pytest.raises(Invalid, match="visual_graphics"):
+            run.record(agent("critic"), reply)
+        reply["checks"]["visual_graphics"]["samples"] = samples
     else:
         assert "visual_tests" not in packet
     verdict = run.record(agent("critic"), reply)
@@ -311,7 +332,7 @@ def test_dispatch_and_actual_export(tmp_path, level, authored):
 
 
 def test_same_issue_pauses_until_bounded_arbitration(tmp_path):
-    data = example()
+    data = {**example(), "version": "1.0"}
     data["steps"][0]["critical"] = True
     project = create(tmp_path, data)
     for n in range(2):
@@ -400,7 +421,7 @@ def test_direction_handoff_and_legacy_plans(tmp_path):
     assert packet["visual_tests"]["visual_art"]["test"] == data["visual_direction"]["art"]
     with pytest.raises(Invalid, match="cannot replace"):
         run.freeze(packet, {"visual_art": TESTS["pulse"]}, host=capabilities(), coordinator="producer")
-    legacy = example()
+    legacy = {**example(), "version": "1.0"}
     del legacy["visual_direction"]
     assert not visual_tests(Plan.model_validate(legacy))
     outputs = {k: {"path": k, "duration": 1} for k in ("A", "B")}

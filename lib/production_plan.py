@@ -21,6 +21,11 @@ Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Name = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
 DYNAMIC = {"auto", "direct"}
 PLAN = "production_plan.json"
+DESIGN = ("scene_design", "illustration", "spatial_layout", "staging")
+CREATION = frozenset({
+    *DESIGN, "code", "motion", "drawing", "ink", "diagram", "world", "animation",
+    "math", "cutout", "remotion", "hyperframes", "render_study", "images", "video",
+})
 
 
 def digest(value) -> str:
@@ -87,7 +92,7 @@ class VisualDirection(Contract):
 
 
 class Plan(Contract):
-    version: Literal["1.0"] = "1.0"
+    version: Literal["1.0", "1.1"] = "1.1"
     mode: Literal["auto", "direct"] = "auto"
     level: Literal["lite", "standard", "pro"] = "standard"
     request: Text
@@ -207,6 +212,17 @@ class Plan(Contract):
     def brief(self):
         return self.model_dump(include={"request", "intent", "audience", "assumptions", "constraints"})
 
+    @property
+    def adaptive_v11(self):
+        return self.mode == "auto" and self.version == "1.1"
+
+    @property
+    def authored(self):
+        return self.adaptive_v11 and (
+            self.method in {"code_only", "code_with_assets", "generative"}
+            or any(CREATION.intersection(s.skills) for s in self.steps)
+        )
+
     def manifest(self) -> dict:
         stages = []
         for s in self.steps:
@@ -214,15 +230,30 @@ class Plan(Contract):
             full = self.level == "pro" or s.critical or self.research == "deep_research" and s.name == "research"
             review = "full" if full else "final" if final else "local"
             blind = self.blind_review if self.blind_review is not None else self.level != "lite"
-            skills = [catalog()[key]["skill"] for key in s.skills]
+            craft = list(s.skills)
+            direction = {}
+            if self.authored and (final or CREATION.intersection(craft)):
+                for key in (*DESIGN, "render_study"):
+                    if key not in craft:
+                        craft.append(key)
+                direction["artwork"] = {
+                    "canvas": self.resolution or "1920x1080",
+                    "intent": self.intent,
+                    "board_example": "examples/production/staging.yaml",
+                    "layout_command": "python -m lib.production block ID BOARD.yaml",
+                    "proof_command": "python -m lib.production proof ID VIDEO BOARD.yaml",
+                    "workflow": "Block the action, draw, inspect real frames and repair before submission.",
+                    "proof_per_export": final,
+                }
+            skills = [catalog()[key]["skill"] for key in craft]
             stages.append({
                 "name": s.name, "skill": skills[0], "skills": skills, "produces": s.outputs,
-                "craft": s.skills, "operations": s.operations, "techniques": s.techniques,
+                **direction, "craft": craft, "operations": s.operations, "techniques": s.techniques,
                 "required_artifacts_in": s.inputs, "tools_available": s.tools,
                 "human_approval_default": s.gate, "acceptance_challenge": s.goal,
                 "review_focus": [s.goal], "success_criteria": [self.success_test if final else s.goal],
                 "review": review, "blind": final and blind,
-                "skill_contracts": {key: skill_contract(key) for key in s.skills},
+                "skill_contracts": {key: skill_contract(key) for key in craft},
             })
         return {"name": self.mode, "stages": stages, "orchestration": {"mode": "multi-agent"}}
 

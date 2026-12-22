@@ -46,7 +46,7 @@ def next_action(project: Path) -> dict:
         result["units"] = units
     if techniques := choices(spec):
         result["techniques"] = techniques
-    for key in ("craft", "operations"):
+    for key in ("craft", "operations", "artwork"):
         if spec.get(key):
             result[key] = spec[key]
     if marker.get("plan_id") or marker.get("enforce_limits"):
@@ -54,6 +54,8 @@ def next_action(project: Path) -> dict:
     if pipeline in DYNAMIC:
         plan = load_plan(project)
         result["mode"] = plan.mode
+        if plan.adaptive_v11:
+            result["review_policy"] = "single_pass"
         result["core_strength"] = plan.core_strength
         result["permissions"] = plan.permissions.model_dump()
         result["skill_contracts"] = spec["skill_contracts"]
@@ -119,6 +121,9 @@ def run(args):
     if Path(args.project).name != args.project or args.project in {"", ".", ".."}:
         raise ValueError("Expected a project ID")
     project = PROJECTS_DIR / args.project
+    if args.command in ("block", "proof"):
+        from lib.artwork import make_study
+        return make_study(project, _read(args.path), getattr(args, "video", None))
     if args.command == "usage":
         return usage_report(project, details=args.details)
     if args.command == "unit":
@@ -164,7 +169,7 @@ def run(args):
                                                        if k in ("selected_tool", "selection_reason", "output_path")}}
     info = next_action(project)
     if args.command == "status" and getattr(args, "brief", False):
-        keep = {"action", "stage", "reason", "next", "gate", "review", "blind", "mode", "materials", "usage"}
+        keep = {"review_policy", "action", "stage", "reason", "next", "gate", "review", "blind", "mode", "materials", "usage"}
         return {k: v for k, v in info.items() if k in keep}
     if args.command == "start" and info["action"] in {"start", "revise"}:
         write_checkpoint(project.parent, project.name, info["stage"], "in_progress", {})
@@ -197,6 +202,12 @@ def main():
         cmd.add_argument("path")
     for name in ("check", "probe", "intake"):
         sub.add_parser(name).add_argument("path")
+    for action in ("block", "proof"):
+        cmd = sub.add_parser(action, help="Preview composition or examine exported frames against layout")
+        cmd.add_argument("project")
+        if action == "proof":
+            cmd.add_argument("video")
+        cmd.add_argument("path", help="Art board YAML or JSON")
     init = sub.add_parser("init")
     init.add_argument("project")
     init.add_argument("--title")

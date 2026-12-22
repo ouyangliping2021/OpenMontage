@@ -16,7 +16,7 @@ from pydantic import Field, TypeAdapter
 from lib.file_digest import fingerprint
 from lib.checkpoint import CheckpointValidationError, get_next_stage
 from lib.techniques import choices, resolve
-from lib.execution_limits import ProductionPaused, _entries, _event, _journal, _limits, check_start
+from lib.execution_limits import ProductionPaused, _entries, _event, _journal, _limits, check_start, single_pass
 from lib.operation_contracts import contract, operation as resolve_operation, validate, validate_result
 from lib.production_plan import Contract, Name, Text, catalog, digest, skill_contract, step_for
 
@@ -227,7 +227,10 @@ def start(project, request):
         if req.retry != (old["revision"] if old else None):
             raise ValueError("New ID or explicit retry of the current revision required")
         if old:
-            limit += sum(g.get("revisions", 0) for g in _entries(db, "grant") if g["stage"] == stage)
+            extra = sum(g.get("revisions", 0) for g in _entries(db, "grant") if g["stage"] == stage)
+            if old.get("reviewer") and single_pass(project, marker) and old.get("grants", 0) >= extra:
+                raise ProductionPaused(f"Single review pass used for {req.unit}")
+            limit += extra
             if old["revision"] > limit:
                 raise ProductionPaused(f"Revision limit reached for {req.unit}")
             if (req.skill, req.tool, operation) != (old["skill"], old["tool"], old["operation"]):
@@ -351,5 +354,6 @@ def run(project, message):
         if any(reviewer in (entry["actor"], entry.get("reviewer")) for entry in _entries(db, "unit")):
             raise ValueError("Use an unused reviewer task ID")
         _record(db, row, state="accepted" if message["passed"] else "rejected",
-                reviewer=reviewer, evidence=evidence)
+                reviewer=reviewer, evidence=evidence,
+                grants=sum(g.get("revisions", 0) for g in _entries(db, "grant") if g["stage"] == stage))
     return summary(project, stage)
