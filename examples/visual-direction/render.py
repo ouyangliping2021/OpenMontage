@@ -9,10 +9,11 @@ import subprocess
 from playwright.sync_api import sync_playwright
 
 
-def render(output: Path, scene=None, stills=False, preview=False):
+def render(output: Path, scene=None, stills=False, preview=False, sample=None):
     if scene:
         from lib.visual_workflow import pose_at
         scene = json.loads(scene.read_text(encoding="utf-8"))
+        sample = lambda t: pose_at(scene, t)
     if stills and not scene:
         raise ValueError("--stills needs a compiled --scene")
     fps = 15 if preview else 30
@@ -25,7 +26,7 @@ def render(output: Path, scene=None, stills=False, preview=False):
         page.evaluate("window.captureMode = true")
         page.set_content(Path(__file__).with_name("lever.html").read_text(encoding="utf-8"))
         def image(t, mime):
-            poses = pose_at(scene, t) if scene else None
+            poses = sample(t) if sample else None
             result = page.evaluate("""([t, poses, mime]) => {
                 drawAt(t, poses)
                 return document.querySelector('canvas').toDataURL(mime, .975).split(',')[1]

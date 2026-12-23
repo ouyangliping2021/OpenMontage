@@ -25,9 +25,12 @@ guides in the same assignment, with its existing permissions, output names and
 runtime. Never schedule an agent for each guide.
 
 **If artwork.per_scene is true**, read [the visual workflow](../../docs/visual-workflow.md).
-Use the upstream canonical scene_plan if assigned. Start compose and submit
-scenes → direction → sets → layout → staging → motion → keyframes → inspect →
-preview → ready in order. Use `visual ID proof VIDEO` after final rendering.
+Use the approved scene_plan if assigned. Start the director stage in artwork.stage.
+Forward the generated director task unchanged. Save each phase immediately.
+For preparation produce only still studies. For the director submit scenes →
+direction → sets → layout → staging → motion → keyframes → inspect → sources →
+preview → ready. Export uses the accepted sources unchanged. Projects frozen at
+1.4 retain the compose-only sequence without sources. Use `visual ID proof VIDEO` after final rendering.
 Keep a study for every scene, nested as `studies[output_path][scene_id]`.
 Use the storage rules in step 4 below. Never substitute a single board for a film.
 
@@ -98,7 +101,10 @@ about how it was made. A technical probe alone cannot verify creative intent.
 Use the project goal, existing assets, audience and constraints. Do not add
 research, a proposal, script, shot list, generation or a separate edit unless
 it resolves a specific risk or produces a needed input. Combine related work.
-Every plan ends in `compose`, which can simply verify an existing render.
+Every plan ends in `compose`. For directed Auto films, finish script, timing,
+style studies and other prerequisites before the single animation step.
+The animation step may be compose itself. Never commission a complete timeline
+as preparation. Only an explicitly inspected full-quality master can be reused.
 Do not add a release step. Keep the named pipeline guides for fixed mode.
 
 1. Pick [methods](production-method.md) by beat. Inspect [local inputs](materials.md)

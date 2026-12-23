@@ -153,6 +153,9 @@ class StageReview:
         scope = {}
         if self.plan:
             scope["plan_id"] = self.marker["plan_id"]
+            if self.plan.directed and self.stage == self.plan.visual_stage:
+                from lib.visual_workflow import director_task
+                scope["director"] = director_task(self.project, self.plan)
             if "artwork" in self.spec:
                 scope["artwork"] = self.spec["artwork"]
             if self.stage == "compose" and self.plan.final_review and (checks := visual_tests(self.plan)):
@@ -254,6 +257,9 @@ class StageReview:
         _require(all(k in artifacts for k in self.spec["produces"] if k != "decision_log"),
                  "missing declared stage output")
         extra = {}
+        if self.plan and self.plan.directed and self.stage == self.plan.visual_stage != "compose":
+            from lib.visual_workflow import build_token
+            extra["visual_build"] = build_token(self.project, self.plan, artifacts)
         outputs = self._outputs(artifacts, prepare=True)
         if self.spec.get("artwork", {}).get("proof_per_export"):
             extra["study_times"] = self._check_artwork(outputs, artwork)
@@ -329,6 +335,10 @@ class StageReview:
         _require(contract["project_id"] == self.project.name and contract["packet"]["stage"] == self.stage
                  and submission["contract"] == _digest(contract) and contract["round"] == self.round,
                  "frozen contract changed")
+        if self.plan and self.plan.directed and self.stage == self.plan.visual_stage != "compose":
+            from lib.visual_workflow import build_token
+            _require(submission.get("visual_build") == build_token(self.project, self.plan, submission["content"]),
+                     "visual build changed after submission")
         if self.spec.get("artwork", {}).get("proof_per_export"):
             times = self._check_artwork(submission["outputs"], submission.get("studies"))
             _require(times == submission.get("study_times"), "study times changed")

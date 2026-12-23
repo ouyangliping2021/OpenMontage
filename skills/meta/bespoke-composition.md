@@ -1,7 +1,9 @@
 # Bespoke Composition (Atelier Mode)
 
 > When `artwork.per_scene` is set, follow [the visual workflow](../../docs/visual-workflow.md)
-> even for a compose-only assignment. Use the approved scene data for the animation.
+> even for a compose-only assignment. The director works in artwork.stage.
+> Only still studies are allowed during preparation. Build the timeline after
+> inspect and register sources before preview. Export the approved build unchanged.
 
 > Auto / Direct. Author the composition from the assigned inputs. Use the plan’s actual gates and permitted runtime. A script, scene plan, asset gate and proposal apply only if declared. Skip instructions below that assume those stages.
 

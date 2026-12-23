@@ -16,13 +16,21 @@ from PIL import Image, ImageChops, ImageStat
 from pydantic import Field, TypeAdapter
 
 from lib.artwork import Board, Box, _frame, _local, make_study, read_study
+from lib.visual_actions import Action, check_pixels, frame_clock, pose_at, validate_actions
 from lib.export_probe import probe_output
 from lib.file_digest import fingerprint
 from lib.production_plan import Contract, Name, Text, digest, load_plan
 from schemas.artifacts import validate_artifact
 
-PHASES = ("scenes", "direction", "sets", "layout", "staging", "motion",
+LEGACY_PHASES = ("scenes", "direction", "sets", "layout", "staging", "motion",
           "keyframes", "inspect", "preview", "ready")
+PHASES = (*LEGACY_PHASES[:-2], "sources", "preview", "ready")
+
+
+def phases(plan):
+    return PHASES if plan.directed else LEGACY_PHASES
+
+
 FILES = {"scenes": "scene_plan.json", "direction": "art_direction.json"}
 
 
@@ -40,6 +48,7 @@ class ObjectDesign(Contract):
 
 
 class Setting(Contract):
+    subjects: list[Name] = Field(default_factory=list)
     world: Text
     objects: dict[Name, ObjectDesign] = Field(min_length=1)
 
@@ -64,6 +73,7 @@ class Cue(Contract):
 
 
 class Staging(Contract):
+    carry: list[Name] = Field(default_factory=list)
     continuity: Text
     beats: list[Cue] = Field(min_length=3, max_length=24)
 
@@ -82,12 +92,19 @@ class Track(Contract):
 
 
 class Motion(Contract):
+    actions: list[Action] = Field(default_factory=list)
     tracks: dict[Name, Track] = Field(min_length=1)
 
 
-class Preview(Contract):
-    video: Text
+class Sources(Contract):
+    entry: Text
     sources: list[Text] = Field(min_length=1)
+
+
+class Preview(Contract):
+    master: bool = False
+    video: Text
+    sources: list[Text] = Field(default_factory=list)
 
 
 PER_SCENE = {"sets": Setting, "layout": Layout, "staging": Staging, "motion": Motion,
@@ -164,48 +181,58 @@ def _scene(key, scene, data, canvas):
             "camera": layout["camera"], "continuity": staging["continuity"], "tracks": tracks}
 
 
-def pose_at(scene, at):
-    """Sample a compiled scene at film seconds. Angles are unwrapped degrees."""
-    board = scene["board"]
-    times = [b["at"] for b in board["beats"]]
-    i = max(0, sum(t <= at for t in times) - 1)
-    j = min(i+1, len(times)-1)
-    t = max(0., (at-times[i])/(times[j]-times[i])) if j != i else 0.
-    result = {}
-    for name, obj in board["objects"].items():
-        if name not in scene["tracks"]:
-            result[name] = dict(box=obj["box"], angle=0., opacity=1., pivot=[.5, .5], z=obj["z"])
-            continue
-        track = scene["tracks"][name]
-        a, b = track["poses"][i], track["poses"][j]
-        u = {"linear": t, "in": t*t, "out": 1-(1-t)**2, "smooth": t*t*(3-2*t), "hold": 0.}[a["ease"]]
-
-        def lerp(x, y):
-            return x + u*(y-x)
-
-        result[name] = dict(box=[lerp(x, y) for x, y in zip(a["box"], b["box"])],
-                            angle=lerp(a["angle"], b["angle"]), opacity=lerp(a["opacity"], b["opacity"]),
-                            z=obj["z"], pivot=track["pivot"])
-    return result
-
-
 def _read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _write(path, data):
+def _write(path, data, *, script=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as f:
-        json.dump(data, f, indent=2, ensure_ascii=False, allow_nan=False)
+        if script:
+            f.write(data)
+        else:
+            json.dump(data, f, indent=2, ensure_ascii=False, allow_nan=False)
     Path(f.name).replace(path)
+
+
+def director_task(project, plan):
+    stage = plan.visual_stage
+    step = next(s for s in plan.steps if s.name == stage)
+    return {
+        "project": project.name, "stage": stage, "goal": step.goal,
+        "plan": _read(project / "project.json")["plan_id"],
+        "brief": plan.brief(), "success_test": plan.success_test, "runtime": plan.runtime,
+        "canvas": _canvas(plan), "guide": "docs/visual-workflow.md",
+        "inputs": [{"checkpoint": f"checkpoint_{name}.json", "packet": _read(
+            project / f"checkpoint_{name}.json")["review"]["packet_id"]} for name in plan.parents(stage)],
+        "steps": list(PHASES), "submit": f"python -m lib.production visual {project.name} PHASE FILE",
+        "instructions": [
+            "Read approved inputs and measured timing. Save each phase immediately. No full timeline before inspect.",
+            "Stage a cause, turning point and visible result in every scene. State what changes without labels.",
+            "Design original silhouettes, environment, depth, contact surfaces, camera and focus handoffs.",
+            "Plan primary movement and visible landmarks. Draw beat stills from compiled poses. Inspect and repair.",
+            "Drive animation from the generated timeline. Register entry and dependencies before preview.",
+            "Watch the preview muted. Check subject motion, contact and continuity before ready. Export only in compose.",
+        ],
+        "outputs": step.outputs,
+    }
+
+
+def start_director(project, plan):
+    _write(_local(project, "artifacts/director.json"), director_task(project, plan))
 
 
 def _binding(project, plan):
     parents = []
-    for name in plan.parents("compose"):
+    for name in plan.parents(plan.visual_stage):
         cp = _read(project / f"checkpoint_{name}.json")
         _require(cp["status"] == "completed", f"Finish {name} before visual production")
         parents.append(cp["review"]["packet_id"])
+    if plan.directed:
+        task = director_task(project, plan)
+        _require(_read(_local(project, "artifacts/director.json")) == task,
+                 f"Director task changed. Run python -m lib.production start {project.name}")
+        return digest(task)
     return digest([_read(project / "project.json")["plan_id"], parents])
 
 
@@ -224,11 +251,44 @@ def _index(project, db=None):
     return json.loads(row[0]) if row else []
 
 
+def _production_files(project):
+    """Include adjacent HyperFrames modules even if omitted from the host handoff."""
+    import os
+    folder = _local(project, "composition")
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if d not in {"node_modules", ".git", ".cache", "renders"}]
+        for name in files:
+            path = Path(root) / name
+            if path.suffix.lower() in {".html", ".js", ".ts", ".mjs", ".tsx", ".jsx", ".css", ".svg", ".json"}:
+                yield path.relative_to(project.resolve()).as_posix()
+
+
+def _check_early_work(project):
+    """First production only. A revision must be able to retain superseded exports."""
+    from lib.execution_limits import _journal
+    with _journal(project) as db:
+        if db.execute("SELECT 1 FROM events WHERE kind='visual_inspected' LIMIT 1").fetchone():
+            return
+    if (project / "composition/index.html").exists():
+        raise ValueError("Production composition exists before inspect. Keep still studies outside composition/")
+    for folder in (project, project / "renders"):
+        for path in folder.glob("*"):
+            if path.suffix.lower() in {".mp4", ".mov", ".webm", ".mkv"} and path.is_file():
+                try:
+                    probe_output(path)
+                except ValueError:
+                    continue
+                raise ValueError(f"{path.name} exists before inspect. Keep input media in assets/")
+
+
 def _load(project, plan, records, *, progress=None):
     data = {}
     prev = _binding(project, plan)
-    for phase, entry in zip(PHASES, records, strict=False):
+    for phase, entry in zip(phases(plan), records, strict=False):
         _require(entry["phase"] == phase and prev == entry["parent"], f"Stale {phase} dependencies")
+        if phase == "sources":
+            _require(set(_production_files(project)) <= entry["files"].keys(),
+                     "New composition source. Redo sources")
         for rel, sha in entry["files"].items():
             file = _local(project, rel)
             _require(file.is_file() and fingerprint(file) == sha, f"Changed {phase} input {rel}. Redo {phase}")
@@ -242,15 +302,25 @@ def _load(project, plan, records, *, progress=None):
 def status(project, plan):
     records = _index(project)
     completed = []
-    result = {"completed": completed}
+    order = phases(plan)
+    result = {"completed": completed, "stage": plan.visual_stage}
+    if plan.directed:
+        result["director"] = "artifacts/director.json"
+        if not records and not (project / "artifacts/director.json").exists():
+            return {**result, "next": "scenes", "command": f"python -m lib.production start {project.name}"}
     try:
-        _load(project, plan, records, progress=completed)
+        data, _ = _load(project, plan, records, progress=completed)
     except (ValueError, OSError, KeyError) as exc:
         result["stale"] = str(exc)
-    phase = PHASES[len(completed)] if len(completed) < len(PHASES) else "render"
+    phase = order[len(completed)] if len(completed) < len(order) else "render"
     command = f"python -m lib.production visual {project.name}"
     result.update(next=phase, command=f"{command} {phase} FILE" if phase != "render" else
                   f"Render a new export, then {command} proof VIDEO")
+    if phase == "render" and plan.directed:
+        if plan.visual_stage != "compose" and _read(project / f"checkpoint_{plan.visual_stage}.json")["status"] != "completed":
+            result.update(next="submit", command=f"Submit {plan.visual_stage} before compose")
+        elif data["preview"]["master"]:
+            result.update(command=f"{command} proof {data['preview']['video']}")
     return result
 
 
@@ -304,21 +374,36 @@ def _video(path, scenes, canvas, *, exact=False):
              "Video duration or aspect differs from scenes")
 
 
-def _frames(path, beats):
-    return [_thumb(_frame(path, b["at"])) for b in beats]
-
-
-def _moving(path, beats, images, key):
+def _moving(path, beats, images, key, samples=None):
     """Look for an intermediate pose, not just a cut between two held stills."""
     for i in sorted(range(len(beats)-1), key=lambda n: -_distance(images[n], images[n+1])):
         a, b = images[i:i+2]
         distance = _distance(a, b)
         if distance <= .15:
             continue
-        middle = _thumb(_frame(path, (beats[i]["at"] + beats[i+1]["at"]) / 2))
+        at = (beats[i]["at"] + beats[i+1]["at"]) / 2
+        middle = samples[at] if samples and at in samples else _thumb(_frame(path, at))
         if min(_distance(middle, a), _distance(middle, b)) > max(.15, .06*distance):
             return
     raise ValueError(f"{key}: no intermediate motion detected, adjust pose times or animate the transition")
+
+
+def _check_action_video(project, key, path, clock, stills=None):
+    from functools import lru_cache
+    scene = _read(_local(project, f"artifacts/scenes/{key}.json"))
+    thumbs = {}
+
+    @lru_cache(3)
+    def read(at):
+        if stills and at in stills:
+            with Image.open(stills[at]) as image:
+                return image.convert("RGB")
+        frame = _frame(path, at)
+        thumbs[at] = _thumb(frame)
+        return frame
+
+    check_pixels(scene, read, clock=clock)
+    return thumbs
 
 
 def advance(project, phase, payload):
@@ -327,28 +412,32 @@ def advance(project, phase, payload):
     from lib.checkpoint import get_next_stage
     plan = load_plan(project)
     _require(plan.visual_process, "Expected a new authored Auto project")
-    checkpoint = project / "checkpoint_compose.json"
-    _require(get_next_stage(project.parent, project.name) == "compose" and checkpoint.is_file() and
+    stage = plan.visual_stage
+    checkpoint = project / f"checkpoint_{stage}.json"
+    _require(get_next_stage(project.parent, project.name) == stage and checkpoint.is_file() and
              _read(checkpoint)["status"] == "in_progress",
-             "Start compose before visual production")
-    if not plan.local_delivery:
+             f"Start {stage} before visual production")
+    if next(s for s in plan.manifest()["stages"] if s["name"] == stage)["review"] != "local":
         from lib.independent_review import StageReview
-        attempt = StageReview(project, "compose").attempt
+        attempt = StageReview(project, stage).attempt
         _require(not (attempt / "submission.json").exists(), "Submitted artwork is sealed")
-    check_start(project, "compose", resume=True)
-    i = PHASES.index(phase)
+    check_start(project, stage, resume=True)
+    order = phases(plan)
+    i = order.index(phase)
     records = _index(project)
     if len(records) < i:
-        raise ValueError(f"Complete {PHASES[len(records)]} first")
+        raise ValueError(f"Complete {order[len(records)]} first")
     history = records[:i]
     data, parent = _load(project, plan, history)
+    if plan.directed and i <= order.index("inspect"):
+        _check_early_work(project)
     canvas = _canvas(plan)
     files = {}
     generated = {}
     result = {}
     if phase == "scenes":
         roster = timeline(payload, plan)
-        for name in plan.parents("compose"):
+        for name in plan.parents(plan.visual_stage):
             upstream = _read(project / f"checkpoint_{name}.json")["artifacts"]
             if "scene_plan" in upstream:
                 _require(payload == upstream["scene_plan"], "Use the approved upstream scene_plan unchanged")
@@ -362,6 +451,10 @@ def advance(project, phase, payload):
             payload = {k: v.model_dump() if isinstance(v, Contract) else v for k, v in payload.items()}
         if phase == "direction":
             payload = Direction.model_validate(payload).model_dump()
+        elif phase == "sets" and plan.directed:
+            for key, setting in payload.items():
+                _require(setting["subjects"] and set(setting["subjects"]) <= setting["objects"].keys(),
+                         f"{key}: declare the story subjects, excluding captions and decoration")
         elif phase == "layout":
             for key, layout in payload.items():
                 _same(layout["placements"], data["sets"][key]["objects"], key)
@@ -378,8 +471,14 @@ def advance(project, phase, payload):
                     last = beat["at"]
         elif phase == "motion":
             data["motion"] = payload
+            previous = None
             for key, scene in scenes.items():
                 compiled = _scene(key, scene, data, canvas)
+                if plan.directed:
+                    compiled.update(actions=payload[key]["actions"], carry=data["staging"][key]["carry"],
+                                    subjects=data["sets"][key]["subjects"])
+                    validate_actions(compiled, previous)
+                    previous = compiled
                 block = make_study(project, compiled["board"])
                 compiled["blocking"] = block["blocking"]
                 generated[f"artifacts/scenes/{key}.json"] = compiled
@@ -394,37 +493,90 @@ def advance(project, phase, payload):
                     _require(rel not in files, "Use a separate still for each pose")
                     files[rel] = fingerprint(src)
                 _check_images(_keyframes(project, paths, canvas), key)
-        elif phase == "preview":
-            payload = Preview.model_validate(payload).model_dump()
+                if plan.directed:
+                    by_time = {b["at"]: rel for b, rel in zip(compiled["board"]["beats"], paths)}
+                    def still(at):
+                        with Image.open(_local(project, by_time[at])) as image:
+                            return image.convert("RGB")
+                    check_pixels(compiled, still)
+        elif phase == "inspect" and plan.directed:
+            # Only release the animation bundle after the actual beat artwork was inspected.
+            bundle = {k: _read(_local(project, f"artifacts/scenes/{k}.json")) for k in scenes}
+            generated["artifacts/visual/timeline.json"] = bundle
+            runtime = Path(__file__).with_name("visual_timeline.js").read_text(encoding="utf-8")
+            generated["artifacts/visual/timeline.js"] = (
+                runtime + "\nglobalThis.OMTimeline = createOMTimeline(" + json.dumps(bundle) + ")\n")
+        elif phase == "sources":
+            payload = Sources.model_validate(payload).model_dump()
+            entry = payload["entry"]
+            _require(entry in payload["sources"], "Register entry among sources")
+            payload["sources"] = sorted(set(payload["sources"]).union(_production_files(project)))
+            code = _media(project, entry, history[-1]["at"]).read_text(encoding="utf-8")
+            _require(("timeline.js" in code and "OMTimeline" in code) or
+                     ("timeline.json" in code and "pose_at" in code),
+                     "Use the generated timeline.js with OMTimeline or timeline.json with pose_at in entry")
             for rel in payload["sources"]:
                 files[rel] = fingerprint(_media(project, rel, 0))
+                if Path(rel).name in ("timeline.js", "timeline.json"):
+                    bundle = _local(project, f"artifacts/visual/{Path(rel).name}")
+                    _require(files[rel] == fingerprint(bundle), f"{rel}: stale timeline copy")
+        elif phase == "preview":
+            payload = Preview.model_validate(payload).model_dump()
+            if plan.directed:
+                if payload["sources"]:
+                    _same(payload["sources"], data["sources"]["sources"], "sources")
+            else:
+                _require(payload["sources"] and not payload["master"], "Expected preview sources")
+                for rel in payload["sources"]:
+                    files[rel] = fingerprint(_media(project, rel, 0))
             path = _media(project, payload["video"], history[-1]["at"])
             files[payload["video"]] = fingerprint(path)
-            _video(path, scenes, canvas)
+            _video(path, scenes, canvas, exact=payload["master"])
+            clock = frame_clock(path) if plan.directed else None
             for key in scenes:
-                images = _frames(path, data["staging"][key]["beats"])
+                samples = _check_action_video(project, key, path, clock) if plan.directed else {}
+                beats = data["staging"][key]["beats"]
+                images = [samples[t] if t in samples else _thumb(_frame(path, t))
+                          for t in (b["at"] for b in beats)]
                 _compare(images, _keyframes(project, data["keyframes"][key], canvas), key)
-                _moving(path, data["staging"][key]["beats"], images, key)
+                _moving(path, beats, images, key, samples)
     generated[_phase_path(phase)] = payload
     with _journal(project) as db:
         _require(_index(project, db) == records, "Concurrent visual revision, reload status")
         for rel, value in generated.items():
             path = _local(project, rel)
-            _write(path, value)
+            _write(path, value, script=rel.endswith(".js"))
             files[rel] = fingerprint(path)
         history.append({"phase": phase, "parent": parent, "files": files,
                         "at": time.time_ns(), "revision": uuid4().hex})
         _event(db, history[-1]["revision"], "visual", history)
+        if phase == "inspect" and plan.directed:
+            _event(db, digest(history[-1]), "visual_inspected", history[-1]["revision"])
     return {**status(project, plan), "saved": _phase_path(phase), **({"boards": result} if result else {})}
 
 
 def require_render(project, plan, *, preview=False):
     records = _index(project)
-    n = PHASES.index("preview") if preview else len(PHASES)
+    order = phases(plan)
+    n = order.index("preview") if preview else len(order)
     if len(records) < n:
-        raise ValueError(f"Finish visual phase {PHASES[len(records)]} before rendering")
+        raise ValueError(f"Finish visual phase {order[len(records)]} before rendering")
     data, token = _load(project, plan, records[:n])
     return data, token, records[n-1]["at"]
+
+
+def build_token(project, plan, artifacts):
+    """Include the exact approved animation in both local and independent receipts."""
+    from lib.checkpoint import CheckpointValidationError
+    try:
+        data, token, _ = require_render(project, plan)
+        if "composition" in artifacts:
+            item = artifacts["composition"]
+            _require(isinstance(item, dict) and item.get("entry") == data["sources"]["entry"],
+                     "composition.entry must match the registered source entry")
+        return token
+    except (ValueError, OSError, KeyError) as exc:
+        raise CheckpointValidationError(f"Invalid visual build: {exc}") from exc
 
 
 def _boards(project, data):
@@ -436,8 +588,16 @@ def _boards(project, data):
 
 
 def _final(project, plan, video, data, after):
-    path = _media(project, video, after)
-    _require(path != _local(project, data["preview"]["video"]), "Use a separate final export")
+    preview = _local(project, data["preview"]["video"])
+    master = data["preview"].get("master", False)
+    path = _media(project, video, 0 if master else after)
+    if master:
+        _require(path == preview, "Use the exact accepted master")
+    else:
+        _require(path != preview, "Use a separate final export")
+        if plan.directed:
+            _require(fingerprint(path) != fingerprint(preview),
+                     "Identical preview bytes. Declare master before inspection or render a fresh export")
     canvas = _canvas(plan)
     _video(path, timeline(data["scenes"], plan), canvas, exact=True)
     return path
@@ -448,9 +608,18 @@ def capture(project, video):
     plan = load_plan(project)
     _require(plan.visual_process, "Expected an authored Auto visual workflow")
     data, token, after = require_render(project, plan)
+    if plan.directed:
+        from lib.checkpoint import get_next_stage
+        _require(get_next_stage(project.parent, project.name) == "compose" and
+                 (project / "checkpoint_compose.json").is_file() and
+                 _read(project / "checkpoint_compose.json")["status"] == "in_progress",
+                 "Start compose before capturing final proof")
+        if plan.visual_stage != "compose":
+            after = max(after, (project / "checkpoint_compose.json").stat().st_mtime_ns)
     path = _final(project, plan, video, data, after)
     media = fingerprint(path)
     results = {}
+    clock = frame_clock(path) if plan.directed else None
     for key, board in _boards(project, data):
         proof = make_study(project, board, video, workflow=token, media_hash=media)
         with_images = []
@@ -458,7 +627,11 @@ def capture(project, video):
             with Image.open(frame_path) as frame:
                 with_images.append(_thumb(frame))
         _compare(with_images, _keyframes(project, data["keyframes"][key], _canvas(plan)), key)
-        _moving(path, board["beats"], with_images, key)
+        samples = {}
+        if plan.directed:
+            frames = {b["at"]: f for b, f in zip(board["beats"], proof["frames"])}
+            samples = _check_action_video(project, key, path, clock, frames)
+        _moving(path, board["beats"], with_images, key, samples)
         results[key] = proof
     _require(fingerprint(path) == media, "Export changed during capture")
     from lib.execution_limits import _journal, _event
@@ -481,9 +654,12 @@ def verify_film(project, plan, outputs, studies):
         _same(rows, boards, "artwork")
         _require(abs(output["duration"] - data["scenes"]["scenes"][-1]["end_seconds"]) <= .15,
                  "Export must cover the whole planned film")
-        _require(_local(project, path).stat().st_mtime_ns >= after and
-                 _local(project, path) != _local(project, data["preview"]["video"]),
-                 "Final export must follow preview inspection")
+        preview = _local(project, data["preview"]["video"])
+        if data["preview"].get("master"):
+            _require(_local(project, path) == preview, "Expected the accepted master")
+        else:
+            _require(_local(project, path).stat().st_mtime_ns >= after and _local(project, path) != preview,
+                     "Final export must follow preview inspection")
         times[path] = []
         for key, board in boards.items():
             study = Study.model_validate(rows[key])

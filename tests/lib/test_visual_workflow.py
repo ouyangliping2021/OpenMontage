@@ -64,7 +64,7 @@ def test_cannot_skip_or_downgrade(tmp_path, level):
         board = example("staging")
         board["canvas"] = [160, 90]
         make_study(project, board, "renders/preexisting.mp4")
-    with pytest.raises(ValueError, match="version 1.4"):
+    with pytest.raises(ValueError, match="version 1.5"):
         create(tmp_path / "old", dict(example(), version="1.3"))
     assert not Plan.model_validate(example("direct")).visual_process
 

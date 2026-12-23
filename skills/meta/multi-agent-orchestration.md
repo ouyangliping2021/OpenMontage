@@ -105,7 +105,8 @@ assignment = run.freeze(request, criteria, host=host, coordinator=session_id,
                         designer=designer)  # host is the validated capability report
 # For full, dispatch om-director. For blind or final the EP creates the work and director is None.
 # For artwork.per_scene the assigned author follows docs/visual-workflow.md
-# inside active compose. Submit all studies[output_path][scene_id] together.
+# in artwork.stage. Relay assignment.director verbatim when present.
+# Only compose submits all studies[output_path][scene_id] together.
 # One author self-check before any independent viewing. Include actual frame proofs.
 if assignment.get("artwork", {}).get("proof_per_export"):
     run.submit(director, artifacts, artwork=studies)  # see adaptive-production.md

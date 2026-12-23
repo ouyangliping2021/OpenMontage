@@ -21,7 +21,7 @@ visual_direction:
   graphics: 只在比较信号间隔时出现时间标记。缩到手机宽度，读数不遮挡信号。
 ```
 
-新建 Auto 或 Direct 项目默认采用 1.4，支持以下两档。合成前的关键步骤和深度调研保留独立验收。固定流水线和旧项目继续使用原约定。
+新建 Auto 或 Direct 项目默认采用 1.5，支持以下两档。合成前的关键步骤和深度调研保留独立验收。固定流水线和旧项目继续使用原约定。
 
 | 计划顶层设置 | 观众盲审 | 最终独立评审 | 交付记录 |
 | --- | --- | --- | --- |
@@ -51,7 +51,9 @@ visual_direction:
 
 ## 代码动画必须逐场执行
 
-新建 Auto 代码动画时，Standard 和 Pro 均按以下顺序执行。查看 `artwork.per_scene` 和 `visual.next`。所有工序在同一次合成任务内完成。已有分镜步骤时，先通过上游分镜，再将原始计划交给合成。只有合成步骤的项目也必须先定分镜。
+新建 Auto 代码动画时，Standard 和 Pro 均按以下顺序执行。查看 `artwork.per_scene` 和 `visual.next`。查看 `artwork.stage` 确定首次制作完整动画的步骤。单独设置了 `build` 时，在这里完成第 1 至 11 步，`compose` 负责按已验收的工程导出。只有 `compose` 时就在其中按顺序制作。已封存的 1.4 项目按旧规则继续，使用新规则需新建项目。
+
+先完成脚本、实测配音和风格确认。风格样片只画静帧，放在 `composition/` 以外。启动导演步骤时，程序写入 `artifacts/director.json`，包含上游检查点、制作顺序和验收目标。给导演原样传递任务，逐步提交，禁止先写全片时间轴后补设计。
 
 | 顺序 | 输入 | 检查重点 |
 | --- | --- | --- |
@@ -63,11 +65,18 @@ visual_direction:
 | 6. `motion` | 动作轨道 | 轴心、约束、各姿势的位置、旋转角度、透明度、到下一姿势的缓动 |
 | 7. `keyframes` | 逐拍渲染美术关键帧 | 每个时刻一张目标尺寸的实际静帧，先看美术再制作完整动画 |
 | 8. `inspect` | 逐场静帧自查 | 缩小看焦点，放大看轮廓、光影、遮挡与接触，写下观察和处理决定 |
-| 9. `preview` | 全长动态预览及源码路径 | 允许降低分辨率和帧率。检查时长、画幅、与已看关键帧的差异及拍间变化 |
-| 10. `ready` | 逐场动态自查 | 静音原速看因果和衔接，逐帧看最难的接触动作，记录观察和决定 |
+| 9. `sources` | 动画入口及所有本地依赖 | 静帧自查通过后使用生成的轨道制作动画，登记入口、模块和素材 |
+| 10. `preview` | 全长动态预览 | 允许降低分辨率和帧率。检查时长、画幅、与已看关键帧的差异及拍间变化 |
+| 11. `ready` | 逐场动态自查 | 静音原速看因果和衔接，逐帧看最难的接触动作，记录观察和决定 |
 | 最终渲染与 `proof` | 新成片 | 逐场解码，对照布局和关键帧，每个导出版本都要检查 |
 
 在 `artifacts/scene_plan.json` 的 `metadata.visual_design` 下按场景 ID 找到 `artifacts/scenes/<ID>.json`。动作设计完成后，该文件包含美术方向、布景、布局、镜头、调度与动作轨道。共享美术方向在 `artifacts/art_direction.json`，分步记录在 `artifacts/visual/`。例如七个场景各选三拍，至少需要 21 张真实关键帧，成片也要在这 21 个时刻逐场取帧。
+
+每场在 `sets.subjects` 标出叙事主体，`motion.actions` 至少设计一个有原因和结果的主体动作。选择主体上可辨认的色块，以未旋转布局框内的归一化坐标登记。旋转要有两个分开的色块。程序按轴心、角度和位置推算色块位置，在关键帧、动态预览和成片中检查。着陆、分离等动作再声明 `relation`，检查两处锚点和实际接触面的颜色。连续镜头用 `staging.carry` 指出需要精确继承位置与姿态的对象。参见[动作约束示例](visual-workflow.md#plan-and-test-visible-actions)。
+
+HyperFrames 使用 `artifacts/visual/timeline.js`，按全片秒数调用 `OMTimeline.sample(sceneId, seconds)`，用 `OMTimeline.place(group, pose, width, height)` 驱动 SVG 组。Python 使用 `artifacts/visual/timeline.json` 和 `pose_at`。登记的源码或美术输入改动后，后续验收失效。分开制作时，`composition.entry` 必须与登记的项目相对入口路径一致。
+
+预览已经是带最终音轨的全质量文件时，在提交预览时显式设置 `master: true`，通过动态自查后直接对原路径做 `proof`。普通预览复制改名会被拒绝。交付后用 `status ID --brief` 的 `delivery` 核对路径和 SHA-256。
 
 ## 复现果园示例
 
@@ -99,7 +108,9 @@ python -m lib.production visual orchard keyframes "$D/steps/keyframes.yaml"
 
 ```bash
 python -m lib.production visual orchard inspect inspect.yaml
-python "$P/src/render.py" --scene "$S" --preview "$P/renders/preview.mp4"
+cp "$D/animate.py" "$P/src/"
+python -m lib.production visual orchard sources "$D/steps/sources.yaml"
+python "$P/src/animate.py" --preview "$P/renders/preview.mp4"
 python -m lib.production visual orchard preview "$D/steps/preview.yaml"
 ```
 
@@ -107,11 +118,11 @@ python -m lib.production visual orchard preview "$D/steps/preview.yaml"
 
 ```bash
 python -m lib.production visual orchard ready ready.yaml
-python "$P/src/render.py" --scene "$S" "$P/renders/cut.mp4"
+python "$P/src/animate.py" "$P/renders/cut.mp4"
 python -m lib.production visual orchard proof renders/cut.mp4
 ```
 
-打开返回的 `sheet`、`frames` 和成片。每组上方是实际画面，下方为灰度图叠加作者设计的布局框。自动检查依赖文件摘要、时间和缩略图差异，微小动作可能漏检，无关运动也可能通过。程序无法判断审美、确认作者认真看过画面或限制独立运行的外部脚本。
+打开返回的 `sheet`、`frames` 和成片。每组上方是实际画面，下方为灰度图叠加作者设计的布局框。自动检查依赖文件摘要、时间、主体色块位置和缩略图差异，微小动作可能漏检，无关运动也可能通过。程序无法判断审美、确认作者认真看过画面或限制独立运行的外部脚本。
 
 默认 Standard 的 `save.yaml` 示例如下。按输出路径、场景 ID 两层组织自查记录，观察条数与该场的拍数一致。Pro 及启用了盲审或终审的 Standard 使用同样的两层结构，通过 `run.submit(director, artifacts, artwork=studies)` 提交。独立评审每项通过的视觉检查均需覆盖各版本的每场取帧时间。
 

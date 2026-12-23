@@ -1,0 +1,2 @@
+entry: src/animate.py
+sources: [src/animate.py, src/render.py, src/lever.html]

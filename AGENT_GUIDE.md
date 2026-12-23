@@ -90,9 +90,11 @@ task or verdict. Preserve explicit human gates.
 
 For Auto 1.1+ and Direct 1.3+ follow the single-pass reservations in
 [adaptive production](skills/meta/adaptive-production.md#costs-and-stops).
-For `artwork.per_scene`, start compose and follow the mandatory
+For `artwork.per_scene`, honor `artwork.role`. Preparation allows still studies only.
+Start `artwork.stage` (compose on legacy films). Pass the generated director
+assignment unchanged to the author before animation. Follow the mandatory
 [visual workflow](docs/visual-workflow.md) in order. Plan every scene before
-drawing, inspect real keyframes before animation and watch a motion preview
+drawing, inspect real keyframes, bind timeline sources and watch a motion preview
 before final rendering. Use `visual.next` to resume. The same author inspects
 every scene of every export before handoff. Bundle all checks
 in one dispatch per scheduled assessment role per stage or unit. Recover saved

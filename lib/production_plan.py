@@ -85,6 +85,20 @@ class Step(Contract):
     critical: bool = False
 
 
+RENDER_TOOLS = {"video_compose", "hyperframes_compose", "remotion_render"}
+
+
+def constructs_film(step):
+    # A style exercise may use the same language and runtime as the film.
+    if (step.name in {"build", "animate", "animation", "composition", "compose"}
+            or {"composition", "timeline", "animation", "film"}.intersection(step.outputs)
+            or RENDER_TOOLS.intersection(step.tools)):
+        return True
+    stills = {"frame_design", "style_frames", "style_frame", "visual_style"}
+    return bool({"code", "motion", "animation", "hyperframes", "remotion", "compose"}.intersection(step.skills)
+                and not set(step.outputs) <= stills)
+
+
 class VisualDirection(Contract):
     art: Text
     camera: Text
@@ -92,7 +106,7 @@ class VisualDirection(Contract):
 
 
 class Plan(Contract):
-    version: Literal["1.0", "1.1", "1.2", "1.3", "1.4"] = "1.4"
+    version: Literal["1.0", "1.1", "1.2", "1.3", "1.4", "1.5"] = "1.5"
     mode: Literal["auto", "direct"] = "auto"
     level: Literal["standard", "pro"] = "standard"
     request: Text
@@ -207,6 +221,23 @@ class Plan(Contract):
                 raise ValueError("Web search is disabled")
         if self.visual_process and "scene_plan" in seen and "scene_plan" not in self.steps[-1].inputs:
             self.steps[-1].inputs.append("scene_plan")
+        if self.directed:
+            owner = self.visual_stage
+            prior = []
+            for step in self.steps:
+                if step.name == owner:
+                    # Bind the actual script, measured timing and approved studies,
+                    # even when a host forgot to declare their handoff.
+                    step.inputs.extend(k for k in prior if k not in step.inputs)
+                    break
+                prior.extend(step.outputs)
+            if owner != "compose":
+                build = next(s for s in self.steps if s.name == owner)
+                self.steps[-1].inputs.extend(k for k in build.outputs if k not in self.steps[-1].inputs)
+                for step in self.steps[self.steps.index(build)+1:-1]:
+                    early = {"scene_plan", "narration_script", "style_frames", "audio_assets"}
+                    if constructs_film(step) or early.intersection(step.outputs):
+                        raise ValueError(f"Keep animation in {owner} and complete its inputs before it")
         return self
 
     def parents(self, stage: str) -> list[str]:
@@ -240,7 +271,7 @@ class Plan(Contract):
 
     @property
     def single_pass(self):
-        return self.version in {"1.3", "1.4"} or (self.mode == "auto" and self.version != "1.0")
+        return self.version in {"1.3", "1.4", "1.5"} or (self.mode == "auto" and self.version != "1.0")
 
     @property
     def code_film(self):
@@ -257,7 +288,19 @@ class Plan(Contract):
 
     @property
     def visual_process(self):
-        return self.version == "1.4" and self.code_film
+        return self.version in {"1.4", "1.5"} and self.code_film
+
+    @property
+    def directed(self):
+        return self.version == "1.5" and self.code_film
+
+    @property
+    def visual_stage(self):
+        if self.directed:
+            for step in self.steps:
+                if constructs_film(step):
+                    return step.name
+        return "compose"
 
     @property
     def authored(self):
@@ -280,7 +323,8 @@ class Plan(Contract):
             craft = list(s.skills)
             direction = {}
             planning = self.visual_process and ("scenes" in craft or s.name == "scene_plan" or "scene_plan" in s.outputs)
-            if self.authored and (final or planning or CREATION.intersection(craft)):
+            owner = self.directed and self.visual_stage == s.name
+            if self.authored and (final or planning or owner or CREATION.intersection(craft)):
                 extra = ("motion", "cinematography") if self.visual_process else ()
                 for key in (*DESIGN, *extra, "render_study"):
                     if key not in craft:
@@ -295,14 +339,23 @@ class Plan(Contract):
                     "proof_per_export": final,
                 }
                 if self.visual_process:
-                    from lib.visual_workflow import PHASES
+                    from lib.visual_workflow import phases
                     direction["artwork"] = {
                         "canvas": self.resolution or "1920x1080",
-                        "process": list(PHASES), "guide": "docs/visual-workflow.md", "intent": self.intent,
+                        "process": list(phases(self)), "guide": "docs/visual-workflow.md", "intent": self.intent,
                         "workflow": "Use the canonical scene_plan. Complete ordered visual steps during compose.",
                         "proof_command": "python -m lib.production visual ID proof VIDEO",
                         "proof_per_export": final, "per_scene": True,
                     }
+                    if self.directed:
+                        role = "director" if owner else "export" if final else "preparation"
+                        direction["artwork"].update(
+                            stage=self.visual_stage, role=role, director="artifacts/director.json",
+                            workflow={
+                                "director": "Follow director.json in order. No timeline until inspect passes.",
+                                "export": "Use the accepted build unchanged. Capture and inspect every export.",
+                                "preparation": "Planning or still studies only. No production timeline or film.",
+                            }[role])
             skills = [catalog()[key]["skill"] for key in craft]
             contracts = {key: skill_contract(key) for key in craft}
             if final and not self.final_review:

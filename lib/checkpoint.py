@@ -456,6 +456,9 @@ def _local_record(project, stage, artifacts, plan=None, *, prepare=False):
                for name in plan.parents(stage)]
     frozen = _read_json_object(project / PLAN)
     payload = [frozen, stage, parents, artifacts]
+    if plan.directed and stage == plan.visual_stage and stage != "compose":
+        from lib.visual_workflow import build_token
+        payload.append(build_token(project, plan, artifacts))
     if stage == "compose" and plan.local_delivery:
         from lib.export_probe import export_records
         from lib.material_inventory import approved_media_digest, verify_materials
@@ -718,6 +721,9 @@ def write_checkpoint(
         check_start(project, stage, resume=status != "in_progress")
     if dynamic and status == "in_progress":
         _enforce_stage_prerequisites(pipeline_dir, project_id, pipeline_type, stage, "completed", independent=True)
+        if spec.get("artwork", {}).get("role") == "director":
+            from lib.visual_workflow import start_director
+            start_director(project, load_plan(project))
     manifest_gate = _stage_requires_approval(pipeline_type, stage, project)
     gated = bool(manifest_gate) or human_approval_required
     if gated:

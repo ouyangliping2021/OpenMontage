@@ -54,9 +54,12 @@ def next_action(project: Path) -> dict:
     if pipeline in DYNAMIC:
         plan = load_plan(project)
         result.update(mode=plan.mode, level=plan.level)
-        if stage == "compose" and plan.visual_process:
+        if plan.visual_process and stage in {plan.visual_stage, "compose"}:
             from lib.visual_workflow import status as visual_status
             result["visual"] = visual_status(project, plan)
+            if plan.directed and stage == plan.visual_stage:
+                from lib.visual_workflow import director_task
+                result["director"] = director_task(project, plan)
         if stage == "compose":
             result["final_review"] = plan.final_review
         if plan.single_pass:
@@ -183,13 +186,23 @@ def run(args):
                 "data": result.data if args.full else {k: v for k, v in result.data.items()
                                                        if k in ("selected_tool", "selection_reason", "output_path")}}
     info = next_action(project)
+    if args.command == "status" and info["action"] == "finished" and (project / "production_plan.json").exists():
+        if load_plan(project).directed:
+            from lib.export_probe import export_records
+            cp = read_checkpoint(project.parent, project.name, "compose")
+            info["delivery"] = list(export_records(project, cp["artifacts"]).values())
     if args.command == "status" and getattr(args, "brief", False):
         keep = {"review_policy", "action", "stage", "reason", "next", "gate", "review",
-                "blind", "final_review", "visual", "level", "mode", "materials", "usage"}
+                "blind", "final_review", "visual", "level", "mode", "materials", "usage", "delivery"}
         return {k: v for k, v in info.items() if k in keep}
+    if args.command == "start" and info["action"] == "resume" and "director" in info:
+        # Recover an interrupted or damaged task handoff without restarting work or review.
+        from lib.visual_workflow import start_director
+        start_director(project, load_plan(project))
+        return next_action(project)
     if args.command == "start" and info["action"] in {"start", "revise"}:
         write_checkpoint(project.parent, project.name, info["stage"], "in_progress", {})
-        info["action"] = "resume"
+        return next_action(project)
     if args.command == "save":
         doc = _read(args.path)
         if info.get("stage") != doc["stage"] or info["action"] not in {"resume", "wait_for_user"}:

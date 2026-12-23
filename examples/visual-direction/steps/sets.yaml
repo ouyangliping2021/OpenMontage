@@ -1,4 +1,5 @@
 lever:
+  subjects: [bird, beam, pear]
   world: A hillside orchard. A pear is fixed to one end of a wooden scale. The perch turns around its brass
     pin.
   objects:

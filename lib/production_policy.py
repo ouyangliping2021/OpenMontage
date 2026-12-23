@@ -8,7 +8,7 @@ import json
 import os
 from pathlib import Path
 
-from lib.production_plan import DYNAMIC, PLAN, load_plan
+from lib.production_plan import DYNAMIC, PLAN, RENDER_TOOLS, load_plan
 from lib.operation_contracts import (
     SELECTORS, contract, local_only, operation, operation_map, validate, validate_result,
 )
@@ -213,8 +213,8 @@ def preflight_plan(plan):
     guard rechecks the actual runtime, provider, inputs and estimated price.
     """
     from tools.tool_registry import registry
-    if plan.code_film and not plan.visual_process:
-        raise ValueError("New authored Auto films require plan version 1.4. Omit version for new work.")
+    if plan.code_film and not plan.directed:
+        raise ValueError("New authored Auto films require plan version 1.5. Omit version for new work.")
     if not any(s.tools for s in plan.steps):
         return
     registry.ensure_discovered()
@@ -270,13 +270,13 @@ def guarded(fn):
             stage = get_next_stage(project.parent, project.name)
             _deny(not stage, "tools on a completed project")
             step = next(s for s in plan.steps if s.name == stage)
-            if outer and stage == "compose" and plan.visual_process and tool.name in {
-                "video_compose", "hyperframes_compose", "remotion_render"
-            }:
+            if outer and plan.visual_process and (stage == "compose" or plan.directed) and tool.name in RENDER_TOOLS:
                 from lib.visual_workflow import require_render
                 inputs = dict(inputs)
                 purpose = inputs.pop("visual_purpose", "final")
                 _deny(purpose not in ("preview", "final"), "unknown visual render purpose")
+                _deny(stage != (plan.visual_stage if purpose == "preview" else "compose"),
+                      "render outside the designated visual stage")
                 try:
                     require_render(project, plan, preview=purpose == "preview")
                 except (ValueError, OSError) as exc:

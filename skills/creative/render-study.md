@@ -1,7 +1,8 @@
 # Inspect the painting in motion
 
 With `artwork.per_scene` follow [the visual workflow](../../docs/visual-workflow.md)
-first. Inspect real stills and a moving preview before final rendering.
+in artwork.stage. Check the subject against the planned landmarks at the turning
+point and between beats. Inspect real stills and a moving preview before export.
 Capture each export with `python -m lib.production visual ID proof VIDEO`.
 Apply the inspection below to every scene and version.
 

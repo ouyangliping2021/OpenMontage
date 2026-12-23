@@ -2,6 +2,14 @@
 
 > Auto / Direct. Honor plan.runtime and network permissions. Fixed proposal and edit handoffs apply only to named pipelines.
 
+For directed Auto follow [the visual workflow](../../docs/visual-workflow.md)
+before authoring the composition. Read artifacts/director.json in artwork.stage.
+Reserve composition/index.html for production after inspect. For GSAP use a
+seekable clock in film seconds. Load the generated timeline.js, call
+`OMTimeline.sample(sceneId, seconds)` and apply the returned poses to SVG groups
+with `OMTimeline.place(group, pose, localWidth, localHeight)`. Keep local articulation
+on child groups. Register entry and dependencies with sources before rendering.
+
 This is the **OpenMontage-specific** guide to HyperFrames. It explains when
 a production benefits from HyperFrames or Remotion, how OpenMontage
 artifacts map to HyperFrames project files, and how the compose stage drives

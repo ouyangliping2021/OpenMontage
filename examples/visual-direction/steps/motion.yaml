@@ -1,4 +1,13 @@
 lever:
+  actions:
+    - subject: beam
+      cause: The bird reaches the long end.
+      effect: The right end drops and lifts the pear on the left.
+      start: 2
+      end: 3
+      landmarks:
+        - {uv: [0.08, 0.55], color: "#103e48"}
+        - {uv: [0.92, 0.55], color: "#103e48"}
   tracks:
     beam:
       pivot: [0.5, 0.5]

@@ -46,6 +46,10 @@ a local correction. Include a concise optional `summary` for the user.
   and `observation` from the actual export. Per output use two distinct times
   for art and for camera, and at least one for graphics. Missing observations
   warrant `unknown`. Describe concrete shortcomings even on a pass.
+* For a director assignment with a separate build, compare the inspected stills,
+  compiled actions and actual preview. Look for frozen subjects behind moving
+  graphics, wrong rotation, missed contact and discontinuous handoffs. Include
+  the findings in the scheduled assessment.
 * **Compose** requires independent inspection of each actual file. When
   `blind` is present, return `comparison` keyed by **every** media alias,
   explaining where the unaided reading agrees or conflicts with the approved
