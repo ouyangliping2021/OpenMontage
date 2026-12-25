@@ -7,14 +7,16 @@ from a moving parent. No integration step depends on the preview frame rate.
 
 from __future__ import annotations
 
-from copy import deepcopy
+import itertools
 import math
+from copy import deepcopy
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
 from lib.artwork import Board
 from lib.production_plan import Contract, Name, Text
+from lib.revideo_dynamics import Response, compile_body, evaluate, respond
 from lib.visual_actions import Action, Point, point, validate_actions
 
 Pair = Annotated[list[float], Field(min_length=2, max_length=2)]
@@ -31,6 +33,8 @@ class EventStep(Contract):
     end: int = Field(gt=0, lt=24)
     after: list[Name] = Field(default_factory=list)
     action: Text
+    intent: Literal["coast", "accelerate", "brake", "steer", "separate", "touchdown"] | None = None
+    during: Name | None = None
 
 
 class NarrationCue(Contract):
@@ -60,7 +64,11 @@ class EventDesign(Contract):
             for parent in step.after:
                 if parent not in seen or seen[parent].end > step.start:
                     raise ValueError(f"{step.id}: {parent} must finish before its consequence")
-            if step.phase == "process" or caused.intersection(step.after):
+            if step.during:
+                cause = seen.get(step.during)
+                if not cause or not cause.start <= step.start < step.end <= cause.end:
+                    raise ValueError(f"{step.id}: during must fit inside an earlier declared driver")
+            if step.phase == "process" or caused.intersection(step.after) or step.during in caused:
                 caused.add(step.id)
             if step.phase == "reaction" and step.id not in caused:
                 raise ValueError(f"{step.id}: a reaction needs a preceding process")
@@ -165,6 +173,10 @@ class Rig(Contract):
     look_at: Name | None = None
     arm: Arm | None = None
     ground: float | None = None
+    velocity: Pair | None = None
+    gravity: float = Field(default=0, ge=0)
+    supports: dict[Name, Point] = Field(default_factory=dict, max_length=32)
+    response: Response | None = None
     limits: Pair | None = None
     angle: float = 0
     opacity: Unit = 1
@@ -174,6 +186,8 @@ class Movement(Contract):
     # Net change over this event. A quadratic control is relative to the start.
     delta: Pair = Field(default_factory=lambda: [0.0, 0.0])
     via: Pair | None = None
+    acceleration: Pair | None = None
+    end_velocity: Pair | None = None
     turn: float = 0
     scale: float = Field(default=1, gt=0)
     fade: float = Field(default=0, ge=-1, le=1)
@@ -190,6 +204,8 @@ class Movement(Contract):
     @model_validator(mode="after")
     def choreograph(self):
         """Expand action vocabulary to editable movement parameters."""
+        if self.acceleration is not None and self.end_velocity is not None:
+            raise ValueError("Choose acceleration or end_velocity")
         kind = self.behavior
         if kind in ("walk", "run"):
             self.stride = self.stride or max(1, min(64, round(math.hypot(*self.delta) / 40)))
@@ -231,6 +247,7 @@ class Shot(Contract):
     lag: float = Field(default=0, ge=0)
     look_ahead: float = Field(default=0, ge=0)
     shake: float = Field(default=0, ge=0)
+    keep: list[Name] = Field(default_factory=list, max_length=32)
 
 
 class Animation(Contract):
@@ -241,6 +258,7 @@ class Animation(Contract):
     shots: list[Shot] = Field(min_length=1, max_length=24)
     actions: list[Action] = Field(min_length=2)
     match_world: list[Name] = Field(default_factory=list)
+    cover: Name | None = None
     far: Unit = 0.25
     near: float = Field(default=1.3, ge=1, le=4)
     margin: float = Field(default=0.05, ge=0, lt=0.5)
@@ -322,7 +340,7 @@ def _solve(node, state, frames, elbows, name):
         y += ref["y"]
         angle = math.atan2(state["y"] - y, state["x"] - x)
         state.update(x=x + link["radius"] * math.cos(angle), y=y + link["radius"] * math.sin(angle))
-    if node["ground"] is not None:
+    if node["ground"] is not None and not node.get("dynamic"):
         state["y"] = min(state["y"], node["ground"])
     if name in elbows:
         state.update(elbows[name])
@@ -354,6 +372,8 @@ def world_at(scene, at):
         x, y, w, h = scene["board"]["objects"][name]["box"]
         u, v = node["pivot"]
         dx, dy, angle, scale, stretch, fade, reveal = _movement(scene, name, at)
+        if plan := node.get("dynamics"):
+            dx, dy = evaluate(plan, at)[0]
         x, y = x + w * u, y + h * v
         parent = node["parent"]
         if parent:
@@ -392,6 +412,8 @@ def world_at(scene, at):
             opacity=max(0.0, min(1.0, node["opacity"] + fade)),
         )
         _solve(node, frames[name], frames, elbows, name)
+        if node.get("response") and "dynamics" in rig["nodes"][node["response"]["source"]]:
+            respond(node, frames[name], rig, frames, at)
     return frames
 
 
@@ -433,14 +455,101 @@ def _camera(scene, at, frames):
     return tuple(a + (b - a) * u for a, b in zip(start, end))
 
 
+def _world_point(state, uv):
+    u, v = state["pivot"]
+    dx, dy = _rotate((uv[0] - u) * state["sx"], (uv[1] - v) * state["sy"], state["angle"])
+    return state["x"] + dx, state["y"] + dy
+
+
+def _protect(scene, frames, at, camera):
+    """Keep the least possible correction to the director's blended aim and zoom."""
+    rig = scene["revideo"]
+    shot = next(s for s in reversed(rig["shots"]) if s["at"] <= at)
+    if not shot.get("keep"):
+        return camera
+    x, y, zoom, angle = camera
+    corners = []
+    for name in shot["keep"]:
+        if frames[name]["opacity"] <= 0:
+            raise ValueError(f"{name}: invisible camera subject at {at:g}s")
+        for uv in ((0, 0), (0, 1), (1, 0), (1, 1)):
+            corners.append(_rotate(*_world_point(frames[name], uv), -angle))
+    extents = [(min(axis), max(axis)) for axis in zip(*corners)]
+    safe = [size * (0.5 - rig["margin"]) for size in scene["board"]["canvas"]]
+    for half, (lo, hi) in zip(safe, extents):
+        if hi > lo:
+            zoom = min(zoom, 2 * half / (hi - lo))
+    local = _rotate(x, y, -angle)
+    corrected = [
+        max(hi - half / zoom, min(center, lo + half / zoom))
+        for center, half, (lo, hi) in zip(local, safe, extents)
+    ]
+    return (*_rotate(*corrected, angle), zoom, angle)
+
+
+def _check_cover(pose, canvas, at):
+    x, y, w, h = pose["box"]
+    u, v = pose["pivot"]
+    for a in (0, canvas[0]):
+        for b in (0, canvas[1]):
+            dx, dy = _rotate(a - x - u * w, b - y - v * h, -pose["angle"])
+            if (
+                pose["opacity"] < 1
+                or not -u * w - 1e-6 <= dx <= (1 - u) * w + 1e-6
+                or not -v * h - 1e-6 <= dy <= (1 - v) * h + 1e-6
+            ):
+                raise ValueError(f"Camera exposes backdrop edge at {at:g}s. Extend cover or tighten shot")
+
+
+def _check_supports(rig, frames, at):
+    for lock in rig.get("locks", []):
+        body = rig["nodes"][lock["body"]]
+        grounded = at >= body["dynamics"]["touchdown"]
+        last = -math.inf
+        for name, expected in lock["points"]:
+            state = frames[name]
+            x, y = _world_point(state, body["supports"][name])
+            if x < last - 1e-5:
+                raise ValueError(f"{name}: supports cross at {at:g}s")
+            if y > body["ground"] + 1e-5:
+                raise ValueError(f"{name}: support penetrates ground at {at:g}s")
+            if grounded and (
+                abs(y - body["ground"]) > 0.1 or abs(x - expected) > 0.1 or not state["opacity"]
+            ):
+                raise ValueError(f"{name}: support must stay planted at {at:g}s")
+            last = x
+
+
+def _bind_supports(scene):
+    rig = scene["revideo"]
+    rig["locks"] = []
+    for name, node in rig["nodes"].items():
+        if not node["supports"]:
+            continue
+        at = node.get("dynamics", {}).get("touchdown")
+        if at is None:
+            raise ValueError(f"{name}: supports require touchdown")
+        poses = world_at(scene, at)
+        points = []
+        for child, uv in node["supports"].items():
+            leg = rig["nodes"].get(child)
+            if not leg or leg["parent"] != name or leg["release"] is not None:
+                raise ValueError(f"{child}: support must be an attached child of {name}")
+            points.append((child, _world_point(poses[child], uv)[0]))
+        rig["locks"].append(dict(body=name, points=sorted(points, key=lambda pair: pair[1])))
+
+
 def sample(scene, at):
     rig = scene["revideo"]
     frames = world_at(scene, at)
-    cx, cy, zoom, angle = _camera(scene, at, frames)
+    _check_supports(rig, frames, at)
+    cx, cy, zoom, angle = _protect(scene, frames, at, _camera(scene, at, frames))
     w, h = scene["board"]["canvas"]
     result = {}
     for name, state in frames.items():
         node = rig["nodes"][name]
+        if node.get("dynamic") and node["ground"] is not None and state["y"] > node["ground"] + 1e-5:
+            raise ValueError(f"{name}: pivot penetrates ground at {at:g}s")
         depth = {"far": rig["far"], "middle": 1, "near": rig["near"]}[node["layer"]]
         x, y = _rotate(
             state["x"] - w / 2 - (cx - w / 2) * depth, state["y"] - h / 2 - (cy - h / 2) * depth, -angle
@@ -455,6 +564,8 @@ def sample(scene, at):
             z=node["z"],
             reveal=state["reveal"],
         )
+    if rig.get("cover"):
+        _check_cover(result[rig["cover"]], (w, h), at)
     return result
 
 
@@ -475,6 +586,7 @@ def _order(nodes):
             for v in (
                 node["parent"],
                 node["look_at"],
+                (node["response"] or {}).get("source"),
                 (node["pin"] or {}).get("target"),
                 (node["arm"] or {}).get("target"),
             )
@@ -553,10 +665,24 @@ def compile_scene(key, scene, data, canvas, previous):
         i, j, n = step["start"], step["end"], step["subject"]
         if n not in nodes or j >= len(beats):
             raise ValueError(f"{key}/{step['id']}: unknown subject or missing beat")
-        if step["phase"] in {"process", "reaction"}:
-            if (n, i, j) not in proofs:
-                raise ValueError(f"{key}/{step['id']}: missing subject motion proof")
+        if step["phase"] in {"process", "reaction"} and (n, i, j) not in proofs:
+            raise ValueError(f"{key}/{step['id']}: missing subject motion proof")
+        move = rig["moves"][step["id"]]
+        if not step["intent"] and (move["acceleration"] is not None or move["end_velocity"] is not None):
+            raise ValueError(f"{n}: declare the event intent before planning acceleration")
+        if step["intent"] in {"separate", "touchdown"}:
+            kind = "contact" if step["intent"] == "touchdown" else "separate"
+            if not any(
+                (a["subject"], a["start"], a["end"]) == (n, i, j)
+                and a["relation"]
+                and a["relation"]["kind"] == kind
+                and (kind == "contact" or a["relation"]["target"] == nodes[n]["parent"])
+                for a in rig["actions"]
+            ):
+                raise ValueError(f"{n}: {step['intent']} needs a {kind} motion proof")
         rig["channels"][n].append({**step, "from": beats[i]["at"], "to": beats[j]["at"]})
+    if rig["cover"] is not None and rig["cover"] not in nodes:
+        raise ValueError(f"{key}: unknown cover object")
     end = scene["end_seconds"]
     shots = rig["shots"]
     for index, s in enumerate(shots):
@@ -570,6 +696,8 @@ def compile_scene(key, scene, data, canvas, previous):
             raise ValueError(f"{key}: ordered shots must start at beat zero")
         if bool(s["center"]) == bool(s["target"]) or s["target"] and s["target"] not in nodes:
             raise ValueError(f"{key}: choose one camera center or known target")
+        if any(n not in nodes or nodes[n]["layer"] != "middle" for n in s["keep"]):
+            raise ValueError(f"{key}: keep requires known middle-plane subjects")
         s["at"] = beats[s["start"]]["at"] if index else scene["start_seconds"]
         if (
             index
@@ -594,12 +722,41 @@ def compile_scene(key, scene, data, canvas, previous):
     )
     for n in rig["order"]:
         node = nodes[n]
+        node["dynamic"] = (
+            node["velocity"] is not None
+            or node["gravity"] > 0
+            or any(s["intent"] for s in rig["channels"][n])
+            or bool(
+                n in rig["match_world"]
+                and previous
+                and previous["revideo"]["nodes"].get(n, {}).get("dynamics")
+            )
+        )
         if node["release"] is not None:
             if node["release"] >= len(beats):
                 raise ValueError(f"{n}: release outside beats")
             at = beats[node["release"]]["at"]
             dx, dy, *_ = _movement(compiled, n, at)
             node["released"] = dict(world_at(compiled, at)[node["parent"]], at=at, dx=dx, dy=dy)
+        compile_body(compiled, n, previous, world_at)
+        if node["dynamic"] and any((nodes[m]["arm"] or {}).get("lower") == n for m in nodes):
+            raise ValueError(f"{n}: an IK driven joint cannot own a dynamic pivot")
+        if response := node["response"]:
+            source = response["source"]
+            if "dynamics" not in nodes[source]:
+                raise ValueError(f"{n}: response needs a dynamic source")
+            if response["signal"] == "proximity" and nodes[source]["ground"] is None:
+                raise ValueError(f"{n}: proximity needs source ground")
+            if response["signal"] == "exhaust" and (
+                node["parent"] != source
+                or node["pivot"] != [0.5, 0]
+                or node["release"] is not None
+                or node["pin"]
+                or node["angle"]
+                or rig["channels"][n]
+            ):
+                raise ValueError(f"{n}: exhaust must be a fixed top-center child of its driver")
+    _bind_supports(compiled)
     # Reject a camera pan presented as the event, even if it moves the landmarks.
     for step in events["steps"]:
         if step["phase"] not in {"process", "reaction"}:
@@ -613,7 +770,15 @@ def compile_scene(key, scene, data, canvas, previous):
             raise ValueError(f"{name}: missing world handoff")
         before = world_at(previous, previous["scene"]["end_seconds"])[name]
         after = world_at(compiled, scene["start_seconds"])[name]
-        if before != after or previous["revideo"]["nodes"][name]["parts"] != nodes[name]["parts"]:
+        if (
+            any(
+                not math.isclose(value, after[field], abs_tol=1e-6, rel_tol=0)
+                if isinstance(value, (float, int))
+                else value != after[field]
+                for field, value in before.items()
+            )
+            or previous["revideo"]["nodes"][name]["parts"] != nodes[name]["parts"]
+        ):
             raise ValueError(f"{name}: world pose or art changed across camera cut")
     poses = [sample(compiled, b["at"]) for b in beats]
     compiled["tracks"] = {
@@ -637,6 +802,7 @@ def compile_scene(key, scene, data, canvas, previous):
         clearances=layout["clearances"],
     ).model_dump()
     validate_actions(compiled, previous)
+    compiled["motion_review"] = review_motion(compiled)
     return compiled
 
 
@@ -649,3 +815,84 @@ def framing_notes(scene):
         x, y, a, c = b["move"][name]
         if min(x / w, y / h, 1 - (x + a) / w, 1 - (y + c) / h) < margin:
             yield f"{b['at']:g}s: {name} enters the reserved frame margin"
+
+
+def review_motion(scene):
+    """Inspect paths between beats before the more expensive decoded-video checks."""
+    rig = scene["revideo"]
+    beats = scene["board"]["beats"]
+    report = []
+    for step in scene["events"]["steps"]:
+        if step["phase"] not in {"process", "reaction"} and not step.get("intent"):
+            continue
+        name, i, j = step["subject"], step["start"], step["end"]
+        start, end = beats[i]["at"], beats[j]["at"]
+        times = [start + (end - start) * k / 16 for k in range(16)] + [end]
+        states = [world_at(scene, t) for t in times]
+        path = [(frame[name]["x"], frame[name]["y"]) for frame in states]
+        distances = [math.dist(a, b) for a, b in itertools.pairwise(path)]
+        entry = dict(
+            step=step["id"],
+            subject=name,
+            intent=step["intent"],
+            travel_px=round(sum(distances), 3),
+            warnings=[],
+        )
+        if step["intent"]:
+            plan = rig["nodes"][name]["dynamics"]
+            entry.update(start_velocity=evaluate(plan, start)[1], end_velocity=evaluate(plan, end)[1])
+            for t in times:
+                pose = sample(scene, t)[name]
+                if _bounds(pose, scene["board"]["canvas"]) is None:
+                    raise ValueError(f"{name}: motion leaves frame at {t:g}s")
+        else:
+            if sum(distances) and max(distances) > sum(distances) * 0.45:
+                entry["warnings"].append("Abrupt travel. Check for a slide change or a missed contact.")
+            move = rig["moves"][step["id"]]
+            if (
+                any(move["delta"])
+                and move["behavior"] == "move"
+                and not move["via"]
+                and not move["turn"]
+                and not move["hop"]
+                and not rig["nodes"][name]["parent"]
+            ):
+                entry["warnings"].append(
+                    "Translation alone. Check the driver, path and environmental response."
+                )
+        if step["intent"] in {"separate", "touchdown"}:
+            kind = "separate" if step["intent"] == "separate" else "contact"
+            relation = next(
+                a["relation"]
+                for a in scene["actions"]
+                if (a["subject"], a["start"], a["end"]) == (name, i, j)
+                and a["relation"]
+                and a["relation"]["kind"] == kind
+                and (kind == "contact" or a["relation"]["target"] == rig["nodes"][name]["parent"])
+            )
+            target = relation["target"]
+            if rig["nodes"][target]["layer"] != rig["nodes"][name]["layer"]:
+                raise ValueError(f"{name}: contact needs the same depth plane")
+
+            def gap(frame, name=name, relation=relation, target=target):
+                return math.dist(
+                    _world_point(frame[name], relation["anchor"]),
+                    _world_point(frame[target], relation["target_anchor"]),
+                )
+
+            gaps = [gap(frame) for frame in states]
+            if kind == "separate":
+                if gaps[0] > 2 or gaps[-1] < 4 or any(a > b + 0.1 for a, b in itertools.pairwise(gaps)):
+                    raise ValueError(f"{name}: separation must open from a shared anchor")
+            else:
+                if relation["anchor"] != rig["nodes"][name]["pivot"]:
+                    raise ValueError(f"{name}: use the contact pivot for touchdown")
+                finish = scene["scene"]["end_seconds"]
+                for k in range(17):
+                    t = end + (finish - end) * k / 16
+                    frame = world_at(scene, t)
+                    _check_supports(rig, frame, t)
+                    if gap(frame) > 0.1:
+                        raise ValueError(f"{name}: contact slides after touchdown at {t:g}s")
+        report.append(entry)
+    return report

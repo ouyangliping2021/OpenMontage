@@ -306,6 +306,23 @@ def _load(project, plan, records, *, progress=None):
     return data, prev
 
 
+# Keep stage coaching outside the hashed director packet so new guidance does
+# not invalidate approved scripts, direction or prior artwork.
+REVIDEO_GUIDANCE = {
+    "events": "Show the driver, process, contact and response without captions. For physical motion "
+              "declare step.intent (coast, accelerate, separate, steer, brake, touchdown). Use during "
+              "for simultaneous responses and after for delayed consequences.",
+    "sets": "Separate moving mechanisms, contact surfaces and secondary effects into named objects.",
+    "staging": "Reserve distinct beats for release, course change, braking, contact and settling as needed. "
+               "Leave at least four frame intervals for each physical beat.",
+    "motion": "Use velocity, gravity and acceleration or end_velocity for physical motion. Attach supports "
+              "and drive secondary art with response. Keep interacting subjects together with shots.keep "
+              "and check backdrop edges with cover. See docs/revideo.md and examples/revideo/studies.py.",
+    "ready": "Review motion_review in artifacts/scenes/<scene>.json. Watch muted with captions covered. "
+             "Identify the cause, change of speed, contact and reaction. Rework any unexplained slide or jump.",
+}
+
+
 def status(project, plan):
     records = _index(project)
     completed = []
@@ -323,6 +340,8 @@ def status(project, plan):
     command = f"python -m lib.production visual {project.name}"
     result.update(next=phase, command=f"{command} {phase} FILE" if phase != "render" else
                   f"Render a new export, then {command} proof VIDEO")
+    if plan.runtime == "revideo" and phase in REVIDEO_GUIDANCE:
+        result["guidance"] = REVIDEO_GUIDANCE[phase]
     if plan.runtime == "revideo" and phase in {"keyframes", "sources", "preview", "render"}:
         mode = {"keyframes": "stills", "sources": "bind", "preview": "preview", "render": "final"}[phase]
         result.update(command=f"python -m lib.production revideo {project.name} {mode}")
@@ -515,6 +534,7 @@ def advance(project, phase, payload):
                 result[key] = {"layout": block["sheet"], "inspect": block["inspect"]}
                 if plan.runtime == "revideo":
                     result[key]["inspect"].extend(framing_notes(compiled))
+                    result[key]["motion_review"] = compiled["motion_review"]
         elif phase == "keyframes":
             if plan.runtime == "revideo":
                 from lib.revideo_render import verify_receipt

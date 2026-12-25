@@ -4,6 +4,7 @@
 
 | 6 秒静音样片 | 观察重点 |
 | --- | --- |
+| [回收舱](../examples/revideo/descent.mp4) | 连接点速度继承、侧向修正、制动、支腿锁定和落地扬尘 |
 | [杠杆](../examples/revideo/lever.mp4) | 两脚交替落地，小鸟走远后横梁才转动，梨随横梁升起 |
 | [落果](../examples/revideo/apple.mp4) | 树枝弯曲、果实脱离、撞到发顶、头部下沉和果实弹开 |
 | [水循环](../examples/revideo/water.mp4) | 水汽上升、云团移动、凝结、降雨和涟漪扩散 |
@@ -19,7 +20,7 @@ make install-dev install-revideo
 make test-revideo
 ```
 
-`make install-revideo` 用锁文件安装 npm 依赖。测试包括 TypeScript 检查、真实浏览器渲染、遮挡、重复采样一致性、三个样片和交付。部署时保留 `revideo-composer/src`、`render.mjs`、锁文件与安装的依赖，使用相同的字体、浏览器与 FFmpeg 版本。在隔离的非特权环境中运行。计划文件只向浏览器传入数据，浏览器会拒绝网络请求。不要把本地 CLI 直接暴露为公共网络服务。
+`make install-revideo` 用锁文件安装 npm 依赖。测试包括 TypeScript 检查、真实浏览器渲染、遮挡、重复采样一致性、四个样片和交付。部署时保留 `revideo-composer/src`、`render.mjs`、锁文件与安装的依赖，使用相同的字体、浏览器与 FFmpeg 版本。在隔离的非特权环境中运行。计划文件只向浏览器传入数据，浏览器会拒绝网络请求。不要把本地 CLI 直接暴露为公共网络服务。
 
 ## 从一条样片开始
 
@@ -128,10 +129,42 @@ apple:
     - {id: recoil, subject: head, phase: reaction, start: 2, end: 3, after: [drop], action: 头部受力下沉}
 ```
 
-- 每个 step 在 motion.moves 中有同名动作。依赖必须在前面声明且先结束。可同时编排 anticipation、secondary 和 settle。每个 reaction 必须能追溯到 process。
+- 每个 step 在 motion.moves 中有同名动作。after 引用的步骤必须在前面声明且先结束。可同时编排 anticipation、secondary 和 settle。每个 reaction 必须能追溯到 process。
 - process 和 reaction 都要在 motion.actions 登记相同主体和节拍区间，提供真实色块和因果说明。旋转要求相隔足够远的两个色块。接触和分离使用[锚点关系](visual-workflow.md#plan-and-test-visible-actions)。镜头移动、透明度变化不能代替世界中的主体运动。
 - staging 的 at 可使用绝对秒数或命名 cue。要跟随批准的脚本，使用 `narration: {release: {section: line_03, edge: end, offset: -0.15}}`，从 cues 移除同名项。项目会在上游 script 或 narration_script 的 sections 中查找唯一的 id 和 start_seconds/end_seconds。允许把词级实测时间直接写入 cues。系统不会从音频自动识别词义。
 - invariants 是导演审查说明。需强制执行的部分要编为父子关系、锚点、运动约束或检查点。系统不解释任意自然语言物理定律。
+
+### 用事件规划运动
+
+先写 `events.steps`，再用 `motion.moves` 给同名步骤提供运动参数。以[回收舱](../examples/revideo/studies.py)为例，0.8 秒解除连接，1.8 秒开始侧向修正，3.3 秒制动并展开支腿，4.05 秒锁定支腿，4.8 秒接地。最后一段保留扬尘消散的时间。可以运行 `python -m examples.revideo.prepare descent valley` 查看实际关键帧和运动报告。
+
+下列片段展示同一组节拍如何连接过程和反应。完整的分阶段输入可用 `python -m examples.revideo.studies descent /tmp/descent` 生成。
+
+```yaml
+# events.descent.steps 中的两步
+- {id: slow, subject: pod, phase: process, intent: brake, start: 3, end: 4, action: 制动时继续下降}
+- {id: land, subject: pod, phase: reaction, intent: touchdown, start: 4, end: 5, after: [slow], action: 双脚停在平台}
+```
+
+```yaml
+# motion.descent.moves 中对应的参数
+slow: {end_velocity: [10, 50]}
+land: {end_velocity: [0, 0]}
+```
+
+| 声明 | 执行和检查 |
+| --- | --- |
+| `after: [id]`、`during: id` | 依赖前面已声明的步骤。前者要求驱动步骤已经结束，后者要求动作完整发生在驱动期间。例如两条支腿都在制动期间展开 |
+| `intent: coast`、`accelerate`、`brake`、`steer` | 分别要求无外加驱动、持续增速、持续减速且不反向、改变航向。每个动态主体同时只接受一个平移指令 |
+| `intent: separate` | 子节点在 `release` 节拍脱离父节点。根据脱离前连接点的轨迹继承世界速度，包括父节点转动带来的速度。提供指向父节点的 `separate` 锚点证明，间距要从重合开始增大 |
+| `intent: touchdown` | 用支撑点作为 `pivot`，提供 `ground` 的世界 Y 值和指向静止支撑面的 `contact` 证明。轴心从上方下降到接触面并停住。可在主体的 `supports` 中声明直属支腿的局部归一化脚垫坐标。系统检查左右顺序、穿地、触地后悬空和滑移 |
+| `response` | 给次级节点指定 `source` 和 `signal`。用 `full` 指定满响应的驱动加速度、速度或距地阈值。`speed` 随速度缩放，`proximity` 靠近地面时增强。可用 `flutter` 调制尺寸，用 `decay` 指定触地后指数衰减的时间常数 |
+| `signal: exhaust` | 用驱动源的固定子节点绘制喷流，轴心设为 `[0.5, 0]` 并定位到喷口，图形沿局部正 Y 延伸。引擎自动朝外加驱动的反方向旋转并调节长度。自由落体和触地后熄灭 |
+| `shots[].keep`、`motion.cover` | 指定要同时保留在安全区的中景节点。镜头在跟踪、旋转和混合后自动调整中心和缩放。用 `cover` 指定铺满背景的矩形节点，每帧检查画幅四角是否在其投影内。透明孔洞和实际遮挡仍需查看画面 |
+
+使用 `velocity`（像素/秒）、`gravity`（正向下，像素/秒²）或步骤的 `intent` 可启用动力学。初速度默认零，脱离和 `match_world` 续接时从上游继承。用 `acceleration` 指定重力以外的世界加速度，或给出 `end_velocity` 由引擎反求恒定驱动。空档沿当前速度继续运动并受重力影响。调整节拍后请重新检查落点。动态主体可旋转，但不要同时写 `delta`、`via`、跳跃、缩放和挤压。普通图形仍可使用原有缓动和位移。
+
+提交 motion 后查看 `boards.<场景>.motion_review`。每个动作列出世界路程、动态步骤起止速度和需要复核的提示。运动规划检查区间极值，绘制时检查支撑点和背景，预览与交付验证还会抽查动态主体在拍间 25%、50%、75% 处的实际解码标记。拍间不足四个帧间隔时需调整帧率或节拍。关闭文字和旁白复核动作原因、转折、接触与余波。程序只检查声明的约束，无法根据画面自动推断物理意图。
 
 ### 场景、运动、摄影机和风格
 

@@ -7,7 +7,7 @@ from pathlib import Path
 import yaml
 from PIL import ImageColor
 
-from examples.revideo.studies import apple, lever, water
+from examples.revideo.studies import apple, descent, lever, water
 from lib.checkpoint import init_project, write_checkpoint
 from lib.paths import PROJECTS_DIR
 from lib.revideo_render import run_stage
@@ -45,7 +45,7 @@ def apply_reference(project, inputs, source):
 def prepare(name, project, reference=None):
     if Path(project).name != project or project in {"", ".", ".."}:
         raise ValueError("Use a project ID")
-    inputs = {"lever": lever, "apple": apple, "water": water}[name]().inputs()
+    inputs = {"lever": lever, "apple": apple, "water": water, "descent": descent}[name]().inputs()
     folder = PROJECTS_DIR / project
     if folder.exists() or folder.is_symlink():
         raise ValueError("Choose a new project ID. Existing work has been preserved.")
@@ -62,7 +62,7 @@ def prepare(name, project, reference=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("study", choices=["lever", "apple", "water"])
+    parser.add_argument("study", choices=["lever", "apple", "water", "descent"])
     parser.add_argument("project")
     parser.add_argument("--reference", help="Use a local reference video for landscape colors")
     args = parser.parse_args()

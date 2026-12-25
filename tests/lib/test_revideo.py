@@ -1,19 +1,19 @@
 """Exercise the authored workflow, including real decoded frames when installed."""
 
-from copy import deepcopy
 import json
-from math import dist
 import shutil
+from copy import deepcopy
+from math import dist
 
 import pytest
 
-from examples.revideo.studies import lever, apple, water
+from examples.revideo.studies import apple, descent, lever, water
 from lib.checkpoint import init_project, write_checkpoint
 from lib.export_probe import probe_output
 from lib.production import execute_tool, next_action
 from lib.production_plan import Plan, load_plan
 from lib.production_policy import PolicyDenied
-from lib.revideo_render import run_stage, browser, ENGINE
+from lib.revideo_render import ENGINE, browser, run_stage
 from lib.revideo_scene import Animation, EventDesign, compile_scene, sample, world_at
 from lib.visual_actions import point
 from lib.visual_workflow import advance, capture, require_render
@@ -177,8 +177,16 @@ def test_stages_and_stale_receipts(tmp_path):
     ),
     reason="Run make install-revideo with Chromium",
 )
-@pytest.mark.parametrize("factory,reference", [(lever, None), (apple, None), (water, None),
-                                                (lever, ENGINE.parent / "examples/revideo/water.mp4")])
+@pytest.mark.parametrize(
+    "factory,reference",
+    [
+        (lever, None),
+        (apple, None),
+        (water, None),
+        (descent, None),
+        (lever, ENGINE.parent / "examples/revideo/water.mp4"),
+    ],
+)
 def test_export(tmp_path, factory, reference):
     study = factory()
     p = prepare(tmp_path, factory, reference)
@@ -256,3 +264,184 @@ def test_alternating_steps_keep_support_foot_on_plank():
     assert swinging["right"]["x"] == start["right"]["x"]
     assert swinging["left"]["x"] > start["left"]["x"]
     assert world_at(scene, 1.4)["left"]["x"] == pytest.approx(world_at(scene, 1.6)["left"]["x"])
+
+
+def test_release_carries_velocity_and_free_fall_has_no_plume():
+    from lib.revideo_dynamics import evaluate
+
+    scene = build(descent())
+    plan = scene["revideo"]["nodes"]["pod"]["dynamics"]
+    assert evaluate(plan, 0.8)[1] == pytest.approx([80, 40])
+    assert evaluate(plan, 1.8)[1] == pytest.approx([80, 100])
+    assert world_at(scene, 1.3)["jet"]["opacity"] == 0
+    for axis in ("x", "y"):
+        p, q, r = [world_at(scene, t)["pod"][axis] for t in (0.7999, 0.8, 0.8001)]
+        assert (q - p) / 0.0001 == pytest.approx((r - q) / 0.0001, abs=0.005)
+    assert sample(scene, 1.5) == sample(json.loads(json.dumps(scene)), 1.5)
+    study = descent()
+    study.motion["nodes"]["pod"]["velocity"] = [300, 0]
+    with pytest.raises(ValueError, match="inherits"):
+        build(study)
+
+
+def test_steering_braking_and_secondary_motion_share_one_clock():
+    from lib.revideo_dynamics import evaluate
+
+    scene = build(descent())
+    plan = scene["revideo"]["nodes"]["pod"]["dynamics"]
+    assert evaluate(plan, 2.55)[1] == pytest.approx([50, 100])
+    assert evaluate(plan, 3.3)[1] == pytest.approx([20, 100])
+    assert evaluate(plan, 4.05)[1] == pytest.approx([10, 50])
+    assert evaluate(plan, 4.8)[1] == [0, 0]
+    assert [s["intent"] for s in scene["motion_review"]] == [
+        "separate",
+        "steer",
+        "steer",
+        "brake",
+        "touchdown",
+    ]
+    assert world_at(scene, 2.6)["jet"]["angle"] < world_at(scene, 4.0)["jet"]["angle"] < 0
+    assert world_at(scene, 4.2)["jet"]["opacity"] > 0.9
+    assert world_at(scene, 4.8)["jet"]["opacity"] == 0
+    assert world_at(scene, 3)["port_wash"]["opacity"] == 0
+    assert world_at(scene, 4.8)["port_wash"]["opacity"] > world_at(scene, 5.2)["port_wash"]["opacity"] > 0
+
+
+@pytest.mark.parametrize(
+    ("step", "move", "reason"),
+    [
+        ("slow", {"acceleration": [0, 100]}, "braking"),
+        ("slow", {"end_velocity": [-5, -1]}, "braking"),
+        ("correct", {"end_velocity": [40, 50]}, "heading"),
+        ("land", {"end_velocity": [0, 5]}, "descend to rest"),
+        ("land", {"delta": [0, 18]}, "rigid dynamics"),
+        ("land", {"acceleration": [0, 0], "end_velocity": [0, 0]}, "Choose acceleration"),
+    ],
+)
+def test_reject_impossible_intents(step, move, reason):
+    study = descent()
+    study.motion["moves"][step] = move
+    with pytest.raises(ValueError, match=reason):
+        build(study)
+
+
+def test_reject_wrong_cause_release_and_contact():
+    study = descent()
+    study.events["steps"][1]["during"] = "slow"
+    with pytest.raises(ValueError, match="during"):
+        build(study)
+    study = descent()
+    study.motion["nodes"]["pod"]["release"] = 2
+    with pytest.raises(ValueError, match="before release"):
+        build(study)
+    study = descent()
+    study.motion["actions"][0]["relation"]["anchor"][0] = 0.7
+    with pytest.raises(ValueError, match="shared anchor"):
+        build(study)
+    for ground, message in [(430, "penetration"), (480, "reach ground")]:
+        study = descent()
+        study.motion["nodes"]["pod"]["ground"] = ground
+        with pytest.raises(ValueError, match=message):
+            build(study)
+
+
+def test_feet_lock_and_bad_hinge_is_caught_between_beats():
+    scene = build(descent())
+    for t in (4.8, 5.12, 5.9):
+        poses = sample(scene, t)
+        for name, u, target in (("port", 0.2, 0.35), ("starboard", 0.8, 0.65)):
+            assert point(poses[name], [u, 1]) == pytest.approx(point(poses["deck"], [target, 0]))
+    study = descent()
+    for side in ("port", "starboard"):
+        study.motion["nodes"][side]["angle"] *= -1
+        study.motion["moves"][side]["turn"] *= -1
+    with pytest.raises(ValueError, match="supports cross"):
+        build(study)
+    study = descent()
+    study.step("slip", "port", "secondary", 5, 6, "Wrong drift", {"delta": [30, 0]})
+    with pytest.raises(ValueError, match="stay planted"):
+        build(study)
+
+
+def test_camera_guard_preserves_rotated_group_and_rejects_exposed_edges():
+    scene = build(descent())
+    scene["revideo"]["shots"][0].update(center=[710, 150], zoom=3, angle=13)
+    poses = sample(scene, 1.4)
+    for name in ("carrier", "pod"):
+        for uv in ((0, 0), (0, 1), (1, 0), (1, 1)):
+            x, y = point(poses[name], uv)
+            assert 47.99 <= x <= 912.01 and 26.99 <= y <= 513.01
+    bad = descent()
+    bad.motion["cover"] = "deck"
+    with pytest.raises(ValueError, match="backdrop edge"):
+        build(bad)
+
+
+def test_ballistic_apex_and_cross_cut_inertia():
+    study = water()
+    study.motion["nodes"]["sun"].update(velocity=[1, 0])
+    first = build(study)
+    next_study = water()
+    next_study.motion["match_world"] = ["sun"]
+    next_study.layout["placements"]["sun"]["box"][0] += 6
+    second = build(next_study, first)
+    assert world_at(second, 2)["sun"]["x"] == world_at(first, 0)["sun"]["x"] + 8
+    next_study.motion["nodes"]["sun"]["velocity"] = [2, 0]
+    with pytest.raises(ValueError, match="velocity discontinuity"):
+        build(next_study, first)
+    # Endpoints above ground can still hide a penetration in between.
+    bad = water()
+    bad.motion["nodes"]["sun"].update(velocity=[1, 100], ground=140)
+    bad.step("curve", "sun", "secondary", 0, 1, "Upward force", {"acceleration": [0, -160]}, intent="steer")
+    with pytest.raises(ValueError, match="penetration"):
+        build(bad)
+
+
+def test_decoded_quarter_frame_catches_jump_hidden_at_midpoint():
+    from PIL import Image, ImageDraw
+
+    from lib.visual_actions import check_pixels
+
+    scene = build(descent())
+    action = scene["actions"][0]
+    scene["actions"] = [action]
+    mark = action["landmarks"][0]
+
+    def draw(at):
+        frame = Image.new("RGB", (960, 540), "white")
+        # At 25 percent, hold the previous beat. The midpoint still matches.
+        pose = sample(scene, 0.8 if at == 1.05 else at)["pod"]
+        x, y = point(pose, mark["uv"])
+        ImageDraw.Draw(frame).rectangle((x - 5, y - 5, x + 5, y + 5), fill=mark["color"])
+        return frame
+
+    with pytest.raises(ValueError, match="dynamic landmark at 1.05"):
+        check_pixels(scene, draw, clock=lambda t: t)
+
+
+def test_unpowered_drift_and_wrong_exhaust_attachment():
+    study = water()
+    study.motion["nodes"]["sun"]["velocity"] = [20, 10]
+    study.step("sun_glide", "sun", "secondary", 0, 1, "Glide", {}, intent="coast")
+    scene = build(study)
+    assert world_at(scene, 2)["sun"]["x"] == pytest.approx(780)
+    study.motion["moves"]["sun_glide"] = {"acceleration": [2, 5]}
+    with pytest.raises(ValueError, match="coasting"):
+        build(study)
+    study = descent()
+    study.motion["nodes"]["jet"]["angle"] = 180
+    with pytest.raises(ValueError, match="exhaust"):
+        build(study)
+
+
+def test_physical_guidance_and_review_survive_resume(tmp_path):
+    data = descent().inputs()
+    p = init_project("valley", title="Motion", production_plan=data.pop("plan"), pipeline_dir=tmp_path)
+    write_checkpoint(tmp_path, "valley", "compose", "in_progress", {})
+    for phase, payload in data.items():
+        if phase in {"events", "motion"}:
+            assert "guidance" in next_action(p)["visual"]
+        result = advance(p, phase, payload)
+    compiled = json.loads((p / "artifacts/scenes/descent.json").read_text())
+    assert result["boards"]["descent"]["motion_review"] == compiled["motion_review"]
+    assert compiled["motion_review"][-1]["end_velocity"] == [0, 0]

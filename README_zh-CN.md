@@ -16,6 +16,8 @@ python -m lib.production status orchard --brief
 
 [示例成片](examples/revideo/lever-reference.mp4)从水循环视频提取主色，用于重新绘制果园远山和植被。小鸟移动后，横梁才转动，梨随之升起。命令会停在真实关键帧检查处。按 [Revideo 制作指南](docs/revideo.md) 继续审看、生成动态预览和导出 MP4。省略 `--reference` 可使用原配色。
 
+要验证机械运动，可以看[回收舱无字幕样片](examples/revideo/descent.mp4)。运行 `python -m examples.revideo.prepare descent valley` 生成七张关键帧。返回的 `motion_review` 列出分离、修正航向、制动和接地的速度变化。参见[运动规划与验收](docs/revideo.md#用事件规划运动)。
+
 ## 常用入口
 
 - [参考视频生成](docs/reference.md)支持本地视频和获准访问的链接。安装 `make install-reference` 可增加链接读取、在线字幕和光流分析。默认禁止联网。

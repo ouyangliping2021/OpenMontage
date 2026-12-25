@@ -28,7 +28,7 @@ def runtime_id():
     paths = [ENGINE / name for name in ("package-lock.json", "src/view.ts", "render.mjs")]
     paths.extend(
         Path(__file__).with_name(name)
-        for name in ("revideo_scene.py", "revideo_render.py", "visual_actions.py")
+        for name in ("revideo_scene.py", "revideo_dynamics.py", "revideo_render.py", "visual_actions.py")
     )
     return digest([fingerprint(p) for p in paths])
 

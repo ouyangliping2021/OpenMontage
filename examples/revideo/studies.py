@@ -1,4 +1,4 @@
-"""Write editable Auto phase inputs for three original silent paper studies."""
+"""Write editable Auto phase inputs for original silent paper studies."""
 
 import argparse
 from pathlib import Path
@@ -132,10 +132,29 @@ class Study:
         self.layout["placements"][name] = dict(box=box, z=z)
         self.motion["nodes"][name] = dict(parts=parts, **rig)
 
-    def step(self, key, subject, phase, start, end, action, move, marks=(), after=(), relation=None):
+    def step(
+        self,
+        key,
+        subject,
+        phase,
+        start,
+        end,
+        action,
+        move,
+        marks=(),
+        after=(),
+        relation=None,
+        *,
+        intent=None,
+        during=None,
+    ):
         self.events["steps"].append(
             dict(id=key, subject=subject, phase=phase, start=start, end=end, action=action, after=list(after))
         )
+        if intent:
+            self.events["steps"][-1]["intent"] = intent
+        if during:
+            self.events["steps"][-1]["during"] = during
         self.motion["moves"][key] = move
         if marks:
             if subject not in self.sets["subjects"]:
@@ -590,11 +609,248 @@ def water():
     return s
 
 
+def descent():
+    """A detachable survey pod. No captions or camera cuts hide the handoff."""
+    s = Study(
+        "descent",
+        "An airborne carrier brings a survey pod over a valley.",
+        "The coupler opens and the carrier pulls up.",
+        "The pod corrects its course, brakes and plants both feet on the pad.",
+        "No lateral jump at release. The feet stop at the deck as the wash dissipates.",
+        [
+            (0, "carrier", "Transport"),
+            (0.8, "pod", "Release latch"),
+            (1.8, "pod", "Shared momentum gives way to free fall"),
+            (3.3, "pod", "Side jet corrects the drift"),
+            (4.05, "pod", "Legs lock while descending"),
+            (4.8, "pod", "Feet reach the pad"),
+            (5.75, "pod", "Dust clears"),
+        ],
+    )
+    s.motion["style"].update(background=COLORS["sky"], grain=0.025)
+    s.motion["style"]["materials"]["air"] = dict(fill="#62B6CE", shade="#FDE9BF")
+    s.add(
+        "air",
+        [-320, -240, 1600, 1020],
+        -10,
+        "Full bleed sky",
+        [rect("air", 800, 510, 1600, 1020)],
+        layer="far",
+    )
+    s.motion["cover"] = "air"
+    for i, (x, y) in enumerate([(64, 118), (513, 150), (780, 243)]):
+        s.add(
+            f"cloud{i}",
+            [x, y, 160, 50],
+            -4,
+            "Ribbons of mist",
+            [
+                rect("white", 80, 37, 160, 19, 10),
+                oval("white", 63, 25, 57, 45),
+                oval("white", 98, 31, 42, 28),
+            ],
+            opacity=0.58,
+            layer="far",
+        )
+    s.add(
+        "tower",
+        [411, 497, 186, 84],
+        0,
+        "Two braced concrete pylons",
+        [rect("pine", x, 42, 36, 84) for x in (18, 168)]
+        + [rect("jade", x, 42, 15, 84) for x in (11, 161)]
+        + [path("ink", "M24 0 H52 L162 68 V82 L136 74 Z M162 0 H134 L24 68 V82 L50 74 Z")],
+    )
+    s.add(
+        "deck",
+        [384, 452, 240, 66],
+        1,
+        "Striped landing deck",
+        [
+            rect("ink", 120, 28, 220, 52, 12),
+            rect("pine", 120, 27, 198, 24, 5),
+            rect("gold", 120, 7, 240, 14, 4),
+            rect("cream", 120, 5, 98, 10, 3),
+        ]
+        + [rect("gold", 35 + i * 17, 29, 7, 6, 2) for i in range(11)],
+    )
+    s.add(
+        "carrier",
+        [164, 13, 212, 28],
+        4,
+        "Twin fan carrier and magnetic coupler",
+        [
+            rect("ink", 106, 13, 174, 10, 4),
+            rect("ink", 106, 21, 32, 14, 4),
+            rect("coral", 106, 10, 92, 21, 9),
+            rect("cream", 106, 10, 35, 5, 2),
+        ]
+        + [rect("ink", x, 11, 52, 19, 9) for x in (26, 186)]
+        + [rect("sky", x, 10, 39, 6, 3) for x in (26, 186)],
+        velocity=[80, 40],
+    )
+    s.add(
+        "pod",
+        [222, 41, 96, 84],
+        8,
+        "Pressure shell, viewport and nozzle",
+        [
+            rect("ink", 48, 8, 20, 16, 3),
+            rect("ink", 48, 56, 24, 15, 3),
+            rect("ink", 48, 33, 66, 54, 21),
+            rect("cream", 48, 32, 60, 48, 18),
+            rect("coral", 48, 43, 62, 15, 6),
+            oval("ink", 48, 30, 37, 37),
+            oval("blue", 48, 30, 25, 25),
+            oval("sky", 44, 25, 7, 7),
+            rect("gold", 24, 43, 8, 6, 2),
+            rect("gold", 72, 43, 8, 6, 2),
+        ],
+        parent="carrier",
+        release=1,
+        pivot=[0.125, 1],
+        ground=452,
+        supports={"port": [0.2, 1], "starboard": [0.8, 1]},
+        gravity=60,
+    )
+    # The window rim, feet and coupler use the same enamel.
+    mark = [(0.5, 15 / 84, "ink")]
+    s.step(
+        "drop",
+        "pod",
+        "process",
+        1,
+        2,
+        "Separate in free fall",
+        {},
+        mark,
+        intent="separate",
+        relation=dict(
+            kind="separate",
+            target="carrier",
+            anchor=[0.5, 0],
+            target_anchor=[0.5, 1],
+            target_color=COLORS["ink"],
+        ),
+    )
+    s.step(
+        "lift",
+        "carrier",
+        "secondary",
+        1,
+        2,
+        "Pull up",
+        dict(acceleration=[0, -120]),
+        intent="steer",
+        during="drop",
+    )
+    s.step(
+        "correct",
+        "pod",
+        "reaction",
+        2,
+        3,
+        "Cancel lateral drift",
+        dict(end_velocity=[20, 100]),
+        mark,
+        ["drop"],
+        intent="steer",
+    )
+    s.step(
+        "slow",
+        "pod",
+        "process",
+        3,
+        4,
+        "Throttle up for braking",
+        dict(end_velocity=[10, 50]),
+        mark,
+        ["correct"],
+        intent="brake",
+    )
+    s.step(
+        "land",
+        "pod",
+        "reaction",
+        4,
+        5,
+        "Settle onto the deck",
+        dict(end_velocity=[0, 0]),
+        mark,
+        ["slow"],
+        intent="touchdown",
+        relation=dict(
+            kind="contact",
+            target="deck",
+            anchor=[0.125, 1],
+            target_anchor=[0.35, 0],
+            target_color=COLORS["cream"],
+        ),
+    )
+    for side, sign in (("port", -1), ("starboard", 1)):
+        x = 270 + sign * 24
+        s.add(
+            side,
+            [x - 20, 91, 40, 34],
+            6,
+            "Hinged landing strut",
+            [
+                rect("ink", 20, 15, 7, 32, 3),
+                rect("gold", 20, 15, 3, 12, 1),
+                rect("ink", 20 + sign * 12, 31, 18, 6, 2),
+                path("ink", f"M17 26 L{20 + sign * 12} 28 V34 L17 31 Z"),
+            ],
+            parent="pod",
+            pivot=[0.5, 0],
+            angle=-sign * 157,
+            limits=[-157, 157],
+        )
+        s.step(
+            side, side, "secondary", 3, 4, "Swing to mechanical stop", dict(turn=sign * 157), during="slow"
+        )
+        s.add(
+            side + "_wash",
+            [504 + sign * 50 - 70, 428, 140, 30],
+            5,
+            "Dust blown over the deck",
+            [oval("cream", 70, 16, 136, 19), oval("cream", 46, 13, 50, 26)],
+            pivot=[0.5, 1],
+            opacity=0.65,
+            response=dict(source="pod", signal="proximity", full=56, decay=0.25),
+        )
+        s.step(
+            side + "_dust",
+            side + "_wash",
+            "secondary",
+            4,
+            6,
+            "Drift outward",
+            dict(delta=[sign * 110, -8], ease="out"),
+        )
+    s.add(
+        "jet",
+        [258, 103, 24, 19],
+        7,
+        "Vectoring nozzle plume",
+        [path("coral", "M0 0 H24 Q20 13 12 19 Q4 13 0 0"), path("sun", "M4 0 H20 Q17 10 12 16 Q7 10 4 0")],
+        parent="pod",
+        pivot=[0.5, 0],
+        response=dict(source="pod", signal="exhaust", full=128, flutter=0.12),
+    )
+    s.motion["shots"] = [
+        shot(center=[466, 270], keep=["carrier", "pod"]),
+        shot(2, center=[504, 353], zoom=1.4, blend=2.5, keep=["pod", "deck"]),
+    ]
+    return s
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("study", choices=["lever", "apple", "water"])
+    parser.add_argument("study", choices=["lever", "apple", "water", "descent"])
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
     args.folder.mkdir(parents=True, exist_ok=False)
-    for stage, payload in {"lever": lever, "apple": apple, "water": water}[args.study]().inputs().items():
+    for stage, payload in (
+        {"lever": lever, "apple": apple, "water": water, "descent": descent}[args.study]().inputs().items()
+    ):
         (args.folder / f"{stage}.yaml").write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf8")

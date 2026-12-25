@@ -182,6 +182,18 @@ def check_pixels(scene, read_frame, *, clock=None):
                     xy = point(middle_pose, mark["uv"])
                     if not _matches(middle, xy, mark["color"], canvas):
                         raise ValueError(f"{key}/{name}: missing intermediate motion at {mid:g}s near {xy}")
+                # A physical beat can match endpoints and midpoint yet jump between them.
+                if scene.get("revideo", {}).get("nodes", {}).get(name, {}).get("dynamics"):
+                    for fraction in (0.25, 0.75):
+                        when = start + fraction*(t-start)
+                        pts = clock(when)
+                        if pts in (clock(start), clock(t), clock(mid)):
+                            raise ValueError(f"{key}/{name}: increase fps for motion review at {when:g}s")
+                        sample_pose = pose_at(scene, pts)[name]
+                        sample_frame = read_frame(when)
+                        for mark in action["landmarks"]:
+                            if not _matches(sample_frame, point(sample_pose, mark["uv"]), mark["color"], canvas):
+                                raise ValueError(f"{key}/{name}: missing dynamic landmark at {pts:g}s")
                 # A static backdrop matching every expected colour is not motion.
                 earlier = read_frame(start)
                 first = pose_at(scene, clock(start))[name]
