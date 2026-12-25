@@ -309,18 +309,44 @@ def _load(project, plan, records, *, progress=None):
 # Keep stage coaching outside the hashed director packet so new guidance does
 # not invalidate approved scripts, direction or prior artwork.
 REVIDEO_GUIDANCE = {
-    "events": "Show the driver, process, contact and response without captions. For physical motion "
+    "direction": "Stage the spatial questions before drawing. Plan a wide establishing view, a low view "
+                 "for scale, a high view for alignment and a level insert held across contact. Only cut when "
+                 "the audience needs different evidence. Preserve direction and the same world across cuts.",
+    "events": "Use emphasis (establish, approach, align, contact, absorb, settle, detail, follow) to motivate "
+              "each shot. Start contact before the impact. Show the driver, process, contact and response without captions. For physical motion "
               "declare step.intent (coast, accelerate, separate, steer, brake, touchdown). Use during "
               "for simultaneous responses and after for delayed consequences.",
-    "sets": "Separate moving mechanisms, contact surfaces and secondary effects into named objects.",
+    "sets": "Identify the underside and upper surfaces to model later for spatial subjects and structures. "
+            "Separate moving mechanisms, contact surfaces and secondary effects into named objects.",
     "staging": "Reserve distinct beats for release, course change, braking, contact and settling as needed. "
                "Leave at least four frame intervals for each physical beat.",
-    "motion": "Use velocity, gravity and acceleration or end_velocity for physical motion. Attach supports "
+    "motion": "Model the subject and interacting set with depth and rect or cylinder solids for high and low views. "
+              "Omit shots for event-driven camera coverage or supply motivated cuts with pitch and distance. "
+              "Use velocity, gravity and acceleration or end_velocity for physical motion. Attach supports "
               "and drive secondary art with response. Keep interacting subjects together with shots.keep "
               "and check backdrop edges with cover. See docs/revideo.md and examples/revideo/studies.py.",
     "ready": "Review motion_review in artifacts/scenes/<scene>.json. Watch muted with captions covered. "
              "Identify the cause, change of speed, contact and reaction. Rework any unexplained slide or jump.",
 }
+
+
+def _review_camera_sequence(boards):
+    """Call out repeated angles spanning short scenes without forcing an arbitrary cut."""
+    start = first_scene = pitch = None
+    warned = False
+    for key, board in boards.items():
+        for shot in board["shot_list"]:
+            if pitch is None or abs(shot["pitch"] - pitch) >= 5:
+                start, first_scene, pitch = shot["at"], key, shot["pitch"]
+                warned = False
+            end = shot["at"] + shot["duration"]
+            if not warned and first_scene != key and end - start >= 10:
+                board["inspect"].append(
+                    f"{start:g}–{end:g}s across {first_scene} and {key} stays near {pitch:g}° pitch. "
+                    "Check whether scale or alignment needs a different angle. Give the set and subject "
+                    "depth for a spatial view, or use a detail shot for flat art."
+                )
+                warned = True
 
 
 def status(project, plan):
@@ -535,6 +561,9 @@ def advance(project, phase, payload):
                 if plan.runtime == "revideo":
                     result[key]["inspect"].extend(framing_notes(compiled))
                     result[key]["motion_review"] = compiled["motion_review"]
+                    result[key]["shot_list"] = compiled["shot_list"]
+            if plan.runtime == "revideo":
+                _review_camera_sequence(result)
         elif phase == "keyframes":
             if plan.runtime == "revideo":
                 from lib.revideo_render import verify_receipt

@@ -32,7 +32,34 @@ type Part = {
   data: string;
   shadow: number;
 };
-type ObjectArt = { size: Pair; parts: Part[] };
+type ObjectArt = { size: Pair; parts: Part[]; spatial?: boolean };
+type Face = { xy: Pair[]; fill: string; light: number; width: number; alpha: number };
+
+// Vector faces use the same Revideo scene, z order and focus passes as flat art.
+class Projection extends Node {
+  public faces: Face[] = [];
+  public alpha = 1;
+  protected override async draw(ctx: CanvasRenderingContext2D) {
+    for (const { xy, fill, light, width, alpha } of this.faces) {
+      const color = [1, 3, 5].map((i) =>
+        Math.min(255, Math.round(parseInt(fill.slice(i, i + 2), 16) * light)),
+      );
+      ctx.save();
+      ctx.globalAlpha *= alpha * this.alpha * (fill.length === 9 ? parseInt(fill.slice(7), 16) / 255 : 1);
+      ctx.beginPath();
+      for (const [x, y] of xy) ctx.lineTo(x, y);
+      ctx.lineWidth = width || 0.65;
+      ctx.lineJoin = ctx.lineCap = "round";
+      ctx.strokeStyle = ctx.fillStyle = "rgb(" + color.join(",") + ")";
+      if (!width) {
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
 type Pose = {
   box: [number, number, number, number];
   pivot: Pair;
@@ -40,6 +67,7 @@ type Pose = {
   opacity: number;
   z: number;
   reveal: number;
+  paths?: Face[];
 };
 type Setup = {
   canvas: Pair;
@@ -120,6 +148,12 @@ async function stage(setup: Setup) {
   const paths = new Map<string, Path[]>();
   const description = makeScene2D("OpenMontage", function* (view) {
     for (const [id, art] of Object.entries(setup.objects)) {
+      if (art.spatial) {
+        const projection = new Projection({ position: [-w / 2, -h / 2] });
+        groups.set(id, projection);
+        view.add(projection);
+        continue;
+      }
       const layers = art.parts.map(shape);
       paths.set(
         id,
@@ -146,6 +180,12 @@ async function stage(setup: Setup) {
     function apply(only?: string, omit?: string) {
       for (const [id, group] of groups) {
         const p = poses[id];
+        if (group instanceof Projection) {
+          group.faces = p.paths!;
+          group.zIndex(p.z);
+          group.alpha = (only && only !== id) || omit === id ? 0 : p.opacity;
+          continue;
+        }
         const [x, y, width, height] = p.box;
         const [u, v] = p.pivot;
         const [a, b] = setup.objects[id].size;

@@ -181,7 +181,7 @@ class Study:
                         id=self.name,
                         type="animation",
                         start_seconds=0,
-                        end_seconds=6,
+                        end_seconds=self.plan["duration_seconds"],
                         description=self.plan["request"],
                         shot_intent=self.plan["intent"],
                     )
@@ -844,13 +844,248 @@ def descent():
     return s
 
 
+def capture():
+    """One continuous world, no captions, cuts chosen from the event questions."""
+    s = Study(
+        "capture",
+        "A returning booster approaches a moving offshore rig.",
+        "The hook takes the line and the suspension starts paying out.",
+        "The load comes to rest above the deck while the ship keeps moving.",
+        "The contact point stays on the cable from the catch onward.",
+        [
+            (0, "load", "Locate the moving deck"),
+            (2.4, "load", "Look up beneath the incoming stage"),
+            (5, "load", "Read the offset against the capture span"),
+            (7, "load", "Close the remaining gap"),
+            (8.5, "load", "Watch the hook approach the wire"),
+            (10, "load", "First contact"),
+            (11.45, "load", "Maximum deflection"),
+            (13.55, "load", "Damped recoil"),
+            (15.8, "load", "The platform and load move together"),
+        ],
+    )
+    s.plan.update(duration_seconds=16, audience="Viewers learning about tension and damping")
+    s.sets.update(objects={}, world="A tidal channel at sunrise. Near and far gantries span a moving barge.")
+    s.layout.update(
+        placements={},
+        camera="Orbit the same support and load at each change of question",
+        clearances="The hook remains visible against open sky at capture",
+    )
+    s.motion.update(nodes={}, shots=[], world=[1300, 760])
+    mats = s.motion["style"]["materials"]
+    for k, v in dict(
+        deep="#102B40",
+        slate="#224863",
+        fog="#86ACBB",
+        hull="#16374B",
+        red="#EE543B",
+        foam="#C4E2DC",
+        metal="#DFE9E8",
+        navy="#0D2136",
+        steel="#4B7186",
+        brass="#FAB13A",
+        orange="#EB702E",
+        turquoise="#21ABAE",
+    ).items():
+        mats[k] = dict(fill=v)
+    mats["dawn"] = dict(fill="#07598D", shade="#FFCE93")
+    s.motion["style"].update(background="#275675", grain=0.026)
+    s.add(
+        "sky", [-950, -400, 2850, 1350], -22, "Full sky", [rect("dawn", 1425, 675, 2850, 1350)], layer="far"
+    )
+    s.motion["cover"] = "sky"
+    s.add(
+        "sun",
+        [673, 90, 136, 136],
+        -20,
+        "Low sun",
+        [oval("sun", 68, 68, 136, 136), oval("cream", 68, 68, 125, 125)],
+        layer="far",
+    )
+    for i in range(5):
+        s.add(
+            f"vapor{i}",
+            [60 + 184 * i, 93 + (i * 93) % 186, 160, 15],
+            -15,
+            "Wind shears",
+            [oval("cream", 80, 8, 155, 9), oval("cream", 44, 0, 66, 8)],
+            opacity=0.27,
+            layer="far",
+        )
+
+    def box(m, x, y, w, h, d, z=0, **kw):
+        return dict(kind="rect", material=m, position=[x, y], size=[w, h], thickness=d, offset_z=z, **kw)
+
+    def tube(m, x, y, w, h, **kw):
+        return dict(kind="cylinder", material=m, position=[x, y], size=[w, h], thickness=w, **kw)
+
+    ocean = [box("pine", 480, 22, 2700, 40, 1500, -450)]
+    for i in range(80):
+        ocean.append(
+            box(
+                ("jade", "turquoise", "foam", "sea")[i % 4],
+                (i * 131) % 1720 - 380,
+                0,
+                18 + (37 * i) % 115,
+                1,
+                3 + (i % 5),
+                -720 + (i * 109) % 1000,
+                opacity=0.5,
+            )
+        )
+    s.add(
+        "sea", [0, 476, 960, 45], -8, "Sea and glints", ocean, depth=0, sway=dict(period=5, rise=7, drift=18)
+    )
+    s.add(
+        "ship",
+        [108, 415, 744, 70],
+        2,
+        "Barge with braced deck",
+        [
+            box("navy", 372, 32, 693, 54, 220),
+            box("red", 372, 55, 674, 9, 218),
+            box("slate", 372, 14, 744, 17, 244),
+            box("fog", 372, 5, 745, 6, 246),
+            box("brass", 372, 7, 735, 5, 4, 125),
+            box("deep", 372, -2, 194, 10, 144),
+            box("orange", 372, -6, 145, 6, 96),
+            box("metal", 57, -17, 73, 36, 65, -45),
+            box("deep", 57, -23, 79, 12, 70, -45),
+            box("turquoise", 57, -23, 66, 6, 2, -9),
+            box("navy", 57, -34, 85, 6, 73, -45),
+        ]
+        + [box("slate", x, -1, 4, 5, 218) for x in (111, 130, 614, 633)]
+        + [box("metal", 191 + i * 36, -2, 21, 3, 6, z) for i in range(11) for z in (-88, 88)]
+        + [box("fog", 29 + i * 32, 33, 14, 6, 3, 111) for i in range(22)],
+        depth=0,
+        sway=dict(period=5, rise=7, drift=10, roll=0.6),
+    )
+    for side, x in (("west", 205), ("east", 755)):
+        for row, z in (("rear", -93), ("front", 93)):
+            s.add(
+                side + row,
+                [x - 13, 94, 26, 325],
+                4 if z > 0 else 0,
+                "Trussed gantry",
+                [
+                    box("slate", 13, 161, 26, 323, 26),
+                    box("metal", 17, 161, 14, 318, 9, 15),
+                    box("brass", 13, 14, 34, 28, 36),
+                    box("red", 13, -5, 12, 10, 10),
+                    box("navy", 13, 308, 49, 34, 54),
+                ]
+                + [box("deep", 13, 52 + 46 * i, 29, 6, 29) for i in range(6)],
+                parent="ship",
+                depth=z,
+            )
+        s.add(
+            side,
+            [x - 16, 188, 32, 30],
+            6,
+            "Sheave and cross rail",
+            [
+                box("slate", 16, 15, 30, 24, 243),
+                box("orange", 16, 15, 35, 26, 9, 124),
+                box("gold", 16, 15, 14, 14, 6, 130),
+            ],
+            parent="ship",
+            depth=0,
+        )
+        s.add(
+            side + "bridge",
+            [x - 16, 86, 32, 22],
+            6,
+            "Gantry cap",
+            [box("metal", 16, 11, 35, 22, 245), box("red", 16, 14, 37, 6, 247)],
+            parent="ship",
+            depth=0,
+        )
+    s.add(
+        "line",
+        [205, 189, 550, 70],
+        7,
+        "Load bearing cable",
+        [box("sun", 275, 10, 550, 6, 1)],
+        depth=0,
+        cable=dict(left="west", right="east", load="load", sag=11, width=5, grip=42, offset_z=-32),
+    )
+    s.add(
+        "foreline",
+        [205, 189, 550, 70],
+        9,
+        "Forward strand",
+        [box("gold", 275, 10, 550, 4, 1)],
+        depth=0,
+        cable=dict(left="west", right="east", load="load", sag=11, width=3, grip=42, offset_z=32),
+    )
+    s.add(
+        "load",
+        [201.8, 8, 100, 180],
+        8,
+        "Returning stage with opposed grapples",
+        [
+            tube("deep", 50, 156, 48, 16),
+            tube("steel", 50, 169, 28, 19, taper=0.68),
+            tube("navy", 50, 178, 31, 6),
+            tube("metal", 50, 40, 51, 26),
+            tube("metal", 50, 96, 51, 58),
+            tube("metal", 50, 147, 51, 11),
+            tube("navy", 50, 7, 53, 14),
+            tube("slate", 50, 17, 53, 7),
+            tube("orange", 50, 24, 53, 7),
+            tube("red", 50, 60, 52, 15),
+            tube("steel", 50, 127, 52, 4),
+            tube("slate", 50, 136, 52, 11),
+            box("navy", 50, 59, 15, 9, 2, 26),
+            box("gold", 50, 59, 8, 4, 1, 28),
+            box("ink", 50, 92, 8, 36, 1, 26),
+            box("sky", 50, 85, 4, 16, 2, 27),
+            box("slate", 50, 35, 92, 6, 8, -2),
+            box("metal", 50, 36, 34, 16, 3, 26),
+        ]
+        + [box("brass", 50 + sign * 42, 34, 9, 6, 81, 0) for sign in (-1, 1)]
+        + [box("brass", 50 + sign * 42, 39, 9, 15, 10, z) for sign in (-1, 1) for z in (-36, 0, 36)],
+        depth=0,
+        pivot=[0.5, 0.2],
+        velocity=[20, 8.5],
+        suspension=dict(support="ship", contact=5, drop=24, frequency=0.32, damping=1.55),
+    )
+    # Continuous horizontal correction over ten seconds. Accelerate down in the last three.
+    mark = [(0.92, 39 / 180, "gold")]
+    for key, i, j, phase, intent, velocity, cause in (
+        ("establish", 0, 1, "process", "steer", [24, 8.5], None),
+        ("close", 1, 2, "reaction", "steer", [29, 8.5], "establish"),
+        ("align", 2, 3, "process", "steer", [31, 8.5], "close"),
+        ("approach", 3, 4, "reaction", "steer", [15.5, 8.5 + 85 / 3], "align"),
+        ("meet", 4, 5, "process", "steer", [0, 8.5 + 170 / 3], "approach"),
+        ("flex", 5, 6, "reaction", None, None, "meet"),
+        ("damp", 6, 7, "reaction", None, None, "flex"),
+        ("ride", 7, 8, "settle", None, None, "damp"),
+    ):
+        s.step(
+            key,
+            "load",
+            phase,
+            i,
+            j,
+            s.staging["beats"][j]["action"],
+            dict(end_velocity=velocity) if velocity else {},
+            mark if phase != "settle" else (),
+            [cause] if cause else [],
+            intent=intent,
+        )
+    return s
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("study", choices=["lever", "apple", "water", "descent"])
+    parser.add_argument("study", choices=["lever", "apple", "water", "descent", "capture"])
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
     args.folder.mkdir(parents=True, exist_ok=False)
     for stage, payload in (
-        {"lever": lever, "apple": apple, "water": water, "descent": descent}[args.study]().inputs().items()
+        {"lever": lever, "apple": apple, "water": water, "descent": descent, "capture": capture}[args.study]()
+        .inputs()
+        .items()
     ):
         (args.folder / f"{stage}.yaml").write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf8")

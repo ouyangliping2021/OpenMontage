@@ -14,6 +14,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
+from lib import revideo_camera as lens
 from lib.artwork import Board
 from lib.production_plan import Contract, Name, Text
 from lib.revideo_dynamics import Response, compile_body, evaluate, respond
@@ -35,6 +36,7 @@ class EventStep(Contract):
     action: Text
     intent: Literal["coast", "accelerate", "brake", "steer", "separate", "touchdown"] | None = None
     during: Name | None = None
+    emphasis: lens.Emphasis | None = None
 
 
 class NarrationCue(Contract):
@@ -127,8 +129,11 @@ class Style(Contract):
 
 
 class Part(Contract):
-    kind: Literal["ellipse", "rect", "path", "text"]
+    kind: Literal["ellipse", "rect", "path", "text", "cylinder"]
     material: Name
+    thickness: float = Field(default=1, gt=0)
+    offset_z: float = 0
+    taper: float = Field(default=1, gt=0, le=8)
     position: Pair = Field(default_factory=lambda: [0.0, 0.0])
     size: Pair | None = None
     angle: float = 0
@@ -177,6 +182,10 @@ class Rig(Contract):
     gravity: float = Field(default=0, ge=0)
     supports: dict[Name, Point] = Field(default_factory=dict, max_length=32)
     response: Response | None = None
+    depth: float | None = None
+    sway: lens.Sway | None = None
+    cable: lens.Cable | None = None
+    suspension: lens.Suspension | None = None
     limits: Pair | None = None
     angle: float = 0
     opacity: Unit = 1
@@ -237,6 +246,9 @@ class Movement(Contract):
 class Shot(Contract):
     start: int = Field(ge=0)
     framing: Text
+    pitch: float = Field(default=0, ge=-85, le=85)
+    distance: float = Field(default=1600, gt=0)
+    end_zoom: float | None = Field(default=None, gt=0, le=20)
     purpose: Text
     target: Name | None = None
     center: Pair | None = None
@@ -255,7 +267,7 @@ class Animation(Contract):
     style: Style
     nodes: dict[Name, Rig] = Field(min_length=1, max_length=512)
     moves: dict[Name, Movement]
-    shots: list[Shot] = Field(min_length=1, max_length=24)
+    shots: list[Shot] = Field(default_factory=list, max_length=24)
     actions: list[Action] = Field(min_length=2)
     match_world: list[Name] = Field(default_factory=list)
     cover: Name | None = None
@@ -400,6 +412,11 @@ def world_at(scene, at):
             scale *= p["scale"]
             if not node["upright"]:
                 angle += p["angle"]
+        if sway := node.get("sway"):
+            t = math.tau * (at - scene["scene"]["start_seconds"]) / sway["period"] + sway["phase"]
+            dx += sway["drift"] * math.sin(t)
+            dy += sway["rise"] * math.sin(t)
+            angle += sway["roll"] * math.cos(t)
         frames[name] = dict(
             x=x + dx,
             y=y + dy,
@@ -412,6 +429,8 @@ def world_at(scene, at):
             opacity=max(0.0, min(1.0, node["opacity"] + fade)),
         )
         _solve(node, frames[name], frames, elbows, name)
+        if node.get("catch") and at >= node["catch"]["at"]:
+            lens.suspend(node, frames, frames[name], at)
         if node.get("response") and "dynamics" in rig["nodes"][node["response"]["source"]]:
             respond(node, frames[name], rig, frames, at)
     return frames
@@ -431,20 +450,29 @@ def _camera(scene, at, frames):
             )
             subject = (states if t == follow else world_at(scene, follow))[s["target"]]
             w, h = scene["board"]["canvas"]
-            layer = rig["nodes"][s["target"]]["layer"]
-            depth = {"near": rig["near"], "middle": 1, "far": rig["far"]}[layer]
-            if not depth:
-                raise ValueError("Cannot track an object on a fixed backdrop")
-            x, y = w / 2 + (subject["x"] - w / 2) / depth, h / 2 + (subject["y"] - h / 2) / depth
+            node = rig["nodes"][s["target"]]
+            if node.get("depth") is not None:
+                x, y = subject["x"], subject["y"] + node["depth"] * math.tan(math.radians(s["pitch"]))
+            else:
+                depth = {"near": rig["near"], "middle": 1, "far": rig["far"]}[node["layer"]]
+                if not depth:
+                    raise ValueError("Cannot track an object on a fixed backdrop")
+                x, y = w / 2 + (subject["x"] - w / 2) / depth, h / 2 + (subject["y"] - h / 2) / depth
         else:
             x, y = s["center"]
         age = t - s["at"]
         shake = s["shake"] * math.exp(-5 * age)
+        zoom = s["zoom"]
+        if s.get("end_zoom"):
+            u = _ease(min(1, age / (s["until"] - s["at"])), "smooth", rig["style"])
+            zoom += (s["end_zoom"] - zoom) * u
         return (
             x + s["offset"][0] + shake * math.sin(85 * age),
             y + s["offset"][1] + shake * math.sin(63 * age),
-            s["zoom"],
+            zoom,
             s["angle"],
+            s.get("pitch", 0),
+            s.get("distance", 1600),
         )
 
     end = aim(shot, at, frames)
@@ -467,7 +495,7 @@ def _protect(scene, frames, at, camera):
     shot = next(s for s in reversed(rig["shots"]) if s["at"] <= at)
     if not shot.get("keep"):
         return camera
-    x, y, zoom, angle = camera
+    x, y, zoom, angle, pitch, distance = camera
     corners = []
     for name in shot["keep"]:
         if frames[name]["opacity"] <= 0:
@@ -484,7 +512,7 @@ def _protect(scene, frames, at, camera):
         max(hi - half / zoom, min(center, lo + half / zoom))
         for center, half, (lo, hi) in zip(local, safe, extents)
     ]
-    return (*_rotate(*corrected, angle), zoom, angle)
+    return (*_rotate(*corrected, angle), zoom, angle, pitch, distance)
 
 
 def _check_cover(pose, canvas, at):
@@ -543,13 +571,19 @@ def sample(scene, at):
     rig = scene["revideo"]
     frames = world_at(scene, at)
     _check_supports(rig, frames, at)
-    cx, cy, zoom, angle = _protect(scene, frames, at, _camera(scene, at, frames))
+    camera = _protect(scene, frames, at, _camera(scene, at, frames))
+    cx, cy, zoom, angle, _pitch, distance = camera
+    project = lens.camera_model(camera, scene["board"]["canvas"])
     w, h = scene["board"]["canvas"]
     result = {}
     for name, state in frames.items():
         node = rig["nodes"][name]
         if node.get("dynamic") and node["ground"] is not None and state["y"] > node["ground"] + 1e-5:
             raise ValueError(f"{name}: pivot penetrates ground at {at:g}s")
+        if node.get("depth") is not None:
+            result[name] = lens.spatial_pose(name, frames, rig, at, project)
+            result[name]["distance"] = distance
+            continue
         depth = {"far": rig["far"], "middle": 1, "near": rig["near"]}[node["layer"]]
         x, y = _rotate(
             state["x"] - w / 2 - (cx - w / 2) * depth, state["y"] - h / 2 - (cy - h / 2) * depth, -angle
@@ -564,12 +598,23 @@ def sample(scene, at):
             z=node["z"],
             reveal=state["reveal"],
         )
+    shot = next(s for s in reversed(rig["shots"]) if s["at"] <= at)
+    if any("paths" in result[n] for n in shot.get("keep", [])):
+        for n in shot["keep"]:
+            x, y, a, b = result[n]["box"]
+            if min(x / w, y / h, 1 - (x + a) / w, 1 - (y + b) / h) < rig["margin"] - 1e-6:
+                raise ValueError(f"{n}: protected geometry cropped at {at:g}s. Widen shot or adjust distance")
     if rig.get("cover"):
         _check_cover(result[rig["cover"]], (w, h), at)
     return result
 
 
 def _bounds(pose, canvas):
+    if "paths" in pose:
+        x, y, w, h = pose["box"]
+        if not pose["opacity"] or x >= canvas[0] or y >= canvas[1] or x + w <= 0 or y + h <= 0:
+            return None
+        return pose["box"]
     corners = [point(pose, uv) for uv in ((0, 0), (0, 1), (1, 0), (1, 1))]
     xs, ys = zip(*corners)
     if not pose["opacity"] or min(xs) >= canvas[0] or min(ys) >= canvas[1] or max(xs) <= 0 or max(ys) <= 0:
@@ -587,6 +632,7 @@ def _order(nodes):
                 node["parent"],
                 node["look_at"],
                 (node["response"] or {}).get("source"),
+                (node["suspension"] or {}).get("support"),
                 (node["pin"] or {}).get("target"),
                 (node["arm"] or {}).get("target"),
             )
@@ -623,6 +669,10 @@ def _build_art(rig, placements):
         if not parent and node["release"] is not None:
             raise ValueError(f"{name}: release needs a parent")
         for part in node["parts"]:
+            if node["depth"] is not None and part["kind"] not in ("rect", "cylinder"):
+                raise ValueError(f"{name}: spatial art uses rect or cylinder solids")
+            if node["depth"] is None and part["kind"] == "cylinder":
+                raise ValueError(f"{name}: cylinder needs a spatial depth")
             material = part.pop("material")
             if material not in style["materials"]:
                 raise ValueError(f"{name}: missing material {material}")
@@ -681,30 +731,9 @@ def compile_scene(key, scene, data, canvas, previous):
             ):
                 raise ValueError(f"{n}: {step['intent']} needs a {kind} motion proof")
         rig["channels"][n].append({**step, "from": beats[i]["at"], "to": beats[j]["at"]})
-    if rig["cover"] is not None and rig["cover"] not in nodes:
-        raise ValueError(f"{key}: unknown cover object")
+    if rig["cover"] is not None and (rig["cover"] not in nodes or nodes[rig["cover"]]["depth"] is not None):
+        raise ValueError(f"{key}: cover needs a known flat backdrop")
     end = scene["end_seconds"]
-    shots = rig["shots"]
-    for index, s in enumerate(shots):
-        if (
-            s["start"] >= len(beats)
-            or not index
-            and s["start"] != 0
-            or index
-            and s["start"] <= shots[index - 1]["start"]
-        ):
-            raise ValueError(f"{key}: ordered shots must start at beat zero")
-        if bool(s["center"]) == bool(s["target"]) or s["target"] and s["target"] not in nodes:
-            raise ValueError(f"{key}: choose one camera center or known target")
-        if any(n not in nodes or nodes[n]["layer"] != "middle" for n in s["keep"]):
-            raise ValueError(f"{key}: keep requires known middle-plane subjects")
-        s["at"] = beats[s["start"]]["at"] if index else scene["start_seconds"]
-        if (
-            index
-            and shots[index - 1]["at"] + shots[index - 1]["blend"] > s["at"]
-            or s["at"] + s["blend"] > end
-        ):
-            raise ValueError(f"{key}: camera blends overlap or exceed scene")
     objects = {
         n: {**obj, **layout["placements"][n], "z": nodes[n]["z"]} for n, obj in setting["objects"].items()
     }
@@ -756,6 +785,32 @@ def compile_scene(key, scene, data, canvas, previous):
                 or rig["channels"][n]
             ):
                 raise ValueError(f"{n}: exhaust must be a fixed top-center child of its driver")
+    lens.bind_catches(compiled, world_at)
+    if not rig["shots"]:
+        rig["shots"] = [Shot.model_validate(s).model_dump() for s in lens.direct(compiled, world_at)]
+    shots = rig["shots"]
+    for index, s in enumerate(shots):
+        if (
+            s["start"] >= len(beats)
+            or not index
+            and s["start"] != 0
+            or index
+            and s["start"] <= shots[index - 1]["start"]
+        ):
+            raise ValueError(f"{key}: ordered shots must start at beat zero")
+        if bool(s["center"]) == bool(s["target"]) or s["target"] and s["target"] not in nodes:
+            raise ValueError(f"{key}: choose one camera center or known target")
+        if any(n not in nodes or nodes[n]["layer"] != "middle" for n in s["keep"]):
+            raise ValueError(f"{key}: keep requires known middle-plane subjects")
+        s["at"] = beats[s["start"]]["at"] if index else scene["start_seconds"]
+        if (
+            index
+            and shots[index - 1]["at"] + shots[index - 1]["blend"] > s["at"]
+            or s["at"] + s["blend"] > end
+        ):
+            raise ValueError(f"{key}: camera blends overlap or exceed scene")
+    for i, shot in enumerate(shots):
+        shot["until"] = shots[i + 1]["at"] if i + 1 < len(shots) else end
     _bind_supports(compiled)
     # Reject a camera pan presented as the event, even if it moves the landmarks.
     for step in events["steps"]:
@@ -778,6 +833,7 @@ def compile_scene(key, scene, data, canvas, previous):
                 for field, value in before.items()
             )
             or previous["revideo"]["nodes"][name]["parts"] != nodes[name]["parts"]
+            or previous["revideo"]["nodes"][name].get("depth") != nodes[name]["depth"]
         ):
             raise ValueError(f"{name}: world pose or art changed across camera cut")
     poses = [sample(compiled, b["at"]) for b in beats]
@@ -803,6 +859,8 @@ def compile_scene(key, scene, data, canvas, previous):
     ).model_dump()
     validate_actions(compiled, previous)
     compiled["motion_review"] = review_motion(compiled)
+    lens.validate_coverage(compiled)
+    compiled["shot_list"] = lens.coverage(compiled)
     return compiled
 
 

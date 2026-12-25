@@ -73,6 +73,12 @@ def pose_at(scene, at):
 
 
 def point(pose, uv):
+    if "quad" in pose:
+        u, v = uv
+        weights = [(1-u)*(1-v), u*(1-v), (1-u)*v, u*v]
+        pts = pose["quad"]
+        factors = [q*(pose["distance"]-p[2]) for q,p in zip(weights,pts)]
+        return tuple(sum(f*p[k] for f,p in zip(factors,pts))/sum(factors) for k in (0,1))
     x, y, w, h = pose["box"]
     u, v = pose["pivot"]
     dx, dy = (uv[0]-u)*w, (uv[1]-v)*h

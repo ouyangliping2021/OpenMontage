@@ -2,8 +2,9 @@
 
 这是 OpenMontage Auto 1.5 的本地制作路径。Python 负责事件和空间计算，Revideo 负责将同一份逐帧状态绘制为矢量画面，FFmpeg 编码 H.264 MP4。安装后渲染不需要外网、API 密钥或 GPU。创作者或宿主 Agent 负责把叙事意图转成事件、设计造型并检查成片。命令行不会自动调用模型，也不会替作者签署美术意见。
 
-| 6 秒静音样片 | 观察重点 |
+| 静音样片 | 观察重点 |
 | --- | --- |
+| [海上捕获](../examples/revideo/capture.mp4) | 16 秒，自动机位、仰视、俯视、挂钩接触和钢索缓冲 |
 | [回收舱](../examples/revideo/descent.mp4) | 连接点速度继承、侧向修正、制动、支腿锁定和落地扬尘 |
 | [杠杆](../examples/revideo/lever.mp4) | 两脚交替落地，小鸟走远后横梁才转动，梨随横梁升起 |
 | [落果](../examples/revideo/apple.mp4) | 树枝弯曲、果实脱离、撞到发顶、头部下沉和果实弹开 |
@@ -20,7 +21,7 @@ make install-dev install-revideo
 make test-revideo
 ```
 
-`make install-revideo` 用锁文件安装 npm 依赖。测试包括 TypeScript 检查、真实浏览器渲染、遮挡、重复采样一致性、四个样片和交付。部署时保留 `revideo-composer/src`、`render.mjs`、锁文件与安装的依赖，使用相同的字体、浏览器与 FFmpeg 版本。在隔离的非特权环境中运行。计划文件只向浏览器传入数据，浏览器会拒绝网络请求。不要把本地 CLI 直接暴露为公共网络服务。
+`make install-revideo` 用锁文件安装 npm 依赖。测试包括 TypeScript 检查、真实浏览器渲染、遮挡、重复采样一致性、六组样片导出和交付。部署时保留 `revideo-composer/src`、`render.mjs`、锁文件与安装的依赖，使用相同的字体、浏览器与 FFmpeg 版本。在隔离的非特权环境中运行。计划文件只向浏览器传入数据，浏览器会拒绝网络请求。不要把本地 CLI 直接暴露为公共网络服务。
 
 ## 从一条样片开始
 
@@ -85,6 +86,35 @@ python -m lib.production status orchard --brief
 - 使用 master 时直接对原文件执行 proof。普通预览改名或用其它文件冒充 Revideo 成片会被拒绝。
 - 若有已获授权的最终混音，放入项目的 assets 目录，在 bind 时使用 `--audio assets/audio/mix.wav`。音轨随源码一起绑定，编码时补静音或截至影片时长。不要把未获批准的参考素材用作交付音轨。没有音轨默认静音。
 - 可用帧率为 12 至 60 的整数。画布尺寸须为偶数，总像素不超过 3840×2160，单次渲染不超过 216000 帧。实际可制作长度取决于磁盘、内存、对象数量和执行预算。以上是输入上限，并非吞吐量承诺。
+
+## 按动作选机位
+
+[海上捕获样片](../examples/revideo/capture.mp4)为 16 秒无字幕的机构示意。它用一份世界坐标、同一段运动和两股钢索演示镜头变化。几何尺寸、阻尼和动作时间用于讲解，未经航天工程标定。样片没有手写镜头表，也没有给每个事件填写机位提示。
+
+```bash
+python -m examples.revideo.prepare capture offshore
+python -m examples.revideo.studies capture /tmp/offshore-design
+```
+
+第一条命令制作关键帧并返回 `boards.capture.shot_list`。第二条命令将可编辑输入写到新目录。复用时选择新的项目名和目录。
+
+| 样片时间 | 机位 | 观众要看清什么 |
+| --- | --- | --- |
+| 0 至 2.4 秒 | 平视全景 | 塔架、箭体和甲板的尺度关系 |
+| 2.4 至 5 秒 | 仰视 34°，跟随推近 | 从下方看见喷口和塔架底面，感受逼近 |
+| 5 至 8.5 秒 | 俯视 56° | 用甲板上表面、前后钢索判断横向偏差 |
+| 8.5 至 11.45 秒 | 平视近景 | 留在同一机位观察挂钩接近、扣住和钢索开始变形 |
+| 11.45 至 13.55 秒 | 低角度中景 | 把两端支点和中部受力后的位移放在同一画面里 |
+| 13.55 至 16 秒 | 回到全景 | 确认箭体稳定悬挂、船体仍在起伏 |
+
+### 自动与手工调度
+
+- 省略 `motion.shots` 或传入空表启用自动调度。调度器读取事件阶段、`intent`、动作的接触关系和悬挂时刻。分离时保护两个主体，转向时优先展示空间偏差，捕获前切近景，接触后再交代缓冲。会合并连续的同类取景并过滤太短的镜头。
+- 可在 `events.steps[]` 写 `emphasis` 指定观众要看的内容，可选 `establish`、`approach`、`align`、`contact`、`absorb`、`settle`、`detail` 和 `follow`。将 `contact` 放在首次接触前的接近阶段。
+- 手工镜头继续使用从零开始的节拍索引。正 `pitch` 从上向下看，负值从下向上看。`distance` 是视点到瞄准点的距离，默认 1600 世界像素。`angle` 只控制画面滚转。`end_zoom` 在当前镜头内平滑推拉。`blend` 跨镜头插值，零表示直接切换。
+- 纯二维插画保留平面镜头。自动调度不会从一张正面插画猜出背面。为主体、平台、支架等需要展现不同表面的节点填写 `depth`，0 为瞄准面，正向朝观众。空间节点使用 `rect` 长方体或 `cylinder` 圆柱，`thickness` 给出纵深，`offset_z` 是部件相对纵深，`taper` 为顶端相对底端的宽度比例。镜头采用透视投影，节点间遮挡仍由图层和 z 顺序控制。平面天空、云层、文字可与立体节点共存。几何体越过近裁剪面时调大距离。视角切换时核对遮挡和标记点。
+- 单个场景达到 10 秒时会检查是否始终使用同一个取景。纯标签驱动或只平移缩放独立图层的动作序列会被拦截。捕获前后 0.25 秒禁止切镜。短镜头仍可保持固定机位。若跨场景连续 10 秒的俯仰角相差不足 5°，会在 `boards.<场景>.inspect` 提醒复核。切镜本身不能充当动作证据。
+- `sway` 以秒为周期，`rise`、`drift` 为像素振幅，`roll` 为角度振幅，`phase` 为弧度。支架跟随父节点。载荷的 `suspension` 在 `contact` 节拍接管位移，以 `support` 为参照，继承接触时相对速度。`drop` 是静止下沉量，`frequency` 是阻尼振动频率（Hz），`damping` 是指数衰减率。钢索节点的 `cable` 关联左右支点和载荷，指定自然下垂量 `sag`、线宽 `width`、夹持半宽 `grip` 和纵向偏移 `offset_z`。接触前计算箭体和钢索的间隙，接触后按载荷相对支点的位置重绘曲线。
 
 ## 创作自己的世界
 
@@ -176,11 +206,11 @@ land: {end_velocity: [0, 0]}
 | pin、ground、limits、look_at | 移动锚点、固定半径、轴心地面下限、角度范围与朝向。arm 支持两段 IK，局部正 X 为骨段方向，超出可达范围时伸向目标 |
 | moves | 位移 delta、相对控制点 via、旋转 turn、比例 scale、透明度增量 fade。并行动作叠加，缩放相乘 |
 | behavior | move、walk、run、jump、fall、bounce、roll、land、recoil、settle、reveal。步态用 foot 与 stride 控制支撑期。fall 使用指定距离和时间的二次曲线 |
-| shots | 从第零拍开始。center 或 target 二选一，支持 offset、zoom、angle、blend、lag、look_ahead 和衰减 shake。blend 为零时切镜，正值为过渡秒数 |
+| shots | 省略时自动选镜。手写时从第零拍开始。center 或 target 二选一，支持 offset、zoom、end_zoom、pitch、distance、angle、blend、lag、look_ahead 和衰减 shake。blend 为零时切镜，正值为过渡秒数 |
 | match_world 与 staging.carry | 前者跨场景校验世界姿态与原画，允许摄影机切换。后者要求前后节拍投影姿态相同 |
 | style | 背景、命名材质、描边、渐变、光照向量、阴影、圆角、固定种子的纸纹，以及默认缓动、回弹和阻尼 |
 | nodes.*.parts | 椭圆、圆角矩形、SVG 路径和文本。部件坐标相对未旋转对象左上角，椭圆、文字与矩形用自身中心定位，路径使用原生路径坐标 |
 
 设计阶段返回布局图、越界留白和遮挡提示。stills 还会用完整画面、隐藏主体的画面与主体单层计算可辨像素占比、蒙版和可辨区域重心。该指标同时受对比度和遮挡影响。它不能证明观众看懂因果。需要作者检查完整播放、最弱一拍和最难的接触动作。
 
-Revideo 的 Scene2D、Node、Path、Rect、Circle 和 Txt 在本地 Chromium 中绘制。Python 按全片时间求值，避免逐帧积分漂移。导出器直接将无损 PNG 帧传给 FFmpeg，避免另一套渲染进度与验收采样不一致。物理表现使用运动学约束和程序化动作，复杂刚体堆叠、三维透视与自动审美判断不在这条二维路径内。
+Revideo 的 Scene2D、Node、Path、Rect、Circle 和 Txt 在本地 Chromium 中绘制。Python 按全片时间求值，避免逐帧积分漂移。导出器直接将无损 PNG 帧传给 FFmpeg，避免另一套渲染进度与验收采样不一致。物理表现使用运动学约束和程序化动作，提供有限的空间几何和视角控制，未实现复杂刚体堆叠或自动审美判断。

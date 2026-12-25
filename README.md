@@ -18,6 +18,8 @@ python -m lib.production status orchard --brief
 
 This builds the first real frames of an original lever animation using colors measured from the water cycle study. Inspect them before moving on to motion and export in the [Revideo guide](docs/revideo.md). For an authorized URL or optical flow, add `make install-reference` and follow [reference intake](docs/reference.md). Local analysis and rendering need no provider key.
 
+Watch [offshore capture](examples/revideo/capture.mp4) for a six-shot sequence with automatic low, high and level views. Run `python -m examples.revideo.prepare capture offshore` to inspect its shot list and keyframes.
+
 For a mechanics example, watch the [survey pod](examples/revideo/descent.mp4) or run `python -m examples.revideo.prepare descent valley`. Its motion report shows inherited release velocity, steering, braking and touchdown.
 
 ## Work with Auto

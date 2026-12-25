@@ -7,14 +7,23 @@ from math import dist
 
 import pytest
 
-from examples.revideo.studies import apple, descent, lever, water
+from examples.revideo.studies import apple, descent, lever, shot, water
+from examples.revideo.studies import capture as capture_study
 from lib.checkpoint import init_project, write_checkpoint
 from lib.export_probe import probe_output
 from lib.production import execute_tool, next_action
 from lib.production_plan import Plan, load_plan
 from lib.production_policy import PolicyDenied
+from lib.revideo_camera import camera_model
 from lib.revideo_render import ENGINE, browser, run_stage
-from lib.revideo_scene import Animation, EventDesign, compile_scene, sample, world_at
+from lib.revideo_scene import (
+    Animation,
+    EventDesign,
+    _camera,
+    compile_scene,
+    sample,
+    world_at,
+)
 from lib.visual_actions import point
 from lib.visual_workflow import advance, capture, require_render
 
@@ -184,6 +193,7 @@ def test_stages_and_stale_receipts(tmp_path):
         (apple, None),
         (water, None),
         (descent, None),
+        (capture_study, None),
         (lever, ENGINE.parent / "examples/revideo/water.mp4"),
     ],
 )
@@ -219,7 +229,14 @@ def test_export(tmp_path, factory, reference):
     }
     report = dict(
         version="1.0",
-        outputs=[dict(path=video, format="mp4", resolution="960x540", duration_seconds=6)],
+        outputs=[
+            dict(
+                path=video,
+                format="mp4",
+                resolution="960x540",
+                duration_seconds=study.plan["duration_seconds"],
+            )
+        ],
         metadata=dict(artwork=meta),
     )
     write_checkpoint(tmp_path, "film", "compose", "completed", dict(render_report=report))
@@ -445,3 +462,154 @@ def test_physical_guidance_and_review_survive_resume(tmp_path):
     compiled = json.loads((p / "artifacts/scenes/descent.json").read_text())
     assert result["boards"]["descent"]["motion_review"] == compiled["motion_review"]
     assert compiled["motion_review"][-1]["end_velocity"] == [0, 0]
+
+
+@pytest.fixture(scope="module")
+def recovery():
+    return build(capture_study())
+
+
+def test_auto_camera_directs_attention_and_holds_contact(recovery):
+
+    assert [s["framing"] for s in recovery["shot_list"]] == [
+        "wide",
+        "low",
+        "high",
+        "insert",
+        "medium",
+        "wide",
+    ]
+    assert [s["at"] for s in recovery["shot_list"]] == [0, 2.4, 5, 8.5, 11.45, 13.55]
+
+    def camera(t):
+        return _camera(recovery, t, world_at(recovery, t))
+
+    assert camera(2.4)[4] < 0 < camera(5)[4]
+    assert camera(2.4)[2] < camera(4.9)[2]
+    assert camera(9.8) == camera(10.2)
+    assert camera(9)[2] > camera(0)[2]
+    assert sample(recovery, 7.2) == sample(json.loads(json.dumps(recovery)), 7.2)
+
+
+def test_true_elevation_and_landmark_reprojection(recovery):
+
+    for t, sign in [(3, -1), (6, 1)]:
+        frames = world_at(recovery, t)
+        camera = _camera(recovery, t, frames)
+        project = camera_model(camera, (960, 540))
+        x, y = camera[:2]
+        assert (project(x, y, 25)[1] - project(x, y, -25)[1]) * sign > 0
+        assert project(x + 40, y, 25)[0] > project(x + 40, y, -25)[0]
+        load = frames["load"]
+        pose = sample(recovery, t)["load"]
+        assert point(pose, [0.5, 0.2]) == pytest.approx(project(load["x"], load["y"], 0)[:2])
+        # The cap and the bottom are different projected surfaces.
+        caps = [face for face in pose["paths"] if len(face["xy"]) == 20]
+        assert any((c["light"] - 1) * sign > 0 for c in caps)
+    with pytest.raises(ValueError, match="near plane"):
+        camera_model((0, 0, 1, 0, 0, 100), (960, 540))(0, 0, 100)
+
+
+def test_wire_deflects_and_load_rebounds_in_support_space(recovery):
+    def drop(t):
+        frame = world_at(recovery, t)
+        return frame["load"]["y"] - frame["ship"]["y"]
+
+    dt = 0.0001
+    assert (drop(10) - drop(10 - dt)) / dt == pytest.approx((drop(10 + dt) - drop(10)) / dt, abs=0.03)
+    assert drop(11.45) > drop(10) + 24
+    assert drop(15.8) == pytest.approx(drop(10) + 24, abs=0.04)
+    for t in (10, 10.7, 11.45, 13.8, 15.8):
+        poses = sample(recovery, t)
+
+        frame = world_at(recovery, t)
+        project = camera_model(_camera(recovery, t, frame), (960, 540))
+        for cable, z in [("line", -32), ("foreline", 32)]:
+            anchor = project(frame["load"]["x"], frame["load"]["y"], z)
+            polyline = poses[cable]["paths"][0]["xy"]
+            assert min(dist(anchor[:2], p) for p in polyline) < 0.01
+    assert world_at(recovery, 14)["ship"]["y"] != world_at(recovery, 15)["ship"]["y"]
+
+
+def test_bad_camera_and_false_contact_are_blocked():
+    study = capture_study()
+    study.motion["nodes"]["line"]["cable"]["sag"] = 20
+    with pytest.raises(ValueError, match="misses cable"):
+        build(study)
+    study = capture_study()
+    study.motion["shots"] = [shot(), shot(5, zoom=1.1)]
+    with pytest.raises(ValueError, match="Hold the contact"):
+        build(study)
+    study = capture_study()
+    study.motion["shots"] = [shot()]
+    with pytest.raises(ValueError, match="Long single view"):
+        build(study)
+    study = water()
+    study.motion["shots"][0]["pitch"] = 45
+    with pytest.raises(ValueError, match="Pitch needs spatial"):
+        build(study)
+
+
+def test_slide_deck_and_moving_labels_cannot_pass():
+    study = water()
+    for step in study.events["steps"]:
+        if step["phase"] in ("process", "reaction"):
+            move = study.motion["moves"][step["id"]]
+            move.pop("via", None)
+            move.pop("behavior", None)
+    with pytest.raises(ValueError, match="Slide-only"):
+        build(study)
+    study = lever()
+    for action in study.motion["actions"]:
+        study.motion["nodes"][action["subject"]]["parts"] = [dict(kind="text", data="Slide", material="ink")]
+    with pytest.raises(ValueError, match="Moving labels"):
+        build(study)
+
+
+def test_planner_does_not_need_authored_shot_list_or_explicit_emphasis():
+    study = capture_study()
+    del study.motion["shots"]
+    assert not any(s.get("emphasis") for s in study.events["steps"])
+    shots = build(study)["shot_list"]
+    assert [s["pitch"] for s in shots[:4]] == [0, -34, 56, 0]
+    study = descent()
+    del study.motion["shots"]
+    shots = build(study)["revideo"]["shots"]
+    assert shots[1]["keep"] == ["pod", "carrier"]
+    assert all(s["pitch"] == 0 and s["framing"] not in ("low", "high") for s in shots)
+    assert not any(s["start"] == 5 for s in shots)
+
+
+def test_explicit_pitch_blend_and_locked_camera_compatibility(recovery):
+
+    copy = deepcopy(recovery)
+    shot2 = copy["revideo"]["shots"][1]
+    shot2["blend"] = 1
+    at = shot2["at"] + 0.5
+    assert _camera(copy, at, world_at(copy, at))[4] == pytest.approx(-17)
+    old = build(lever())
+    assert len(old["shot_list"]) == 1
+    assert "paths" not in sample(old, 0.5)["bird"]
+
+
+def test_follow_accounts_for_subject_depth(recovery):
+    scene = deepcopy(recovery)
+    shot = scene["revideo"]["shots"][1]
+    shot.update(lag=0, offset=[0, 0])
+    scene["revideo"]["nodes"][shot["target"]]["depth"] = 80
+    frames = world_at(scene, 3)
+    target = frames[shot["target"]]
+    project = camera_model(_camera(scene, 3, frames), (960, 540))
+    assert project(target["x"], target["y"], 80)[:2] == pytest.approx((480, 270))
+
+
+def test_camera_review_catches_repeated_angles_across_short_scenes():
+    from lib.visual_workflow import _review_camera_sequence
+
+    def board(at, pitch):
+        return dict(inspect=[], shot_list=[dict(at=at, pitch=pitch, duration=5)])
+
+    boards = dict(wide=board(0, 0), closer=board(5, 1), overhead=board(10, 56), level=board(15, 0))
+    _review_camera_sequence(boards)
+    assert "0–10s" in boards["closer"]["inspect"][0]
+    assert all(not boards[key]["inspect"] for key in ("wide", "overhead", "level"))
