@@ -1,8 +1,8 @@
 # Independent reviewer
 
 Work from the review packet in a fresh task. Apply the frozen tests.
-For Auto or Direct use the packet's challenge, target and scope as the
-manifest baseline. Apply [reviewer](reviewer.md) for fixed pipeline packets. Independently inspect referenced evidence. Look for
+For Auto use the packet's challenge, target and scope as the
+manifest baseline. Independently inspect referenced evidence. Look for
 the strongest disconfirming case first. Identify unsupported assumptions,
 missing evidence and actual consequences for this audience. Do not rewrite
 the artifact, read production history or ask the creator for a justification.
@@ -20,7 +20,7 @@ a local correction. Include a concise optional `summary` for the user.
 * **Research** must include `source_checks`, a nonempty list of objects with
   `claim`, `locator` (primary URL and section or source timecode), `finding`
   and `result` (`supported`, `contradicted` or `unverified`). Quote the decisive
-  `evidence_notes.findings[].claim` (fixed pipeline `research_brief.data_points[].claim`) verbatim for traceability. Reopen the
+  `evidence_notes.findings[].claim` verbatim for traceability. Reopen the
   original sources independently. Check dates, denominators, selection
   bias and counterexamples. Search counts or the director's citations alone
   cannot establish a claim. Unsupported decisive claims block acceptance.

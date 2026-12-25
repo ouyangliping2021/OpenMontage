@@ -15,7 +15,6 @@ from typing import Any
 
 import pytest
 
-from tools.base_tool import ToolStatus
 from tools.video.hyperframes_compose import HyperFramesCompose
 from tools.video.video_compose import VideoCompose
 
@@ -79,20 +78,12 @@ def test_hyperframes_layer2_skill_names_correct_package():
     )
 
 
-def test_animation_proposal_director_has_no_hardcoded_costs_or_keys():
-    """Regression: multiple audit rounds found hardcoded per-unit dollar costs
-    and specific API key names in the animation proposal-director. Uses a
-    regex to catch the ENTIRE class of drift, not just specific strings. Covers
-    the whole file, not just Step 3 — dry-run round 3 found hardcoded values
-    surviving in the decision matrix and Common Pitfalls after Step 3 was
-    cleaned."""
+def test_auto_agent_guide_has_no_hardcoded_costs_or_keys():
+    """Live pricing and provider instructions come from the registry."""
     from pathlib import Path
     import re
 
-    body = (
-        Path(__file__).resolve().parent.parent.parent
-        / "skills" / "pipelines" / "animation" / "proposal-director.md"
-    ).read_text(encoding="utf-8")
+    body = (Path(__file__).resolve().parents[2] / "AGENT_GUIDE.md").read_text(encoding="utf-8")
 
     # Only flag NON-ZERO dollar figures. `$0` and `$0.00` labeling something
     # as free is fine (local tools don't drift in cost), but any real price
@@ -134,12 +125,12 @@ def test_animation_proposal_director_has_no_hardcoded_costs_or_keys():
         formatted = "\n".join(f"  line {n}: {text}" for n, text in violations)
         raise AssertionError(
             f"Hardcoded cost figures or env var names in "
-            f"animation/proposal-director.md. Director skills must pull these "
+            f"AGENT_GUIDE.md. Auto agents must pull these "
             f"from the registry (estimate_cost / install_instructions) because "
             f"provider pricing drifts between releases. Violations:\n{formatted}"
         )
     assert "provider_menu_summary" in body or "estimate_cost" in body, (
-        "Animation proposal-director must reference provider_menu_summary() "
+        "Auto guide must reference provider_menu_summary() "
         "or estimate_cost so agents know where live pricing comes from."
     )
 

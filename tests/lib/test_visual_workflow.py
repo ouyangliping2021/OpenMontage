@@ -19,7 +19,7 @@ media = pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffpro
 
 
 def start(tmp_path, count=1, **kwargs):
-    data = dict(example("direct"), mode="auto", method="code_only", duration_seconds=count,
+    data = dict(example("trim"), mode="auto", method="code_only", duration_seconds=count,
                 resolution="160x90", require_audio=False, **kwargs)
     data["steps"] = [dict(name="compose", skills=["code", "compose"], tools=["video_compose"], goal="Animate")]
     project = create(tmp_path, data)
@@ -66,7 +66,7 @@ def test_cannot_skip_or_downgrade(tmp_path, level):
         make_study(project, board, "renders/preexisting.mp4")
     with pytest.raises(ValueError, match="version 1.5"):
         create(tmp_path / "old", dict(example(), version="1.3"))
-    assert not Plan.model_validate(example("direct")).visual_process
+    assert not Plan.model_validate(example("trim")).visual_process
 
 
 def test_auto_blank_canvas_cannot_skip_by_omitting_method(tmp_path):

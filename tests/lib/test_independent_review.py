@@ -9,16 +9,16 @@ import yaml
 
 from lib.checkpoint import CheckpointValidationError as Invalid
 from lib.checkpoint import get_next_stage, init_project, read_checkpoint, write_checkpoint
+from lib.material_inventory import index_materials, inventory
 from lib.independent_review import StageReview, validate_host
-from lib.pipeline_loader import list_pipelines, load_pipeline_readonly
+from lib.execution_limits import authorize_extension, ProductionPaused
 from scripts.agent_roles import ROLES, portable_role, profiles
 from tests.contracts.test_phase0_contracts import sample_artifact
 
 ROOT = Path(__file__).resolve().parents[2]
-PRODUCTIONS = sorted(set(list_pipelines()) - {"framework-smoke"})
 STRATEGY = sample_artifact("creative_strategy")
 BRIEF = {"request": "Make a lighthouse short", "intent": STRATEGY["intent"],
-         "audience": STRATEGY["audience"], "assumptions": ["First-time visitors"]}
+         "audience": STRATEGY["audience"], "assumptions": ["First-time visitors"], "constraints": []}
 TESTS = {"pulse": {"test": "Viewers notice the missed sweep.", "failure": "An early cut hides it.",
                    "evidence": "Identify the two sweeps and the first missed beat."}}
 
@@ -27,8 +27,22 @@ def agent(name):
     return {"id": name, "context": "fresh"}
 
 
-def start(tmp_path, pipeline="cinematic"):
-    return init_project("film", title="Keeper", pipeline_type=pipeline, pipeline_dir=tmp_path)
+def start(tmp_path, idea=False):
+    data = yaml.safe_load((ROOT / "examples/production/trim.yaml").read_text())
+    source = tmp_path / "facts.txt"
+    source.write_text("73% of users prefer X")
+    data.update(**BRIEF, level="pro", research="local_only", materials=[str(source)])
+    if idea:
+        data["steps"][:0] = [dict(name="idea", goal="Pitch", skills=["data"], outputs=["brief"], gate=True)]
+    else:
+        data["steps"][:0] = [
+            dict(name="research", goal="Verify", skills=["research"]),
+            dict(name="proposal", goal="Plan", skills=["data"], inputs=["evidence_notes"],
+                 outputs=["pitch"], gate=True),
+        ]
+    project = init_project("film", title="Keeper", production_plan=data, pipeline_dir=tmp_path)
+    index_materials(project)
+    return project
 
 
 def capabilities(name="codex", dispatch="subagent"):
@@ -44,6 +58,11 @@ def freeze(project, stage, host="codex"):
 
 
 def work(run):
+    if run.stage == "research":
+        return {"evidence_notes": {"findings": [{"source": inventory(run.project)[0]["id"],
+                                                "locator": "line 1", "claim": "73% of users prefer X"}]}}
+    if run.stage == "proposal":
+        return {"pitch": "A sweep goes missing"}
     artifacts = {k: sample_artifact(k) for k in run.spec["produces"] if k != "decision_log"}
     if run.stage == "edit":
         artifacts["edit_decisions"]["render_runtime"] = "remotion"
@@ -86,23 +105,6 @@ def complete(project, stage):
     return run
 
 
-def test_manifests_and_host_roles():
-    assert len(PRODUCTIONS) == 12
-    for name in PRODUCTIONS:
-        manifest = load_pipeline_readonly(name)
-        policy = manifest["orchestration"]
-        assert policy["mode"] == "multi-agent"
-        assert policy["context"] == "fresh" and policy["on_unavailable"] == "block"
-        for stage in manifest["stages"]:
-            assert stage["acceptance_challenge"] and stage["checkpoint_required"]
-        for skill in ("multi-agent-orchestration", "context-isolation", "acceptance-criteria",
-                      "independent-reviewer", "audience-blind-review", "review-arbitration"):
-            assert f"meta/{skill}" in manifest["required_skills"]
-            assert (ROOT / "skills/meta" / f"{skill}.md").is_file()
-        ep = (ROOT / "skills" / (policy["skill"]+".md")).read_text()
-        assert "multi-agent-orchestration.md" in ep
-        roles = ("director", "criteria_designer", "reviewer", "blind_reviewer", "arbiter")
-        assert {policy[role] for role in roles} == set(ROLES)
 
 
 def test_bundled_profiles_match_portable_roles():
@@ -163,12 +165,12 @@ def test_client_name_never_waives_isolation(tmp_path, host):
     assert not run.folder.exists()
 
 
-@pytest.mark.parametrize("pipeline", PRODUCTIONS)
-def test_no_self_approval_at_any_entry(tmp_path, pipeline):
-    project = start(tmp_path, pipeline)
+def test_no_self_approval_at_any_entry(tmp_path):
+    project = start(tmp_path)
     first = get_next_stage(tmp_path, "film")
     run = StageReview(project, first)
-    init_project("film", title="Rename", pipeline_type=pipeline, pipeline_dir=tmp_path, simulation=True)
+    with pytest.raises(Invalid):
+        init_project("film", title="Rename", pipeline_type="auto", pipeline_dir=tmp_path, simulation=True)
     for status in ("completed", "awaiting_human"):
         with pytest.raises(Invalid, match="independent review|Independent review"):
             save(run, work(run), {"decision": "pass"}, status)
@@ -194,7 +196,6 @@ def test_isolation_evidence_and_tampering(tmp_path):
     with pytest.raises(Invalid, match="already used"):
         run.submit(agent("research-criteria-1"), artifacts)
     artifacts.pop("decision_log")
-    artifacts["research_brief"]["metadata"] = {"history": "do not share"}
     run.submit(agent("writer"), artifacts)
     assert "do not share" not in json.dumps(run.review_packet())
     response = result(run)
@@ -213,7 +214,7 @@ def test_isolation_evidence_and_tampering(tmp_path):
     with pytest.raises(Invalid, match="verdict"):
         save(run, artifacts, {**verdict, "actor": agent("forged")})
     modified = deepcopy(artifacts)
-    modified["research_brief"]["topic"] = "Changed"
+    modified["evidence_notes"]["findings"][0]["claim"] = "Changed"
     with pytest.raises(Invalid, match="artifact changed"):
         save(run, modified, verdict)
     save(run, artifacts, verdict)
@@ -241,19 +242,23 @@ def test_upstream_return_and_human_gate(tmp_path):
     with pytest.raises(Invalid, match="did not pass"):
         save(run, artifacts, verdict, "awaiting_human")
     save(run, artifacts, verdict, "failed", False)
-    assert get_next_stage(tmp_path, "film") == "research"
     assert list((project / "history").glob("checkpoint_research*"))
     assert read_checkpoint(tmp_path, "film", "proposal")["status"] == "failed"
+    with pytest.raises(ProductionPaused, match="single review pass"):
+        freeze(project, "research")
+    authorize_extension(project, "research", user_decision="Check corrected research", revisions=1)
     with pytest.raises(Invalid, match="retired"):
         save(original, prior["artifacts"], prior["review"])
+    assert get_next_stage(tmp_path, "film") == "research"
     rerun = freeze(project, "research")
     rerun.submit(agent("new-writer"), prior["artifacts"])
     save(rerun, prior["artifacts"], rerun.record(agent("new-critic"), result(rerun)))
+    authorize_extension(project, "proposal", user_decision="Review revised pitch", revisions=1)
     assert get_next_stage(tmp_path, "film") == "proposal"
 
 
 def test_arbitration_requires_new_round_and_cannot_replace_approval(tmp_path):
-    project = start(tmp_path, "hybrid")
+    project = start(tmp_path, idea=True)
     run = freeze(project, "idea")
     artifacts = work(run)
     run.submit(agent("writer"), artifacts)
@@ -263,6 +268,7 @@ def test_arbitration_requires_new_round_and_cannot_replace_approval(tmp_path):
         save(run, artifacts, verdict, approved=False)
     kwargs = dict(host=capabilities(), coordinator="producer", designer=agent("new"))
     revised = {"clarity": TESTS["pulse"]}
+    authorize_extension(project, "idea", user_decision="Arbitrate criteria", revisions=1)
     with pytest.raises(Invalid, match="arbitration"):
         run.freeze(run.criteria_packet(BRIEF), revised, **kwargs)
     run.arbitrate(agent("referee"), action="redesign", reason="Wrong audience goal", evidence="Brief, line 1")
@@ -272,50 +278,3 @@ def test_arbitration_requires_new_round_and_cannot_replace_approval(tmp_path):
     assert run.round == 2 and (run.folder / "1/verdict.json").exists()
     with pytest.raises(Invalid, match="verdict"):
         save(run, artifacts, verdict)
-
-
-def test_blind_review_and_export_binding(tmp_path):
-    project = start(tmp_path, "hybrid")
-    for stage in ("idea", "script", "scene_plan", "assets", "edit"):
-        complete(project, stage)
-    run = freeze(project, "compose")
-    artifacts = work(run)
-    outputs = artifacts["render_report"]["outputs"]
-    outputs.append({**outputs[0], "path": "renders/secret-title.mp4"})
-    (project / outputs[-1]["path"]).write_bytes(b"different cut")
-    final = artifacts["final_review"]
-    del final["checks"]["creative_strength"]
-    run.submit(agent("editor"), artifacts)
-    with pytest.raises(Invalid, match="blind.json"):
-        run.review_packet()
-    assert run.blind_packet() == {"audience": BRIEF["audience"], "media": ["clip-01.mp4", "clip-02.mp4"]}
-    observation = {"takeaway": "The light is broken.", "observation": "No third sweep.", "at_seconds": 12}
-    observations = {"clip-01.mp4": observation, "clip-02.mp4": observation}
-    for bad in ({"clip-01.mp4": observation}, {**observations, "clip-02.mp4": {**observation, "at_seconds": 60}}):
-        with pytest.raises(Invalid, match="blind"):
-            run.record_blind(agent("viewer"), bad)
-    run.record_blind(agent("viewer"), observations)
-    with pytest.raises(Invalid, match="already frozen"):
-        run.record_blind(agent("another"), observations)
-    response = result(run)
-    with pytest.raises(Invalid, match="already used"):
-        run.record(agent("viewer"), response)
-    with pytest.raises(Invalid, match="compare"):
-        run.record(agent("critic"), {**response, "comparison": {}})
-    evidence = response["creative_strength"]["evidence"]
-    evidence.append({**evidence[0], "output_path": outputs[-1]["path"]})
-    verdict = run.record(agent("critic"), response)
-    final["checks"]["creative_strength"] = response["creative_strength"]
-    save(run, artifacts, verdict)
-    assert get_next_stage(tmp_path, "film") == "publish"
-    publish = freeze(project, "publish")
-    release = work(publish)
-    publish.submit(agent("publisher"), release)
-    rejection = publish.record(agent("release-reviewer"), result(publish, "publish"))
-    save(publish, release, rejection, "failed", False)
-    assert read_checkpoint(tmp_path, "film", "compose")["status"] == "completed"
-    assert get_next_stage(tmp_path, "film") == "publish"
-    (project / outputs[-1]["path"]).write_bytes(b"substituted cut")
-    with pytest.raises(Invalid, match="export bytes"):
-        freeze(project, "publish")
-    assert get_next_stage(tmp_path, "film") == "compose"

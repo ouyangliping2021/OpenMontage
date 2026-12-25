@@ -15,7 +15,7 @@ from lib.material_inventory import (
     describe, excerpt, index_materials, inspection_packet, inventory, material_summary, set_role, transcribe,
 )
 from lib.paths import PROJECTS_DIR
-from lib.production_plan import DYNAMIC, Plan, catalog, load_plan, step_for
+from lib.production_plan import Plan, catalog, load_plan, step_for
 from lib.production_policy import preflight_plan, project_scope
 from lib.techniques import available, choices
 
@@ -49,39 +49,39 @@ def next_action(project: Path) -> dict:
     for key in ("craft", "operations", "artwork"):
         if spec.get(key):
             result[key] = spec[key]
-    if marker.get("plan_id") or marker.get("enforce_limits"):
-        result["usage"] = status(project, stage)
-    if pipeline in DYNAMIC:
-        plan = load_plan(project)
-        result.update(mode=plan.mode, level=plan.level)
-        if plan.visual_process and stage in {plan.visual_stage, "compose"}:
-            from lib.visual_workflow import status as visual_status
-            result["visual"] = visual_status(project, plan)
-            if plan.directed and stage == plan.visual_stage:
-                from lib.visual_workflow import director_task
-                result["director"] = director_task(project, plan)
+    result["usage"] = status(project, stage)
+    plan = load_plan(project)
+    result.update(mode=plan.mode, level=plan.level)
+    from lib.reference import handoff
+    result.update(handoff(project, plan, next(s for s in plan.steps if s.name == stage)))
+    if plan.visual_process and stage in {plan.visual_stage, "compose"}:
+        from lib.visual_workflow import status as visual_status
+        result["visual"] = visual_status(project, plan)
+        if plan.directed and stage == plan.visual_stage:
+            from lib.visual_workflow import director_task
+            result["director"] = director_task(project, plan)
+    if stage == "compose":
+        result["final_review"] = plan.final_review
+    if plan.single_pass:
+        result["review_policy"] = "single_pass"
+    result["core_strength"] = plan.core_strength
+    result["permissions"] = plan.permissions.model_dump()
+    result["skill_contracts"] = spec["skill_contracts"]
+    result["research"] = plan.research
+    result["method"] = plan.method
+    result["runtime"] = plan.runtime
+    result["audience"] = plan.audience
+    result["success_test"] = plan.success_test
+    from lib.visual_review import visual_tests
+    if not plan.final_review:
         if stage == "compose":
-            result["final_review"] = plan.final_review
-        if plan.single_pass:
-            result["review_policy"] = "single_pass"
-        result["core_strength"] = plan.core_strength
-        result["permissions"] = plan.permissions.model_dump()
-        result["skill_contracts"] = spec["skill_contracts"]
-        result["research"] = plan.research
-        result["method"] = plan.method
-        result["runtime"] = plan.runtime
-        result["audience"] = plan.audience
-        result["success_test"] = plan.success_test
-        from lib.visual_review import visual_tests
-        if not plan.final_review:
-            if stage == "compose":
-                result["review_policy"] = "local_delivery" if plan.local_delivery else "blind_only"
-            if plan.visual_direction:
-                result["visual_direction"] = plan.visual_direction.model_dump()
-        elif checks := visual_tests(plan):
-            result["visual_tests"] = checks
+            result["review_policy"] = "local_delivery" if plan.local_delivery else "blind_only"
+        if plan.visual_direction:
+            result["visual_direction"] = plan.visual_direction.model_dump()
+    elif checks := visual_tests(plan):
+        result["visual_tests"] = checks
     if (project / "materials.json").exists():
-        result["materials"] = material_summary(project, plan if pipeline in DYNAMIC else None)
+        result["materials"] = material_summary(project, plan)
         if stage == "compose" and result["materials"]["gaps"] and action in {"start", "revise"}:
             result["action"] = "review_materials"
     return result
@@ -137,6 +137,11 @@ def run(args):
     if Path(args.project).name != args.project or args.project in {"", ".", ".."}:
         raise ValueError("Expected a project ID")
     project = PROJECTS_DIR / args.project
+    if args.command != "init" and (project / "project.json").exists():
+        load_plan(project)
+    if args.command == "reference":
+        from lib.reference import analyze
+        return analyze(project, args.source, depth=args.depth, save=args.save)
     if args.command == "revideo":
         from lib.revideo_render import run_stage
         return run_stage(project, args.mode, audio=args.audio, fps=args.fps)
@@ -166,14 +171,11 @@ def run(args):
         return {"segments": transcribe(project, args.identity, args.model)}
     if args.command == "init":
         from lib.intake import Intake
-        if args.intake and not args.plan:
-            raise ValueError("Intake binding requires an Auto or Direct plan")
         if args.intake:
             plan = Intake.model_validate(_read(args.intake)).apply(_read(args.plan))
         else:
-            plan = Plan.model_validate(_read(args.plan)) if args.plan else None
-        project = init_project(args.project, title=args.title or args.project, production_plan=plan,
-                               pipeline_type=args.pipeline)
+            plan = Plan.model_validate(_read(args.plan))
+        project = init_project(args.project, title=args.title or args.project, production_plan=plan)
         if plan and (plan.materials or (project / "materials.json").exists()):
             index_materials(project)
         return next_action(project)
@@ -239,6 +241,11 @@ def main():
     for name in ("check", "probe", "intake"):
         sub.add_parser(name).add_argument("path")
     from lib.visual_workflow import PHASES
+    reference = sub.add_parser("reference", help="Analyze an authorized reference video in the active step")
+    reference.add_argument("project")
+    reference.add_argument("source", help="Local video path or permitted URL")
+    reference.add_argument("--depth", choices=("standard", "deep"), default="standard")
+    reference.add_argument("--save", action="store_true", help="Save local analysis, respecting human gates")
     revideo = sub.add_parser("revideo", help="Render approved local Revideo studies or exports")
     revideo.add_argument("project")
     revideo.add_argument("mode", choices=("stills", "bind", "preview", "master", "final"))
@@ -258,10 +265,8 @@ def main():
     init.add_argument("project")
     init.add_argument("--title")
     init.add_argument("--intake", help="Bind resolved answers and reject conflicting plan terms")
-    source = init.add_mutually_exclusive_group(required=True)
-    source.add_argument("--plan", help="YAML or JSON path, or - for standard input")
-    source.add_argument("--pipeline", help="Existing fixed pipeline name")
-    scan = sub.add_parser("scan", help="Inspect designated folders before planning or in fixed mode")
+    init.add_argument("--plan", required=True, help="YAML or JSON path, or - for standard input")
+    scan = sub.add_parser("scan", help="Inspect designated folders before planning")
     scan.add_argument("project")
     scan.add_argument("roots", nargs="+")
     for name in ("inspect", "describe", "decide", "transcribe"):

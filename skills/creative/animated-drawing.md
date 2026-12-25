@@ -1,6 +1,6 @@
 # Animated Drawing — animate a supplied drawing/photo with real mocap
 
-> Auto / Direct. Apply drawing technique only within the current assignment. Standalone commands never exempt a production from review.
+> Auto. Apply drawing technique only within the current assignment. Standalone commands never exempt a production from review.
 
 > Command: `/animated-drawing` · **Path A (raster).** Sibling: `/ink-art` (vector, from scratch).
 > Tool: Meta open-source **AnimatedDrawings** (github.com/facebookresearch/AnimatedDrawings — code MIT, repo archived 2025).

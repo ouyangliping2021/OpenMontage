@@ -7,8 +7,8 @@ Use the project CLI from the repository root. Keep the same project ID.
 ## Before planning
 
 1. For a mixed folder, run `python -m lib.production scan ID /path/to/folder`.
-   Pass multiple paths as separate arguments. This also works with fixed projects.
-   In Auto and Direct, list those roots in `materials`. Initialization indexes
+   Pass multiple paths as separate arguments.
+   In Auto, list those roots in `materials`. Initialization indexes
    them automatically. Paths resolve from the current working directory. After
    initialization the approved roots are frozen. Avoid the workspace root.
 2. Read the short counts first. Use `python -m lib.production materials ID --role pending --limit 10`

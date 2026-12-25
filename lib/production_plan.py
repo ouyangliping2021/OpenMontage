@@ -1,7 +1,7 @@
 """Compile a host-authored plan into project-local stage contracts.
 
 No model calls or task scheduler. Stage order is the approved execution order.
-Only declared inputs cross a handoff. Fixed manifests stay globally cacheable.
+Only declared inputs cross a handoff.
 """
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ from lib.operation_contracts import local_only
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Name = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
-DYNAMIC = {"auto", "direct"}
 PLAN = "production_plan.json"
 DESIGN = ("scene_design", "illustration", "spatial_layout", "staging")
 CREATION = frozenset({
@@ -107,7 +106,7 @@ class VisualDirection(Contract):
 
 class Plan(Contract):
     version: Literal["1.0", "1.1", "1.2", "1.3", "1.4", "1.5"] = "1.5"
-    mode: Literal["auto", "direct"] = "auto"
+    mode: Literal["auto"] = "auto"
     level: Literal["standard", "pro"] = "standard"
     request: Text
     intent: Text
@@ -138,8 +137,6 @@ class Plan(Contract):
         ids = [s.name for s in self.steps]
         if len(ids) != len(set(ids)) or ids[-1] != "compose" or "publish" in ids:
             raise ValueError("Unique ordered steps ending with compose are required. Release is separate.")
-        if self.mode == "direct" and len(ids) != 1:
-            raise ValueError("Direct uses a single compose step")
         self._resolve_reviews()
         if self.research == "none" and "research" in ids:
             raise ValueError("Remove research when mode is none")
@@ -277,12 +274,12 @@ class Plan(Contract):
 
     @property
     def single_pass(self):
-        return self.version in {"1.3", "1.4", "1.5"} or (self.mode == "auto" and self.version != "1.0")
+        return self.version != "1.0"
 
     @property
     def code_film(self):
         skills = {k for s in self.steps for k in s.skills}
-        return self.mode == "auto" and self.permissions.allow_code_animation and (
+        return self.permissions.allow_code_animation and (
             self.method in {"code_only", "code_with_assets"}
             or self.runtime in {"revideo", "remotion", "hyperframes"}
             or bool(skills.intersection(CREATION - {"images", "video", "render_study"}))
@@ -310,7 +307,7 @@ class Plan(Contract):
 
     @property
     def authored(self):
-        return self.visual_process or self.mode == "auto" and self.version != "1.0" and (
+        return self.visual_process or self.version != "1.0" and (
             self.method in {"code_only", "code_with_assets", "generative"}
             or any(CREATION.intersection(s.skills) for s in self.steps)
         )
@@ -388,7 +385,7 @@ class _LegacyPlan(Plan):
     level: Literal["lite", "standard", "pro"] = "standard"
 
     def _resolve_reviews(self):
-        self.final_review = not (self.version == "1.2" and self.mode == "auto")
+        self.final_review = self.version != "1.2"
         if not self.final_review:
             self.blind_review = False
         elif self.blind_review is None:
@@ -413,10 +410,10 @@ def load_plan(project: Path) -> Plan:
 
 
 def manifest_for(project: Path, pipeline: str) -> dict:
-    if pipeline in DYNAMIC:
-        return load_plan(project).manifest()
-    from lib.pipeline_loader import load_pipeline_readonly
-    return load_pipeline_readonly(pipeline)
+    if pipeline != "auto":
+        from lib.checkpoint import CheckpointValidationError
+        raise CheckpointValidationError("Only Auto projects are supported")
+    return load_plan(project).manifest()
 
 
 def step_for(project: Path, pipeline: str, name: str) -> dict:

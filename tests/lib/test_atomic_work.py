@@ -10,7 +10,6 @@ import yaml
 from lib.checkpoint import CheckpointValidationError, init_project, write_checkpoint
 from lib.execution_limits import ProductionPaused, authorize_extension
 from lib.operation_contracts import contract, operation, operation_map
-from lib.pipeline_loader import list_pipelines, load_pipeline_readonly
 from lib.production import execute_tool, next_action
 from lib.production_plan import Plan, catalog
 from lib.production_policy import PolicyDenied, preflight_plan
@@ -21,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def plan(skills, operations, **overrides):
-    data = yaml.safe_load((ROOT / "examples/production/direct.yaml").read_text())
+    data = yaml.safe_load((ROOT / "examples/production/trim.yaml").read_text())
     data["steps"][0].update(skills=skills, tools=list(operations), operations=operations)
     data.update(overrides)
     return Plan.model_validate(data)
@@ -76,12 +75,6 @@ def test_each_skill_has_a_standalone_task_and_rejects_missing_output():
         assert packet["contract"]["revise"] and packet["contract"]["verify"]
         with pytest.raises(ValueError):
             validate_skill(name, {})
-    assigned = set()
-    for p in set(list_pipelines()) - {"framework-smoke"}:
-        for spec in load_pipeline_readonly(p)["stages"]:
-            assert set(spec["craft"]) <= catalog().keys()
-            assigned.update(spec["craft"])
-    assert {k for k, v in catalog().items() if v["skill"].startswith("craft/")} <= assigned
 
 
 def test_plans_fail_closed():
@@ -257,8 +250,12 @@ def test_search_cannot_download_or_inherit_another_step_permission(tmp_path, mon
     assert len(calls) == 1
 
 
-def test_fixed_pipeline_exposes_only_its_stage_craft(tmp_path):
-    project = init_project("talk", title="Talk", pipeline_type="talking-head", pipeline_dir=tmp_path)
+def test_auto_exposes_only_selected_stage_craft(tmp_path):
+    data = plan(["compose"], {}).model_dump()
+    data["steps"].insert(0, dict(name="idea", goal="Review the interview", gate=True,
+                                 skills=["understand", "audience_hook"], outputs=["pitch"],
+                                 techniques={"understand": "interview_diagnosis"}))
+    project = init_project("talk", title="Talk", production_plan=data, pipeline_dir=tmp_path)
     write_checkpoint(tmp_path, project.name, "idea", "in_progress", {})
     assert "audience_hook" in next_action(project)["craft"]
     assert next_action(project)["techniques"]["understand"] == "interview_diagnosis"
@@ -328,8 +325,7 @@ def test_failed_tool_cannot_be_replaced_by_manual_result(tmp_path):
 def test_each_pipeline_technique_is_independent_and_only_extends_its_skill():
     from lib.techniques import choices, index
 
-    techniques, by_guide = index()
-    assert len(by_guide) == len(list((ROOT / "skills/pipelines").glob("*/*.md"))) >= 103
+    techniques = index()
     assert len(techniques) >= 140
     for name, item in techniques.items():
         key = item["skill"]
@@ -339,13 +335,11 @@ def test_each_pipeline_technique_is_independent_and_only_extends_its_skill():
         assert item["reject_when"].lower() in packet["contract"]["verify"].lower()
         assert "pipelines/" not in str(packet)
         assert "technique" not in skill_packet(key, inputs)
-    for pipeline in set(list_pipelines()) - {"framework-smoke"}:
-        for stage in load_pipeline_readonly(pipeline)["stages"]:
-            assert choices(stage) == by_guide[stage["skill"]]
-            assert set(choices(stage)) <= set(stage["craft"])
+        assert choices({"techniques": {key: name}}) == {key: name}
+    assert choices({}) == {}
 
 
-@pytest.mark.parametrize("mode", ["auto", "direct"])
+@pytest.mark.parametrize("mode", ["auto"])
 def test_frozen_technique_is_in_review_and_cannot_be_swapped(tmp_path, mode):
     data = plan(["shot_selection"], {}, mode=mode).model_dump()
     step = data["steps"][0]

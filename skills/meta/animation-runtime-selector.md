@@ -6,7 +6,7 @@
 > replace the browser and React entry instructions below.
 
 
-> Auto / Direct. Use the locked plan runtime. If choosing before initialization, compare eligible runtimes and store the choice in the plan. Omit fixed proposal artifacts and director lookups.
+> Auto. Use the locked plan runtime. If choosing before initialization, compare eligible runtimes and store the choice in the plan. Omit fixed proposal artifacts and director lookups.
 
 Meta-skill that answers two questions:
 

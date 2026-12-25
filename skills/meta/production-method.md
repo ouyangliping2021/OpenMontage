@@ -24,7 +24,7 @@ Check runtime availability without probing disallowed network services. When
 online checks are permitted, `video_compose.get_info()["render_engines"]`
 reports which engines are installed.
 For `video_compose.render`, supply the approved `edit_decisions.render_runtime`.
-An Auto or Direct project can inherit it from the frozen plan. For simple
+An Auto project can inherit it from the frozen plan. For simple
 FFmpeg cuts use `source` file paths and in/out seconds. Supply an asset manifest
 for asset IDs. Preserve any approved visual family and delivery promise.
 Template renders require a `renderer_family`. Encoding, overlays and subtitle

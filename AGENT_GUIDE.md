@@ -10,15 +10,13 @@ Report inherited producer history as contamination. Only the host writes checkpo
 For supplied files use [material intake](skills/meta/materials.md) before
 choosing a method. Run `scan`, inspect content, record grounded descriptions
 and compare role coverage with the brief. Only cleared media may enter an
-export. Backlot usage decisions apply to all modes.
+export. Backlot usage decisions apply to all steps.
 
 1. Resume from the existing project marker with `python -m lib.production status ID`.
    Keep its mode, permissions, approvals and artifacts. Never convert it implicitly.
-2. For a new project, default to **Auto**. The host composes a short ordered plan
-   around the viewer outcome. **Direct** is one delivery step for a precise task
-   such as a trim or an existing export. **Pipeline** uses one of the 12 fixed
-   manifests only when selected. For that mode follow [PIPELINE_GUIDE.md](PIPELINE_GUIDE.md).
-   Never require a genre selection. No pipeline is needed for a standalone tool question.
+2. Use **Auto**. Compose a short ordered plan around the viewer outcome.
+   For simple edits a single compose step is sufficient. Keep existing projects
+   from other modes on their original branch.
 3. For exploratory first contact use [onboarding](skills/meta/onboarding.md).
    Before planning use [creative intake](skills/meta/creative-intake.md). For
    consequential gaps run `python -m lib.production intake BRIEF.yaml`, invoke the
@@ -27,6 +25,7 @@ export. Backlot usage decisions apply to all modes.
    materials first. Infer reversible details and label assumptions. Ask only when
    the answer changes the audience, outcome, rights, method, risk or spend.
    A reference video goes to [reference analysis](skills/meta/video-reference-analyst.md).
+   Use the [Auto reference plan](examples/production/reference.yaml) to hand timed shots and color evidence to the director.
 4. Decide what viewers should notice, compare plausible treatments when useful,
    then express one core strength and an observable success test. Apply
    [taste direction](skills/meta/taste-direction.md) when art direction matters.
@@ -48,12 +47,12 @@ Keep their craft and quality requirements, including motion, framing, sound,
 continuity, rights and actual playback where relevant. A tool or guide cannot
 add a stage, select a provider, reopen an approved choice or grant permissions.
 Return any conflict to the coordinator with the specific missing input or decision.
-For Auto and Direct, the current step alone defines inputs, outputs, gates,
+For Auto, the current step alone defines inputs, outputs, gates,
 permissions and review. Use skill contracts for technique and checks. Ignore
 any fixed proposal, director, research, publishing or stage prerequisites in
 examples. Never import a pipeline director into a dynamic project.
 Use `python -m lib.production catalog --skill ID` for one contract and its available
-techniques. To reuse a specific method in Auto or Direct, set `techniques` on
+techniques. To reuse a specific method in Auto, set `techniques` on
 that step, for example `techniques: {shot_selection: archive_match}`. Only the
 selected method and its rejection condition enter the assignment. For standalone
 work use `python -m lib.production packet SKILL INPUT.yaml --technique NAME`.
@@ -87,14 +86,14 @@ See [production methods](skills/meta/production-method.md).
 
 ## Reviewer Protocol
 
-New Auto and Direct plans default to Standard. Leave `blind_review` and
+New Auto plans default to Standard. Leave `blind_review` and
 `final_review` off unless requested. Pro requires both. Honor the compiled
 compose policy. For `local`, the host inspects playback, fixes defects and
 saves the render report. For `blind`, collect only the anonymous viewer's
 observations and save the viewing receipt. Never create a substitute reviewer
 task or verdict. Preserve explicit human gates.
 
-For Auto 1.1+ and Direct 1.3+ follow the single-pass reservations in
+For Auto 1.1+ follow the single-pass reservations in
 [adaptive production](skills/meta/adaptive-production.md#costs-and-stops).
 For `artwork.per_scene`, honor `artwork.role`. Preparation allows still studies only.
 Start `artwork.stage` (compose on legacy films). Pass the generated director

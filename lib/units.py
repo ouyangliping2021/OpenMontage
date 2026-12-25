@@ -16,9 +16,9 @@ from pydantic import Field, TypeAdapter
 from lib.file_digest import fingerprint
 from lib.checkpoint import CheckpointValidationError, get_next_stage
 from lib.techniques import choices, resolve
-from lib.execution_limits import ProductionPaused, _entries, _event, _journal, _limits, check_start, single_pass
+from lib.execution_limits import ProductionPaused, _entries, _event, _journal, check_start
 from lib.operation_contracts import contract, operation as resolve_operation, validate, validate_result
-from lib.production_plan import Contract, Name, Text, catalog, digest, skill_contract, step_for
+from lib.production_plan import Contract, Name, Text, catalog, digest, load_plan, skill_contract, step_for
 
 
 class Request(Contract):
@@ -172,12 +172,12 @@ def check_units(project, stage):
 
 
 def _active(project):
-    marker = json.loads((project / "project.json").read_text())
+    plan = load_plan(project)
     stage = get_next_stage(project.parent, project.name)
     cp = project / f"checkpoint_{stage}.json"
     if not stage or not cp.is_file() or json.loads(cp.read_text())["status"] != "in_progress":
         raise ValueError("Start the current step before working on units")
-    return marker, stage, step_for(project, marker["pipeline_type"], stage)
+    return plan, stage, step_for(project, plan.mode, stage)
 
 
 def _resolve(value, parents, rows):
@@ -203,9 +203,9 @@ def _resolve(value, parents, rows):
 def start(project, request):
     from lib.production import execute_tool
     req = Request.model_validate(request)
-    marker, stage, spec = _active(project)
+    plan, stage, spec = _active(project)
     check_start(project, stage)
-    limit = _limits(project, marker).max_revisions
+    limit = plan.limits.max_revisions
     if bool(req.skill) == bool(req.tool) or (req.skill and req.operation):
         raise ValueError("Name one skill or one tool operation")
     if req.skill and req.skill not in spec.get("craft", []):
@@ -228,7 +228,7 @@ def start(project, request):
             raise ValueError("New ID or explicit retry of the current revision required")
         if old:
             extra = sum(g.get("revisions", 0) for g in _entries(db, "grant") if g["stage"] == stage)
-            if old.get("reviewer") and single_pass(project, marker, unit=True) and old.get("grants", 0) >= extra:
+            if old.get("reviewer") and plan.single_pass and old.get("grants", 0) >= extra:
                 raise ProductionPaused(f"Single review pass used for {req.unit}")
             limit += extra
             if old["revision"] > limit:

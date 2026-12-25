@@ -1,6 +1,6 @@
 # Screen Recording Pipeline
 
-> Auto / Direct. Capture only authorized content. Use the assigned output and ignore talking-head workflow references.
+> Auto. Capture only authorized content. Use the assigned output and ignore talking-head workflow references.
 
 > Sources: OBS Studio documentation, Loom production guidelines, Fireship production
 > methodology, Kevin Powell CSS tutorial techniques, Theo Browne dev content guides

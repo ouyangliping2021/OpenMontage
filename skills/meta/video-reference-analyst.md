@@ -1,6 +1,6 @@
 # Video Reference Analyst — Meta Skill
 
-> Auto / Direct. Return a concise reference analysis to the coordinator. For supplied footage use the materials guide. Do not start a pipeline, web search or proposal implicitly.
+> Auto. Return a concise reference analysis to the coordinator. For supplied footage use the materials guide. Do not start a pipeline, web search or proposal implicitly.
 
 ## When to Use
 
@@ -16,6 +16,10 @@ the analysis when that is the assignment. The remaining sections are techniques
 for the coordinator to use only when the brief or a declared step needs them.
 Honor the approved method, limits, tools and gates. A reference grants no rights
 to download, upload, reuse, generate media or spend money.
+
+## Auto handoff
+
+Use the [reference plan](../../examples/production/reference.yaml) and [reference workflow](../../docs/reference.md). Declare `video_analysis_brief` as an output and an input to the relevant creative steps. Start the step before `python -m lib.production reference ID SOURCE`. Add `--save` for a local analysis-only result. Check the observed keyframes and missing evidence. The handoff includes bounded timing and palette data. Translate these into original scenes, action beats and camera choices.
 
 ## Detection Signals
 

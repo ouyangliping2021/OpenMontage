@@ -1,6 +1,6 @@
 # Stock Sourcing Usage for OpenMontage
 
-> Auto / Direct. Keep source, rights and attribution in the assigned output. The manifest below is optional. Retrieve only when stock and the relevant tools are authorized.
+> Auto. Keep source, rights and attribution in the assigned output. The manifest below is optional. Retrieve only when stock and the relevant tools are authorized.
 
 > How to use the stock image and video tools effectively — query construction,
 > provider selection, license awareness, and integration with the asset pipeline.

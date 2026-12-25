@@ -1,6 +1,6 @@
 # Creative strategy and review
 
-> For Auto and Direct, record the chosen strength and observable test in
+> For Auto, record the chosen strength and observable test in
 > the [plan](adaptive-production.md). Compare treatments only where useful.
 > Skip fixed artifacts and proposal counts. Use the plan’s actual step names
 > when routing failures. Keep the same evidence standard at delivery.
@@ -34,7 +34,7 @@ agent's verdict. Follow the active plan, preflight, budget, decision log and hum
 
 ## Record the strategy
 
-State the tradeoff, recommendation and test. In Auto and Direct, use the
+State the tradeoff, recommendation and test. In Auto, use the
 approved plan's `core_strength` and `success_test`. Preserve that test even
 for a precise edit, such as whether a reaction remains visible after a trim.
 
@@ -114,10 +114,7 @@ For example, if the edit cuts too early:
 Ask whether perfect execution of this treatment would deliver the intended
 benefit. Choose a route from evidence, never from the cost already sunk.
 
-Use only real steps from the current assignment for `return_to`. In Direct the
-only target is `compose`. If a change would invalidate the frozen plan, pause
-for a new decision and preserve the original. For a fixed workflow use its
-assigned planning gate for a change of strategy.
+Use only real steps from the current assignment for `return_to`. If a change invalidates the frozen plan, pause for a new decision and preserve the original.
 
 | Verdict | Action |
 | --- | --- |

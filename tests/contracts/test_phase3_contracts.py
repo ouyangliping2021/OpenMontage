@@ -1,8 +1,4 @@
-"""Phase 3 contract tests — instruction-driven architecture.
-
-Tests the new tools (TTS, music gen), pipeline manifests, style playbooks,
-stage director skills, meta skills, and the animated-explainer pipeline.
-"""
+"""Contracts for media tools, registered skills, playbooks and composition."""
 
 import sys
 import builtins
@@ -18,17 +14,7 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from lib.pipeline_loader import (
-    load_pipeline,
-    get_stage_order,
-    get_required_tools,
-    get_stage_skill,
-    get_stage_review_focus,
-    list_pipelines,
-)
-from lib.checkpoint import STAGES
-from schemas.artifacts import list_schemas
-from styles.playbook_loader import load_playbook, list_playbooks, validate_playbook
+from styles.playbook_loader import load_playbook, list_playbooks
 from tools.base_tool import ToolTier, ToolStatus
 from tools.audio.music_gen import MusicGen
 from tools.tool_registry import ToolRegistry
@@ -733,61 +719,6 @@ class TestCapabilityMetadata:
 # ---- Animated Explainer Pipeline ----
 
 
-class TestAnimatedExplainerManifest:
-    def test_loads(self):
-        manifest = load_pipeline("animated-explainer")
-        assert manifest["name"] == "animated-explainer"
-        assert manifest["version"] == "2.0"
-
-    def test_all_stages_present(self):
-        manifest = load_pipeline("animated-explainer")
-        stage_names = get_stage_order(manifest)
-        expected = [
-            "research",
-            "proposal",
-            "script",
-            "scene_plan",
-            "assets",
-            "edit",
-            "compose",
-            "publish",
-        ]
-        assert stage_names == expected
-
-    def test_every_stage_has_skill(self):
-        manifest = load_pipeline("animated-explainer")
-        for stage in manifest["stages"]:
-            assert "skill" in stage, f"Stage {stage['name']} missing skill"
-            skill = get_stage_skill(manifest, stage["name"])
-            assert skill is not None
-            assert skill.startswith("pipelines/explainer/")
-
-    def test_every_stage_has_review_focus(self):
-        manifest = load_pipeline("animated-explainer")
-        for stage in manifest["stages"]:
-            focus = get_stage_review_focus(manifest, stage["name"])
-            assert (
-                len(focus) >= 3
-            ), f"Stage {stage['name']} needs more review focus items"
-
-    def test_required_tools_complete(self):
-        manifest = load_pipeline("animated-explainer")
-        tools = get_required_tools(manifest)
-        expected = {"tts_selector", "image_selector", "video_compose", "audio_mixer"}
-        for t in expected:
-            assert t in tools, f"Missing required tool: {t}"
-
-    def test_creative_stages_require_human_approval(self):
-        manifest = load_pipeline("animated-explainer")
-        approval_stages = {"proposal", "script", "scene_plan", "publish"}
-        for stage in manifest["stages"]:
-            if stage["name"] in approval_stages:
-                assert (
-                    stage.get("human_approval_default") is True
-                ), f"Stage {stage['name']} should require human approval"
-
-    def test_listed(self):
-        assert "animated-explainer" in list_pipelines()
 
 
 # ---- Style Playbooks ----
@@ -841,41 +772,12 @@ class TestStylePlaybooks:
         assert "min_scene_hold_seconds" in pacing
         assert "max_scene_hold_seconds" in pacing
 
-    def test_compatible_with_manifest(self):
-        manifest = load_pipeline("animated-explainer")
-        available = list_playbooks()
-        compat = manifest.get("compatible_playbooks", {})
-        # compatible_playbooks is a dict with recommended/also_works lists
-        playbook_names = compat.get("recommended", []) + compat.get("also_works", [])
-        for name in playbook_names:
-            assert (
-                name in available
-            ), f"Manifest references unavailable playbook: {name}"
-
-
 # ---- Skills Existence ----
 
 
 class TestSkillsExist:
     SKILLS_DIR = PROJECT_ROOT / "skills"
 
-    @pytest.mark.parametrize(
-        "skill_path",
-        [
-            "pipelines/explainer/idea-director.md",
-            "pipelines/explainer/script-director.md",
-            "pipelines/explainer/scene-director.md",
-            "pipelines/explainer/asset-director.md",
-            "pipelines/explainer/edit-director.md",
-            "pipelines/explainer/compose-director.md",
-            "pipelines/explainer/publish-director.md",
-        ],
-    )
-    def test_director_skills_exist(self, skill_path):
-        full_path = self.SKILLS_DIR / skill_path
-        assert full_path.exists(), f"Missing director skill: {skill_path}"
-        content = full_path.read_text(encoding="utf-8")
-        assert len(content) > 500, f"Skill too short to be useful: {skill_path}"
 
     @pytest.mark.parametrize(
         "skill_path",
@@ -891,23 +793,6 @@ class TestSkillsExist:
         content = full_path.read_text(encoding="utf-8")
         assert len(content) > 500, f"Skill too short to be useful: {skill_path}"
 
-    @pytest.mark.parametrize(
-        "skill_path",
-        [
-            "pipelines/explainer/idea-director.md",
-            "pipelines/explainer/script-director.md",
-            "pipelines/explainer/scene-director.md",
-            "pipelines/explainer/asset-director.md",
-            "pipelines/explainer/edit-director.md",
-            "pipelines/explainer/compose-director.md",
-            "pipelines/explainer/publish-director.md",
-        ],
-    )
-    def test_director_skills_have_required_sections(self, skill_path):
-        content = (self.SKILLS_DIR / skill_path).read_text(encoding="utf-8")
-        assert "## When to Use" in content
-        assert "## Process" in content or "## Protocol" in content
-        assert "Self-Evaluate" in content or "self-evaluate" in content.lower()
 
     @pytest.mark.parametrize(
         "skill_path",

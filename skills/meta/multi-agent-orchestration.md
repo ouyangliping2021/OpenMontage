@@ -1,14 +1,13 @@
 # Multi-agent production
 
 The executive producer (EP) is the host session. It owns intake, routing,
-preflight, budget, approvals, checkpoint writes and delivery. For Auto and Direct read
+preflight, budget, approvals, checkpoint writes and delivery. For Auto read
 [adaptive production](adaptive-production.md) and dispatch only roles scheduled
-by the current step. Skip delegation for local steps. For fixed pipelines,
-read the manifest and EP skill and use all stages, including research and publish. A director's
+by the current step. Skip delegation for local steps. A director's
 own QA and automated probes are useful prechecks. Only the independent
 reviewer may accept the work.
 
-For Auto and Direct a director reads the named reusable guides and
+For Auto a director reads the named reusable guides and
 `skill_contracts` in its packet. Follow only assigned outputs and checks.
 Fixed stage examples never create extra approvals, steps or permissions.
 
@@ -18,13 +17,13 @@ Skip this protocol for `local` delivery. For `blind` delivery, only the viewer
 is delegated. The project marker records orchestration support. The compiled
 step determines which roles run.
 
-On Auto 1.1+ and Direct 1.3+ use [single-pass reservations](adaptive-production.md#costs-and-stops)
+On Auto 1.1+ use [single-pass reservations](adaptive-production.md#costs-and-stops)
 before each dispatch. Send all versions in one task per scheduled role per stage.
 Read existing results on resume. Never repeat a viewer, reviewer, criteria or
 acceptance task automatically. Pause on a sealed rejection. This takes precedence
 over generic retry guidance below.
 
-Use the scoped roles below or the fixed manifest’s `orchestration` roles. The host coordinates each task through
+Use the scoped roles below. The host coordinates each task through
 its own tools. Check the actual session before dispatch. A profile file
 alone cannot establish that a task has a new context or a distinct ID.
 

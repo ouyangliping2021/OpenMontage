@@ -62,31 +62,7 @@ def _rel(project_dir: Path, path: Path) -> str:
 
 @lru_cache(maxsize=32)
 def _load_pipeline_meta(pipeline_type: Optional[str]) -> dict[str, Any]:
-    """Stage order + gate flags from the manifest; graceful fallback."""
-    if pipeline_type and pipeline_type != "unknown":
-        try:
-            from lib.pipeline_loader import load_pipeline
-            manifest = load_pipeline(pipeline_type)
-            stages = [
-                {
-                    "name": s["name"],
-                    "gated": bool(s.get("human_approval_default", False)),
-                    "produces": [
-                        str(name) for name in (s.get("produces") or [])
-                        if isinstance(name, str) and name
-                    ],
-                }
-                for s in manifest.get("stages", [])
-                if isinstance(s, dict) and s.get("name")
-            ]
-            if stages:
-                return {
-                    "pipeline_type": pipeline_type,
-                    "stages": stages,
-                    "known": True,
-                }
-        except Exception:
-            pass
+    """Read-only fallback for unrecognized project folders."""
     return {
         "pipeline_type": pipeline_type or "unknown",
         "stages": [{"name": s, "gated": False, "produces": []} for s in FALLBACK_STAGES],
@@ -96,8 +72,8 @@ def _load_pipeline_meta(pipeline_type: Optional[str]) -> dict[str, Any]:
 
 def _project_meta(project, marker, pipeline_type):
     """Project plans must never share the named-pipeline LRU cache."""
-    from lib.production_plan import DYNAMIC, load_plan
-    if pipeline_type not in DYNAMIC:
+    from lib.production_plan import load_plan
+    if pipeline_type != "auto":
         return _load_pipeline_meta(pipeline_type), None
     try:
         plan = load_plan(project)

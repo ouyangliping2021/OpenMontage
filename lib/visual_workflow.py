@@ -16,7 +16,7 @@ from PIL import Image, ImageChops, ImageStat
 from pydantic import Field, TypeAdapter
 
 from lib.artwork import Board, Box, _frame, _local, make_study, read_study
-from lib.visual_actions import Action, check_pixels, frame_clock, pose_at, validate_actions
+from lib.visual_actions import Action, check_pixels, frame_clock, pose_at as pose_at, validate_actions
 from lib.export_probe import probe_output
 from lib.file_digest import fingerprint
 from lib.production_plan import Contract, Name, Text, digest, load_plan
@@ -198,9 +198,11 @@ def _write(path, data, *, script=False):
 
 
 def director_task(project, plan):
+    from lib.reference import handoff
     stage = plan.visual_stage
     step = next(s for s in plan.steps if s.name == stage)
     return {
+        **handoff(project, plan, step),
         "project": project.name, "stage": stage, "goal": step.goal,
         "plan": _read(project / "project.json")["plan_id"],
         "brief": plan.brief(), "success_test": plan.success_test, "runtime": plan.runtime,

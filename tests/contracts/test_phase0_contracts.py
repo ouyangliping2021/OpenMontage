@@ -1,13 +1,6 @@
-"""Phase 0 contract tests — infrastructure layer.
-
-Tests config, schemas, checkpoints, pipeline manifests, tools, cost tracker,
-and media profiles. The intelligence layer (orchestrator, reviewer, checkpoint
-policy, handlers) has been replaced by instruction-driven architecture:
-pipeline manifests + stage director skills + meta skills.
-"""
+"""Infrastructure contracts for configuration, artifacts, tools, costs and media profiles."""
 
 import importlib
-import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,27 +12,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from lib.config_model import OpenMontageConfig
-from lib.checkpoint import (
-    CheckpointValidationError,
-    STAGES,
-    get_next_stage,
-    read_checkpoint,
-    write_checkpoint,
-)
 from lib.media_profiles import get_profile, ffmpeg_output_args, ALL_PROFILES
-from lib.pipeline_loader import (
-    get_required_tools,
-    get_stage_order,
-    get_stage_skill,
-    get_stage_sub_stages,
-    get_stage_review_focus,
-    list_pipelines,
-    load_pipeline,
-    pipeline_supports_reference_input,
-)
 from tools.base_tool import BaseTool, ToolResult, ToolTier, ToolStatus
 from tools.tool_registry import ToolRegistry
-from tools.cost_tracker import CostTracker, BudgetMode, BudgetExceededError, ApprovalRequiredError
+from tools.cost_tracker import CostTracker, BudgetMode, BudgetExceededError
 from schemas.artifacts import load_schema, validate_artifact, list_schemas
 
 
@@ -348,100 +324,10 @@ class TestSchemas:
 
 # ---- Checkpoint ----
 
-class TestCheckpoint:
-    def test_write_read_roundtrip(self, tmp_path):
-        write_checkpoint(
-            tmp_path, "test_project", "research", "completed",
-            {"research_brief": sample_artifact("research_brief")},
-        )
-        cp = read_checkpoint(tmp_path, "test_project", "research")
-        assert cp is not None
-        assert cp["stage"] == "research"
-        assert cp["status"] == "completed"
-        assert cp["artifacts"]["research_brief"]["topic"] == "Test Topic"
-
-    def test_get_next_stage(self, tmp_path):
-        assert get_next_stage(tmp_path, "proj") == "research"
-        write_checkpoint(
-            tmp_path,
-            "proj",
-            "research",
-            "completed",
-            {"research_brief": sample_artifact("research_brief")},
-        )
-        assert get_next_stage(tmp_path, "proj") == "proposal"
-
-    def test_invalid_stage_rejected(self, tmp_path):
-        with pytest.raises(ValueError):
-            write_checkpoint(tmp_path, "proj", "invalid_stage", "completed", {})
-
-    def test_invalid_canonical_artifact_rejected(self, tmp_path):
-        with pytest.raises(CheckpointValidationError):
-            write_checkpoint(
-                tmp_path,
-                "proj",
-                "research",
-                "completed",
-                {"research_brief": {"topic": "missing schema fields"}},
-            )
-
-    def test_missing_canonical_artifact_rejected(self, tmp_path):
-        with pytest.raises(CheckpointValidationError):
-            write_checkpoint(tmp_path, "proj", "research", "completed", {})
-
-    def test_invalid_status_rejected(self, tmp_path):
-        with pytest.raises(CheckpointValidationError):
-            write_checkpoint(
-                tmp_path,
-                "proj",
-                "research",
-                "mystery",
-                {"research_brief": sample_artifact("research_brief")},
-            )
-
-    def test_supplementary_video_analysis_brief_is_validated(self, tmp_path):
-        write_checkpoint(
-            tmp_path,
-            "proj",
-            "proposal",
-            "completed",
-            {
-                "proposal_packet": sample_artifact("proposal_packet"),
-                "video_analysis_brief": sample_artifact("video_analysis_brief"),
-            },
-        )
-        cp = read_checkpoint(tmp_path, "proj", "proposal")
-        assert cp is not None
-        assert "video_analysis_brief" in cp["artifacts"]
 
 
 # ---- Pipeline manifests ----
 
-class TestPipelineManifests:
-    def test_framework_smoke_manifest_loads(self):
-        manifest = load_pipeline("framework-smoke")
-        assert manifest["name"] == "framework-smoke"
-        assert get_stage_order(manifest) == ["research", "script"]
-        assert get_required_tools(manifest) == set()
-
-    def test_framework_smoke_manifest_listed(self):
-        assert "framework-smoke" in list_pipelines()
-
-    def test_reference_sub_stage_helpers(self):
-        manifest = load_pipeline("animated-explainer")
-        assert pipeline_supports_reference_input(manifest) is True
-        assert "video_analyzer" in get_required_tools(manifest)
-
-        all_units = get_stage_order(manifest, include_sub_stages=True)
-        assert "proposal.sample" in all_units
-
-        active_sub_stages = get_stage_sub_stages(
-            manifest,
-            "proposal",
-            context={"video_analysis_brief_exists": True},
-            include_inactive=False,
-        )
-        assert any(s["name"] == "sample" for s in active_sub_stages)
 
 
 # ---- BaseTool ----
@@ -597,28 +483,6 @@ class TestCostTracker:
 
 # ---- Pipeline Instruction Architecture ----
 
-class TestPipelineInstructionArchitecture:
-    """Verify that the instruction-driven architecture is in place:
-    manifests reference skills, not Python handlers."""
-
-    def test_animated_explainer_stages_have_skills(self):
-        try:
-            manifest = load_pipeline("animated-explainer")
-        except FileNotFoundError:
-            pytest.skip("animated-explainer manifest not yet created")
-        for stage in manifest["stages"]:
-            assert "skill" in stage, f"Stage {stage['name']} missing skill field"
-
-    def test_stage_skill_lookup(self):
-        manifest = load_pipeline("framework-smoke")
-        # framework-smoke may not have skills yet — just verify the function works
-        result = get_stage_skill(manifest, "idea")
-        assert result is None or isinstance(result, str)
-
-    def test_stage_review_focus_lookup(self):
-        manifest = load_pipeline("framework-smoke")
-        result = get_stage_review_focus(manifest, "idea")
-        assert isinstance(result, list)
 
 
 # ---- Agent context files ----

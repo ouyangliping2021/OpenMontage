@@ -28,7 +28,7 @@ def test_auto_adds_craft_without_changing_permissions_or_order(tmp_path):
         assert {"scene_design", "illustration", "spatial_layout", "staging",
                 "render_study"} <= s["skill_contracts"].keys()
     assert spec[-1]["tools_available"] == data["steps"][-1]["tools"]
-    for other in [dict(data, version="1.0"), example("direct"), dict(example("direct"), mode="auto")]:
+    for other in [dict(data, version="1.0"), example("trim"), dict(example("trim"), mode="auto")]:
         assert all("artwork" not in s for s in Plan.model_validate(other).manifest()["stages"])
     assert next_action(create(tmp_path, data))["review_policy"] == "single_pass"
 

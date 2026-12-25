@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import shutil
 import subprocess
@@ -171,18 +170,26 @@ def stage_project(pid: str, title: str, palette: str, scenes: list, *,
     """state: 'complete' | 'assets_live' | 'script_gate' | 'early'"""
     top, bottom, glow = PALETTES[palette]
     pdir = STAGE_DIR / pid
-    init_project(pid, simulation=True, title=title, pipeline_type="cinematic",
+    # These local projects exercise the board without requesting a model or provider.
+    steps = [
+        dict(name=name, goal=f"Prepare {name}", skills=["edit"], outputs=outputs, gate=True)
+        for name, outputs in [
+            ("proposal", ["proposal_packet", "creative_strategy"]), ("script", ["script"]),
+            ("scene_plan", ["scene_plan"]), ("assets", ["asset_manifest"]),
+        ]
+    ]
+    steps.append(dict(name="compose", goal="Export", skills=["compose"]))
+    production = dict(request=title, intent="Build anticipation", audience="Short film viewers",
+                      core_strength="Delay the reveal", success_test="The opening image changes meaning",
+                      method="provided_assets", research="none", runtime="ffmpeg", steps=steps)
+    init_project(pid, title=title, production_plan=production,
                  pipeline_dir=STAGE_DIR, style_playbook="clean-professional")
     art_dir = pdir / "artifacts"
 
     def cp(stage, status, artifacts, **kw):
         write_checkpoint(STAGE_DIR, pid, stage, status, artifacts,
-                         pipeline_type="cinematic", **kw)
+                         pipeline_type="auto", **kw)
         time.sleep(0.02)  # distinct mtimes/timestamps
-
-    brief = sample_artifact("research_brief")
-    brief["topic"] = title
-    cp("research", "completed", {"research_brief": brief})
 
     proposal = sample_artifact("proposal_packet")
     strategy = sample_artifact("creative_strategy")
@@ -213,16 +220,9 @@ def stage_project(pid: str, title: str, palette: str, scenes: list, *,
         return
 
     (art_dir / "script.json").write_text(json.dumps(script, indent=2))
+    cp("script", "awaiting_human", {"script": script})
     if state == "script_gate":
-        cp("script", "awaiting_human", {"script": script},
-           review={"round": 1, "decision": "pass", "critical": 0,
-                   "suggestions": 2, "nitpicks": 1,
-                   "summary": "Hook rewritten to a direct claim; s3 tightened."})
         return
-
-    cp("script", "awaiting_human", {"script": script},
-       review={"round": 1, "decision": "pass", "critical": 0, "suggestions": 1,
-               "nitpicks": 0, "summary": "Strong spine; trimmed s2."})
     cp("script", "completed", {"script": script}, human_approved=True)
     (art_dir / "scene_plan.json").write_text(json.dumps(plan, indent=2))
     cp("scene_plan", "awaiting_human", {"scene_plan": plan})
@@ -251,7 +251,7 @@ def stage_project(pid: str, title: str, palette: str, scenes: list, *,
                           "output_path": rel})
         (art_dir / "asset_manifest.json").write_text(json.dumps(manifest, indent=2))
         write_checkpoint(STAGE_DIR, pid, "assets", "in_progress", {},
-                         pipeline_type="cinematic",
+                         pipeline_type="auto",
                          metadata={"partial_progress": {
                              "completed_scene_ids": [s[0] for s in scenes[:i + 1]]}},
                          cost_snapshot={"total_spent_usd": manifest["total_cost_usd"],

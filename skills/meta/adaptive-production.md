@@ -1,11 +1,11 @@
 # Adaptive production
 
-Use this contract for Auto and Direct. When delegated an individual step,
+Use this contract for Auto. When delegated an individual step,
 stay inside the assignment. The host alone handles planning and checkpoints.
 
 ## Delivery settings
 
-New Auto and Direct plans default to `level: standard`. Both top-level
+New Auto plans default to `level: standard`. Both top-level
 booleans `blind_review` and `final_review` default to false in Standard. Turn
 on either or both when requested. For `level: pro` omit the switches or set
 both true. Disabling either fails validation. Never silently change levels.
@@ -105,7 +105,7 @@ Every plan ends in `compose`. For directed Auto films, finish script, timing,
 style studies and other prerequisites before the single animation step.
 The animation step may be compose itself. Never commission a complete timeline
 as preparation. Only an explicitly inspected full-quality master can be reused.
-Do not add a release step. Keep the named pipeline guides for fixed mode.
+Do not add a release step.
 
 1. Pick [methods](production-method.md) by beat. Inspect [local inputs](materials.md)
    and choose a [research policy](adaptive-research.md). Default to no searches

@@ -51,11 +51,15 @@ SCRIPT = {
 }
 
 
+def staged_project(root, name):
+    from lib.checkpoint import init_project
+    from tests.lib.auto_fixture import gated_plan
+    return init_project(name, title="My Film", pipeline_dir=root, production_plan=gated_plan("proposal", "script"))
+
+
 class TestBoardState:
     def test_full_project(self, projects_root):
-        p = _make_project(projects_root, "film")
-        _write(p / "project.json", {"project_id": "film", "title": "My Film",
-                                    "pipeline_type": "cinematic", "created_at": "2026-01-01T00:00:00Z"})
+        p = staged_project(projects_root, "film")
         _write(p / "artifacts" / "scene_plan.json", SCENE_PLAN)
         _write(p / "artifacts" / "script.json", SCRIPT)
         img = p / "assets" / "images" / "sc1.png"
@@ -71,14 +75,14 @@ class TestBoardState:
             "total_cost_usd": 0.1,
         })
         _write(p / "checkpoint_script.json", {
-            "version": "1.0", "project_id": "film", "pipeline_type": "cinematic",
+            "version": "1.0", "project_id": "film", "pipeline_type": "auto",
             "stage": "script", "status": "completed", "timestamp": "2026-01-01T01:00:00Z",
             "human_approved": True, "artifacts": {},
         })
 
         s = load_board_state(p)
         assert s["title"] == "My Film"
-        assert s["pipeline"]["pipeline_type"] == "cinematic"
+        assert s["pipeline"]["pipeline_type"] == "auto"
         assert s["pipeline"]["known"] is True
         board = s["storyboard"]
         assert len(board["scenes"]) == 2
@@ -93,14 +97,14 @@ class TestBoardState:
         assert script_stage["status"] == "completed"
         assert script_stage["produces"] == ["script"]
         proposal_stage = next(x for x in s["stages"] if x["name"] == "proposal")
-        assert proposal_stage["produces"] == ["proposal_packet", "decision_log", "creative_strategy"]
+        assert proposal_stage["produces"] == ["proposal"]
 
     def test_gate_skip_detection(self, projects_root):
-        p = _make_project(projects_root, "sneaky")
+        p = staged_project(projects_root, "sneaky")
         # completed on a gated stage with no awaiting_human history and no
         # human_approved -> gate_skipped flag
         _write(p / "checkpoint_script.json", {
-            "version": "1.0", "project_id": "sneaky", "pipeline_type": "cinematic",
+            "version": "1.0", "project_id": "sneaky", "pipeline_type": "auto",
             "stage": "script", "status": "completed",
             "timestamp": "2026-01-01T01:00:00Z", "artifacts": {},
         })
@@ -145,9 +149,9 @@ class TestBoardState:
         assert s["media"]["renders"][0]["at_root"] is True
 
     def test_undeclared_stage_surfaces(self, projects_root):
-        p = _make_project(projects_root, "legacy")
+        p = staged_project(projects_root, "legacy")
         _write(p / "checkpoint_idea.json", {
-            "version": "1.0", "project_id": "legacy", "pipeline_type": "cinematic",
+            "version": "1.0", "project_id": "legacy", "pipeline_type": "auto",
             "stage": "idea", "status": "completed",
             "timestamp": "2026-01-01T01:00:00Z", "artifacts": {},
         })

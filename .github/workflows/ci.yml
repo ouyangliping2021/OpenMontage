@@ -4,9 +4,11 @@ on:
   pull_request:
     branches:
       - main
+      - feature/auto-standalone
   push:
     branches:
       - main
+      - feature/auto-standalone
 
 permissions:
   contents: read
@@ -60,8 +62,9 @@ jobs:
           cache: npm
           cache-dependency-path: revideo-composer/package-lock.json
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: python -m venv .venv && make install-dev install-revideo
+      - run: python -m venv .venv && make install-dev install-revideo install-reference
       - run: |
           export CHROMIUM="$(command -v google-chrome)"
           test -x "$CHROMIUM"
           make test-revideo
+          .venv/bin/python -m pytest tests/lib/test_reference_generation.py -v

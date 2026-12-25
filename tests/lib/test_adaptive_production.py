@@ -206,7 +206,7 @@ def test_budget_and_nested_tools(tmp_path):
         name = "seedance_video"
         capability = "video_generation"
 
-    project = create(tmp_path, {**example("direct"), "limits": {"max_calls": 2}})
+    project = create(tmp_path, {**example("trim"), "limits": {"max_calls": 2}})
     with pytest.raises(PolicyDenied):
         Probe().execute({"project_dir": str(project)})
     write_checkpoint(tmp_path, "film", "compose", "in_progress", {})
@@ -251,7 +251,7 @@ def test_durable_stops(tmp_path):
     ("pro", {}),
 ])
 def test_dispatch_and_actual_export(tmp_path, level, options, authored):
-    data = {**example("direct"), **options, "level": level, "duration_seconds": 1,
+    data = {**example("trim"), **options, "level": level, "duration_seconds": 1,
             "resolution": "160x90", "require_audio": False}
     if authored:
         data.update(mode="auto", method="code_only",
@@ -456,7 +456,7 @@ def test_refresh_reopens_research_without_losing_prior_results(tmp_path):
 
 def test_direction_handoff_and_legacy_plans(tmp_path):
     from lib.visual_review import visual_tests, supported
-    data = example("direct")
+    data = example("trim")
     data["final_review"] = True
     data["visual_direction"] = example()["visual_direction"]
     project = create(tmp_path, data)
@@ -476,9 +476,9 @@ def test_direction_handoff_and_legacy_plans(tmp_path):
     assert supported("visual_graphics", samples + [dict(samples[0], output_path="B")], outputs)
 
 
-@pytest.mark.parametrize("mode", ["auto", "direct"])
+@pytest.mark.parametrize("mode", ["auto"])
 def test_default_delivery_never_dispatches_review(tmp_path, mode):
-    data = dict(example("direct"), mode=mode)
+    data = dict(example("trim"), mode=mode)
     del data["level"]
     assert Plan.model_json_schema()["properties"]["level"]["enum"] == ["standard", "pro"]
     data["steps"][0]["critical"] = True
@@ -510,7 +510,7 @@ def test_standard_local_export_and_recovery(tmp_path, monkeypatch, authored):
     from lib.production import run
     from types import SimpleNamespace
 
-    data = dict(example("direct"), mode="auto" if authored else "direct", duration_seconds=1, resolution="160x90",
+    data = dict(example("trim"), mode="auto", duration_seconds=1, resolution="160x90",
                 require_audio=False, visual_direction=example()["visual_direction"])
     if authored:
         data.update(method="code_only", steps=[dict(name="compose", goal="Animate bars",
@@ -563,7 +563,7 @@ def test_standard_local_export_and_recovery(tmp_path, monkeypatch, authored):
     assert next_action(project)["stage"] == "compose"
 
 
-@pytest.mark.parametrize("mode", ["auto", "direct"])
+@pytest.mark.parametrize("mode", ["auto"])
 @pytest.mark.parametrize("options,policy,blind,final", [
     ({}, "local", False, False),
     ({"blind_review": False, "final_review": False}, "local", False, False),
@@ -573,7 +573,7 @@ def test_standard_local_export_and_recovery(tmp_path, monkeypatch, authored):
     ({"level": "pro"}, "full", True, True),
 ])
 def test_review_switches_and_board(tmp_path, mode, options, policy, blind, final):
-    data = dict(example("direct"), mode=mode, **options)
+    data = dict(example("trim"), mode=mode, **options)
     project = create(tmp_path, data)
     assert create(tmp_path, data) == project
     plan = load_plan(project)
@@ -595,10 +595,10 @@ def test_review_switches_and_board(tmp_path, mode, options, policy, blind, final
                 reserve(project, "compose", label=role)
 
 
-@pytest.mark.parametrize("mode", ["auto", "direct"])
+@pytest.mark.parametrize("mode", ["auto"])
 @pytest.mark.parametrize("option", ["blind_review", "final_review"])
 def test_no_pro_downgrade(tmp_path, mode, option):
-    data = dict(example("direct"), mode=mode, level="pro", **{option: False})
+    data = dict(example("trim"), mode=mode, level="pro", **{option: False})
     with pytest.raises(ValueError, match="Pro requires both"):
         create(tmp_path, data)
     assert not (tmp_path / "film/production_plan.json").exists()
@@ -613,7 +613,7 @@ def test_no_pro_downgrade(tmp_path, mode, option):
 ])
 def test_pre_switch_frozen_plan_is_read_only(tmp_path, version, level, policy, blind):
     from lib.production_plan import digest
-    project = create(tmp_path, dict(example("direct"), mode="auto"))
+    project = create(tmp_path, dict(example("trim"), mode="auto"))
     path = project / "production_plan.json"
     data = json.loads(path.read_text())
     del data["final_review"]

@@ -7,7 +7,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RUNTIME_FILES = [
     "lib/checkpoint.py",
-    "lib/pipeline_loader.py",
+    "lib/production_plan.py",
     "schemas/artifacts/__init__.py",
     "styles/playbook_loader.py",
 ]

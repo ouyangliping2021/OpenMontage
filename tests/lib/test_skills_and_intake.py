@@ -16,14 +16,14 @@ def example(name="auto"):
 
 
 def test_inventory_is_complete_and_current():
-    rows, stages = audit()
-    assert len(rows) >= 169 and stages >= 88
+    rows, techniques = audit()
+    assert len(rows) == len(catalog()) + 11 and techniques >= 140
     assert (ROOT / "docs/SKILL_COVERAGE.md").read_text(encoding="utf-8") == report()
-    assert rows["pipelines/hybrid/idea-director"][0] == "pipeline"
+    assert all(scope != "pipeline" for scope, _ in rows.values())
     assert len(catalog()) >= 55
 
 
-@pytest.mark.parametrize("mode", ["auto", "direct"])
+@pytest.mark.parametrize("mode", ["auto"])
 def test_every_reusable_skill_compiles_and_names_eligible_tools(mode):
     data = example(mode)
     data.update(method="hybrid", runtime=None, research="gap_fill", permissions={
@@ -31,18 +31,16 @@ def test_every_reusable_skill_compiles_and_names_eligible_tools(mode):
                               "allow_video_generation", "allow_image_generation", "allow_audio_generation")})
     for key, entry in catalog().items():
         data["steps"][0].update(skills=[key], tools=entry.get("tools", []))
-        data["final_review"] = mode == "direct" and key == "review"
+        data["final_review"] = key == "review"
         plan = Plan.model_validate(data)
         preflight_plan(plan)
         assert plan.manifest()["stages"][0]["skill_contracts"][key]["verify"] == entry["verify"]
         assert not any(path.startswith("pipelines/") for step in plan.manifest()["stages"]
                        for path in step["skills"])
-    for path, (scope, _) in audit()[0].items():
-        if scope == "pipeline":
-            for name in (path, path.split("/")[-1], path.replace("/", "-")):
-                data["steps"][0]["skills"] = [name]
-                with pytest.raises(ValueError):
-                    Plan.model_validate(data)
+    for name in ("pipelines/hybrid/idea-director", "idea-director", "pipelines-hybrid-idea-director"):
+        data["steps"][0]["skills"] = [name]
+        with pytest.raises(ValueError):
+            Plan.model_validate(data)
 
 
 @pytest.mark.parametrize("directive", [

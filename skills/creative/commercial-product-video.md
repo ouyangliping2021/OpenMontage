@@ -1,6 +1,6 @@
 # Commercial Product Video — Production Guidance
 
-> Auto / Direct. Use the approved product information and step outputs. Skip fixed proposal and director references. Use only permitted original media or code when generation is disabled.
+> Auto. Use the approved product information and step outputs. Skip fixed proposal and director references. Use only permitted original media or code when generation is disabled.
 
 ## When to Use
 

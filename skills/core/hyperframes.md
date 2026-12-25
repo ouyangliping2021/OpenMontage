@@ -1,6 +1,6 @@
 # HyperFrames Skill (Layer 2)
 
-> Auto / Direct. Honor plan.runtime and network permissions. Fixed proposal and edit handoffs apply only to named pipelines.
+> Auto. Honor plan.runtime and network permissions. Fixed proposal and edit handoffs apply only to named pipelines.
 
 For directed Auto follow [the visual workflow](../../docs/visual-workflow.md)
 before authoring the composition. Read artifacts/director.json in artwork.stage.

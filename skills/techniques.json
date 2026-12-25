@@ -1,0 +1,702 @@
+{
+  "accurate_teaser": {
+    "method": "Describe the takeaway using the same units and scope as the evidence shown on screen.",
+    "reject_when": "A short caption converts a qualified finding into an absolute claim.",
+    "skill": "short_form"
+  },
+  "action_beats": {
+    "method": "Pair each action with a visible consequence and leave room for anticipation and recovery between lines.",
+    "reject_when": "An important action must occur off screen to meet the spoken pace.",
+    "skill": "script"
+  },
+  "action_coverage": {
+    "method": "Map each story action to a feasible pose sequence and identify the first unsupported contact or articulation.",
+    "reject_when": "An essential action has no articulated or procedural solution.",
+    "skill": "feasibility_test"
+  },
+  "action_envelope": {
+    "method": "Allocate framing for the outermost pose, props and contact surfaces throughout the shot.",
+    "reject_when": "A gesture leaves the frame or loses its contact point.",
+    "skill": "shot_slots"
+  },
+  "action_match": {
+    "method": "Check whether the exit velocity and direction of an object continue through the next cut.",
+    "reject_when": "The object reverses direction or teleports across a motivated match cut.",
+    "skill": "join_check"
+  },
+  "action_narration": {
+    "method": "Align each verb to a cursor or keyboard action and the following sentence to the resulting state.",
+    "reject_when": "Narration claims success before the interface confirms it.",
+    "skill": "script"
+  },
+  "anatomy_reference": {
+    "method": "Track the support limb and center of mass before, during and after a weight transfer.",
+    "reject_when": "A grounded foot slides or an unsupported body remains suspended.",
+    "skill": "motion"
+  },
+  "anchor_medium": {
+    "method": "Select a primary medium for the viewer's main question and state the job of every secondary medium.",
+    "reject_when": "Two media compete to explain the same beat without adding information.",
+    "skill": "strategy"
+  },
+  "answer_first": {
+    "method": "Test whether a surprising answer can open the excerpt without the missing question. Include enough context to identify the topic.",
+    "reject_when": "The listener cannot tell who is speaking or why the answer matters.",
+    "skill": "audience_hook"
+  },
+  "archive_coverage": {
+    "method": "Match the thesis to dated visual evidence, rights and rhythm. Count unfilled, questionable and repeated images separately.",
+    "reject_when": "A decisive comparison depends on unidentified or unusable footage.",
+    "skill": "feasibility_test"
+  },
+  "archive_match": {
+    "method": "Watch candidate handles and compare landmarks, period, scale, movement and provenance against the slot. Preserve the winning range and reason.",
+    "reject_when": "The strongest semantic match depicts a different event or lacks usable handles.",
+    "skill": "shot_selection"
+  },
+  "archive_rights": {
+    "method": "Bind the exact clip, source record, attribution wording and permitted distribution to each intended excerpt.",
+    "reject_when": "A search result or a downloaded copy is the only proof of reuse rights.",
+    "skill": "rights_check"
+  },
+  "archive_texture": {
+    "method": "Match brightness at archive-to-modern cuts while retaining source texture and labels that distinguish eras.",
+    "reject_when": "Grading conceals a historical distinction or crushes important shadow detail.",
+    "skill": "grade"
+  },
+  "articulated_pose": {
+    "method": "Check every moving part for a parent and pivot. Map each required action to named pose changes or a procedural strategy.",
+    "reject_when": "A required action is uncovered, a cycle exists or a joint rotates off its attachment.",
+    "skill": "rig_design"
+  },
+  "axis_continuity": {
+    "method": "Draw the line of action and record screen direction, eyeline and lens height on both sides of a cut.",
+    "reject_when": "The camera crosses the axis without an orienting shot or motivated move.",
+    "skill": "cinematography"
+  },
+  "batch_caption_fit": {
+    "method": "Test the longest name and densest quote against each target aspect ratio and safe zone.",
+    "reject_when": "One platform clips a word or covers the speaker's face.",
+    "skill": "caption_layout"
+  },
+  "batch_isolation": {
+    "method": "Assign unique clip and revision identifiers. Compare rollout cost for a single rejected clip against a full batch rerender.",
+    "reject_when": "One failed variant forces unrelated accepted clips to be produced again.",
+    "skill": "feasibility_test"
+  },
+  "camera_motivation": {
+    "method": "Assign a reason to each camera movement and a stable visual anchor against which motion can be judged.",
+    "reject_when": "A movement has no relation to the character or obscures the story action.",
+    "skill": "cinematography"
+  },
+  "canvas_continuity": {
+    "method": "Compare aspect handling at every change of source format. Inspect borders, cropping, title safety and transition frames.",
+    "reject_when": "A crop removes evidence or a temporary black frame appears at a join.",
+    "skill": "join_check"
+  },
+  "chapter_links": {
+    "method": "Derive chapter start times from the finished edit. Match titles and excerpt links back to the original discussion.",
+    "reject_when": "A timestamp lands in the wrong topic or links to an unrelated segment.",
+    "skill": "long_form"
+  },
+  "character_excerpt": {
+    "method": "Keep a complete setup, action and reaction in the selected excerpt with the character visible at thumbnail size.",
+    "reject_when": "The excerpt ends before the reaction or loses the character silhouette.",
+    "skill": "short_form"
+  },
+  "chart_sync": {
+    "method": "Watch the exported animation with audio and compare each value change to its spoken cue. Recheck the densest frame muted.",
+    "reject_when": "A label flickers, lags the claim or obscures the plotted value.",
+    "skill": "playback_check"
+  },
+  "chart_truth": {
+    "method": "Map source values to plotted positions and re-read the largest and smallest points from the final graphic.",
+    "reject_when": "A truncated axis, rounding or label collision changes the ranking.",
+    "skill": "diagram"
+  },
+  "clip_boundaries": {
+    "method": "Play the first and last seconds of every variant and compare them to the intended source interval.",
+    "reject_when": "An output starts mid-word, carries an unrelated tail or uses another clip's captions.",
+    "skill": "playback_check"
+  },
+  "consented_voice": {
+    "method": "Compare approved samples using the same difficult phrase. Record the selected take, language and usage scope.",
+    "reject_when": "The voice lacks documented authorization or drops a key pronunciation.",
+    "skill": "voice_audition"
+  },
+  "consonant_alignment": {
+    "method": "Compare lip closures on bilabial sounds with the waveform at the beginning, middle and end of the shot.",
+    "reject_when": "Drift grows through the take or teeth and jaw distort at closure.",
+    "skill": "lip_sync"
+  },
+  "control_callout": {
+    "method": "Anchor the annotation beside the active control with room for menus, pointer travel and captions.",
+    "reject_when": "The callout hides an option or appears over the interaction target.",
+    "skill": "overlay_layout"
+  },
+  "conversation_coverage": {
+    "method": "Choose speaker, listener reaction or shared view for each exchange. Align layout changes to changes in address.",
+    "reject_when": "The visible speaker does not match the audible voice.",
+    "skill": "shot_slots"
+  },
+  "correction_dictionary": {
+    "method": "Build one checked dictionary of transcript changes and share it across subtitle formats. Record an empty dictionary when nothing changes.",
+    "reject_when": "Two versions disagree on a verified name or a correction lacks source support.",
+    "skill": "transcript_fix"
+  },
+  "cross_act_overlap": {
+    "method": "Compare source IDs and interval intersections across acts. Inspect renamed or mirrored clips and record deliberate motifs.",
+    "reject_when": "An unmotivated duplicate survives under a different filename or crop.",
+    "skill": "reuse_check"
+  },
+  "cutaway_function": {
+    "method": "Identify which claim, transition or contrast a cutaway supports and where it returns to the speaker.",
+    "reject_when": "The cutaway implies the wrong location, witness or date.",
+    "skill": "broll"
+  },
+  "dense_example": {
+    "method": "Prototype the hardest conceptual transition at spoken speed with labels at phone size.",
+    "reject_when": "The viewer has to pause to see what changed.",
+    "skill": "feasibility_test"
+  },
+  "diagram_layers": {
+    "method": "Resolve every spoken reference to the actual graphic layer, including fonts, transparent regions and backing assets.",
+    "reject_when": "A referenced layer is missing or changes aspect ratio on load.",
+    "skill": "asset_binding"
+  },
+  "dialogue_duck": {
+    "method": "Listen to the quietest sentence over the loudest music passage and preserve breaths while shaping gain changes.",
+    "reject_when": "Speech becomes unintelligible or gain pumps between words.",
+    "skill": "mix_balance"
+  },
+  "documentary_slot": {
+    "method": "Give each slot an observable subject, action, place, era, framing, duration and narrative reason. Include a concrete fallback.",
+    "reject_when": "A query names only an abstract idea or requires an unverified historical event.",
+    "skill": "shot_slots"
+  },
+  "dub_distribution": {
+    "method": "Check territory, voice consent and credited translators for each language and destination.",
+    "reject_when": "A language release exceeds its permissions or omits required attribution.",
+    "skill": "rights_check"
+  },
+  "emotional_accents": {
+    "method": "Mark the musical turn separately from regular beats and test whether the reaction benefits from a delayed cut.",
+    "reject_when": "Every edit follows the grid at the expense of performance.",
+    "skill": "beat_grid"
+  },
+  "emotional_reversal": {
+    "method": "Choose an opening image that changes meaning after the final image. Describe what the viewer should infer at both points.",
+    "reject_when": "The ending merely repeats the opening without the intended change.",
+    "skill": "audience_hook"
+  },
+  "end_tag_timing": {
+    "method": "Compare the final title onset with the intended offset in the exported master. Inspect the last audible and visible frame.",
+    "reject_when": "A black tail, clipped note or premature tag changes the ending.",
+    "skill": "playback_check"
+  },
+  "episode_lineage": {
+    "method": "Connect each excerpt and long version to the episode ID, speaker map and source interval. Check version-specific resources.",
+    "reject_when": "A revision cannot be traced back to one source range.",
+    "skill": "feasibility_test"
+  },
+  "episode_variants": {
+    "method": "Compare the full version and each short at their actual delivered aspect ratios and loudness.",
+    "reject_when": "An excerpt loses its context, has mismatched levels or repeats another export.",
+    "skill": "playback_check"
+  },
+  "excerpt_handles": {
+    "method": "Mark usable entry and exit ranges around each high-value excerpt with spare room for natural breaths.",
+    "reject_when": "The range truncates a word or includes the next unrelated thought.",
+    "skill": "shot_slots"
+  },
+  "excerpt_integrity": {
+    "method": "Keep the original speaker, qualifier and conclusion together. Compare the cut transcript to the uninterrupted answer.",
+    "reject_when": "Removing context reverses the meaning or attributes the statement to the wrong person.",
+    "skill": "short_form"
+  },
+  "explain_relation": {
+    "method": "Keep one relationship per reveal. Place labels next to the affected elements and reserve a stable reference point.",
+    "reject_when": "The relationship depends solely on color or a disappearing legend.",
+    "skill": "diagram"
+  },
+  "explainer_capacity": {
+    "method": "Time the densest spoken passage over a rough visual. Compare required illustrations, screen reading time and permitted cost with that passage.",
+    "reject_when": "The proposed pace hides a number or the design depends on unaffordable shots.",
+    "skill": "feasibility_test"
+  },
+  "eye_line": {
+    "method": "Set a repeatable eye line and framing reference for each address. Keep graphics outside the face and hand area.",
+    "reject_when": "A cut changes apparent eye contact or a graphic covers the mouth.",
+    "skill": "presenter"
+  },
+  "face_playback": {
+    "method": "Watch the full face at delivery resolution, including quick gestures, speech pauses and the end hold.",
+    "reject_when": "Lip movement persists in silence or the likeness changes between frames.",
+    "skill": "playback_check"
+  },
+  "faithful_title": {
+    "method": "Write a short title supported by the recorded statement, preserving any qualifier that changes its meaning.",
+    "reject_when": "The title exaggerates the speaker's position.",
+    "skill": "short_form"
+  },
+  "figure_provenance": {
+    "method": "Record the table, unit, year and population behind each decisive figure. Compare the spoken claim with the source denominator.",
+    "reject_when": "A change in units, sample or year reverses the comparison.",
+    "skill": "evidence_trace"
+  },
+  "gesture_crop": {
+    "method": "Compare vertical framing options at the largest gesture and the furthest head movement before fixing the crop.",
+    "reject_when": "The preferred framing loses a meaningful gesture or product detail.",
+    "skill": "reframe"
+  },
+  "grounded_action": {
+    "method": "Watch foot plants, object contacts and body weight in the exported motion. Cite a frame range for every slip.",
+    "reject_when": "Contact fails in playback even though the structure validates.",
+    "skill": "playback_check"
+  },
+  "hair_edges": {
+    "method": "Compare moving hair and hand edges over both light and dark backgrounds. Match foreground scale and eye height.",
+    "reject_when": "Spill, holes or a moving halo remains visible at normal speed.",
+    "skill": "chroma_key"
+  },
+  "hardest_motion": {
+    "method": "Test the most demanding deformation or camera move over its full range using the permitted technique.",
+    "reject_when": "The effect exists only in a still frame or requires an unapproved runtime.",
+    "skill": "feasibility_test"
+  },
+  "hero_proof": {
+    "method": "Test a representative shot with real subject movement, foreground occlusion and the intended camera path.",
+    "reject_when": "A simulated push on a static image substitutes for required internal motion.",
+    "skill": "feasibility_test"
+  },
+  "hero_shot_risk": {
+    "method": "Prioritize shots carrying the emotional turn. Compare attainable movement, reference needs and recovery budget for the hardest shot.",
+    "reject_when": "The emotional turn rests on an untested action with no viable fallback.",
+    "skill": "feasibility_test"
+  },
+  "hero_take": {
+    "method": "Compare candidate takes at peak movement for performance, direction, light and usable handles.",
+    "reject_when": "A superficially impressive take breaks the adjacent action.",
+    "skill": "shot_selection"
+  },
+  "illustrated_world": {
+    "method": "Choose a recurring visual metaphor and test its consistency on a second concept before adopting it.",
+    "reject_when": "The metaphor implies a causal relationship absent from the evidence.",
+    "skill": "taste"
+  },
+  "illustration_boundary": {
+    "method": "Mark transitions from direct evidence to illustrative imagery and preserve attribution in the surrounding language.",
+    "reject_when": "An illustration appears to document an event that was never recorded.",
+    "skill": "broll"
+  },
+  "interaction_order": {
+    "method": "Compare each cut with the source recording to confirm the action and outcome still appear in causal order.",
+    "reject_when": "The edit skips an essential choice or disguises a wait as instant feedback.",
+    "skill": "join_check"
+  },
+  "interaction_proof": {
+    "method": "Identify the exact before state, user action and visible result needed to prove the product benefit.",
+    "reject_when": "The visible result cannot be distinguished from a static mock-up.",
+    "skill": "capture"
+  },
+  "interface_evidence": {
+    "method": "Label which actions require authentic capture and which can be illustrated. Estimate a representative interaction including the wait for its result.",
+    "reject_when": "A reconstruction would be mistaken for evidence of an actual product response.",
+    "skill": "feasibility_test"
+  },
+  "interview_chain": {
+    "method": "Track which repairs affect the picture, which change time and which alter both. Preserve accepted source identity and note dependent captions.",
+    "reject_when": "A speed or cut change reuses old word timings.",
+    "skill": "feasibility_test"
+  },
+  "interview_diagnosis": {
+    "method": "Inspect the original interview for framing, noise, eye line and recoverable statements before deciding whether to repair a shot.",
+    "reject_when": "A claimed improvement lacks an observed source defect.",
+    "skill": "understand"
+  },
+  "interview_tail": {
+    "method": "Play the entire last phrase and inspect the first and last frames of the delivered file. Check that encoding preserved the intended framing.",
+    "reject_when": "A final syllable is lost or the last caption outlasts the image.",
+    "skill": "playback_check"
+  },
+  "juxtaposition": {
+    "method": "Watch the outgoing and incoming shots together muted. Compare the implied time, place and cause with the evidence.",
+    "reject_when": "The juxtaposition invents a relationship the footage cannot support.",
+    "skill": "join_check"
+  },
+  "language_dependencies": {
+    "method": "Track source cuts, approved speakers and permitted voices separately by language. Identify which versions depend on a changed source line.",
+    "reject_when": "A correction in one language would unnecessarily regenerate other approved tracks.",
+    "skill": "feasibility_test"
+  },
+  "language_version": {
+    "method": "Play the beginning, a rapid exchange and the ending of each localized output. Compare voice, text and stream metadata.",
+    "reject_when": "A version mixes languages or drifts out of sync at the end.",
+    "skill": "playback_check"
+  },
+  "layer_pivots": {
+    "method": "Separate independently moving parts, fill hidden areas and specify pivot locations before interpolation.",
+    "reject_when": "Motion exposes a hole or a limb rotates around an implausible joint.",
+    "skill": "drawing"
+  },
+  "layered_balance": {
+    "method": "Inspect the busiest overlapping moment on every target display. Identify the intended first point of attention.",
+    "reject_when": "Supporting layers hide the primary action or compete with subtitles.",
+    "skill": "playback_check"
+  },
+  "lens_reference": {
+    "method": "Compare apparent perspective, focus falloff and subject scale at matched action points. Label lens estimates as estimates.",
+    "reject_when": "An inferred focal length is treated as an observed fact.",
+    "skill": "cinematography"
+  },
+  "likeness_territory": {
+    "method": "Match the intended channel and territory to likeness, voice and disclosure requirements.",
+    "reject_when": "A requested use falls outside documented consent.",
+    "skill": "rights_check"
+  },
+  "local_coverage": {
+    "method": "Index supplied media by content identity, observed subject and time range. Compare earlier selections before recording gaps.",
+    "reject_when": "An existing usable match is missed because it has an unrelated filename.",
+    "skill": "materials"
+  },
+  "locale_audition": {
+    "method": "Compare one difficult line across authorized voices in the target locale. Listen for emphasis, names and cadence.",
+    "reject_when": "The take changes character identity or pronounces a critical term incorrectly.",
+    "skill": "voice_audition"
+  },
+  "localization_scope": {
+    "method": "Separate invariant claims and product terms from cultural references that need adaptation. Specify the listener and locale.",
+    "reject_when": "An adaptation changes a claim or assumes the wrong regional audience.",
+    "skill": "strategy"
+  },
+  "long_cue_test": {
+    "method": "Render the longest phrase, fastest phrase and a speaker change at final dimensions before setting the global caption style.",
+    "reject_when": "A line leaves the safe area or remains unreadable before the next cue.",
+    "skill": "caption_layout"
+  },
+  "loop_preview": {
+    "method": "Choose a preview whose opening pose flows into the end pose without losing the main reveal.",
+    "reject_when": "Looping exposes an accidental jump or hides the outcome.",
+    "skill": "short_form"
+  },
+  "medium_handoff": {
+    "method": "Check that a shared object, direction or sound bridges the switch and that the return shot restores orientation.",
+    "reject_when": "An unexplained jump loses the reference object or sound continuity.",
+    "skill": "join_check"
+  },
+  "medium_hierarchy": {
+    "method": "Measure which medium carries each argument. Check the share of supporting graphics against the intended primary medium.",
+    "reject_when": "Supporting material displaces the central performance or demonstration.",
+    "skill": "feasibility_test"
+  },
+  "medium_switch": {
+    "method": "Specify the cue, visual bridge and return point for each change between live action and graphics.",
+    "reject_when": "The viewer loses the speaker, subject or chronology during a switch.",
+    "skill": "scenes"
+  },
+  "misconception_gap": {
+    "method": "List the listener's likely misconception and find the smallest piece of evidence that would correct it.",
+    "reject_when": "The explanation relies on a definition the intended viewer does not know.",
+    "skill": "research"
+  },
+  "mixed_excerpt": {
+    "method": "Retain visible context for each type of media in the short version and describe its origin accurately.",
+    "reject_when": "Packaging misrepresents a simulation as recorded evidence.",
+    "skill": "short_form"
+  },
+  "motion_budget": {
+    "method": "Separate reusable animation cycles from genuinely new actions and estimate rendering effort for the most complex shot.",
+    "reject_when": "The motion estimate counts a unique action as a reusable loop.",
+    "skill": "feasibility_test"
+  },
+  "motion_cadence": {
+    "method": "Inspect the fastest motion frame by frame, then play it at normal speed with the exported frame rate.",
+    "reject_when": "The timing drops a contact pose or a one-frame flash breaks continuity.",
+    "skill": "playback_check"
+  },
+  "motion_inventory": {
+    "method": "Verify every animated layer has the expected canvas, anchor, opacity and duration at both endpoints.",
+    "reject_when": "Layer reuse changes registration or leaves a missing frame.",
+    "skill": "asset_binding"
+  },
+  "motion_medium": {
+    "method": "Classify the essential motion as type, illustration, diagram, mathematics or a mixture. Match it to a feasible technique.",
+    "reject_when": "The technique can only deliver a static substitute for necessary motion.",
+    "skill": "animation"
+  },
+  "mouth_friendly_read": {
+    "method": "Read names and difficult consonant clusters aloud. Mark breaths and emphasis without changing product claims.",
+    "reject_when": "The phrasing forces an unnatural breath or changes a brand name.",
+    "skill": "voice"
+  },
+  "movement_grammar": {
+    "method": "Define how a recurring element enters, changes state and settles. Preserve direction and relative weight across reveals.",
+    "reject_when": "The viewer loses track of which element changed.",
+    "skill": "motion"
+  },
+  "movement_reference": {
+    "method": "Observe the anticipation, contact and recovery frames in a reference action. Distinguish observed timing from inferred software.",
+    "reject_when": "A movement claim has no supporting frame range.",
+    "skill": "reference"
+  },
+  "moving_mask": {
+    "method": "Track addresses, credentials and notifications through scrolling, transitions and open menus.",
+    "reject_when": "A sensitive string is exposed even for a single frame.",
+    "skill": "screen_privacy"
+  },
+  "narration_headroom": {
+    "method": "Compare narration against the busiest music passage on a small speaker. Preserve the consonants at phrase endings.",
+    "reject_when": "Music masks a quantity or ducking cuts the first syllable.",
+    "skill": "mix_balance"
+  },
+  "number_read": {
+    "method": "Write out units, dates and ambiguous acronyms as spoken. Time them using the intended voice and preserve a pause for comparison.",
+    "reject_when": "The spoken value disagrees with the graphic or the pause cuts a phrase.",
+    "skill": "voice"
+  },
+  "overlay_files": {
+    "method": "Match each overlay time and aspect ratio to an actual source file and check its transparent edges.",
+    "reject_when": "The graphic refers to an absent file or blocks the demonstration.",
+    "skill": "asset_binding"
+  },
+  "part_identity": {
+    "method": "Name movable pieces independently of species. Separate permanent markings from expression changes and record front-to-back order.",
+    "reject_when": "A changed view loses a named piece or reverses a defining asymmetry.",
+    "skill": "character_identity"
+  },
+  "pause_edit": {
+    "method": "Map each removed pause to its source interval. Preserve laughter, hesitation and breaths that change the listener's interpretation.",
+    "reject_when": "A shortened pause implies a response that was never immediate.",
+    "skill": "retime"
+  },
+  "phrase_cut": {
+    "method": "Mark phrase changes, silence and major accents. Test a sustained shot against a faster cut on the same musical phrase.",
+    "reject_when": "Grid alignment shortens the evidence below a readable duration.",
+    "skill": "beat_grid"
+  },
+  "pose_extremes": {
+    "method": "Record starting pose, contact, extreme and resting pose. Reserve screen space for the complete trajectory.",
+    "reject_when": "A moving part clips the frame or collides without narrative intent.",
+    "skill": "motion"
+  },
+  "pose_spacing": {
+    "method": "Inspect holds, acceleration and recoil around the key action. Separate a deliberate pause from repeated frames.",
+    "reject_when": "A limb accelerates through contact without reacting.",
+    "skill": "motion"
+  },
+  "presenter_clearance": {
+    "method": "Match approved speaker identity, voice permissions and languages to every requested version before scheduling takes.",
+    "reject_when": "A version needs a likeness or voice beyond the available consent.",
+    "skill": "feasibility_test"
+  },
+  "presenter_cuts": {
+    "method": "Place edits at completed phrases or motivated visual interruptions. Compare gaze, head position and room tone.",
+    "reject_when": "A blink is cut in half or the background sound jumps.",
+    "skill": "join_check"
+  },
+  "presenter_versions": {
+    "method": "Bind each presenter view and audio take to a specific version and language. Check identity and background alignment.",
+    "reject_when": "Another language's take or an unapproved look enters the version.",
+    "skill": "asset_binding"
+  },
+  "procedure_chapters": {
+    "method": "Place chapter links before the relevant interaction and name the visible result users should expect.",
+    "reject_when": "A viewer following a chapter link misses the required setup.",
+    "skill": "long_form"
+  },
+  "proper_names": {
+    "method": "Verify ambiguous brand names, acronyms and names against the audio and supplied glossary. Apply replacements only in matching contexts.",
+    "reject_when": "A homophone is changed everywhere or a correction changes the speaker's meaning.",
+    "skill": "transcript_fix"
+  },
+  "question_payoff": {
+    "method": "Open with a concrete puzzle the viewer can predict. Locate the later explanation that resolves that exact prediction.",
+    "reject_when": "The opening can be removed without changing what the audience learns.",
+    "skill": "audience_hook"
+  },
+  "quote_context": {
+    "method": "Compare each quotation to the recording immediately before and after the cut. Retain qualifications, interruptions and attribution.",
+    "reject_when": "Removing the question or a qualifier changes the answer.",
+    "skill": "evidence_trace"
+  },
+  "ranked_release": {
+    "method": "Order excerpts by standalone strength and audience fit. Adapt copy to each destination and retain a source link per item.",
+    "reject_when": "An entry lacks its ranked clip identity or repeats unrelated platform copy.",
+    "skill": "short_form"
+  },
+  "raster_edges": {
+    "method": "Compare the rendered edges of moving text at native resolution with the source frame and intended cadence.",
+    "reject_when": "Compression destroys thin strokes or a duplicated frame interrupts a steady movement.",
+    "skill": "encode_delivery"
+  },
+  "reading_hold": {
+    "method": "Mark the last spoken word that refers to each diagram. Hold the graphic long enough to read its final state before the cut.",
+    "reject_when": "A comparison disappears before the second value can be inspected.",
+    "skill": "join_check"
+  },
+  "recording_range": {
+    "method": "Capture enough lead-in to locate the control and enough tail to show success or failure. Preserve the real sequence.",
+    "reject_when": "The recording cuts away before the state change.",
+    "skill": "capture"
+  },
+  "repeat_model": {
+    "method": "Check the same character at both pose extremes against its silhouette, palette and invariant features.",
+    "reject_when": "A pose changes proportions or swaps a defining detail.",
+    "skill": "character_identity"
+  },
+  "replace_dialogue": {
+    "method": "Keep ambience and effects in place while replacing spoken stems. Inspect both sides of every language edit.",
+    "reject_when": "Original speech bleeds through or room tone drops abruptly.",
+    "skill": "audio"
+  },
+  "rig_binding": {
+    "method": "Match layer identifiers against pose channels and confirm the neutral position under the actual renderer.",
+    "reject_when": "A channel targets a missing layer or a supposedly neutral pose displaces a joint.",
+    "skill": "asset_binding"
+  },
+  "scale_contrast": {
+    "method": "Contrast a wide establishing view with a specific detail that reveals the character's situation.",
+    "reject_when": "The detail cannot be located within the established space.",
+    "skill": "cinematography"
+  },
+  "script_expansion": {
+    "method": "Test the longest translated cue with the target font, direction and actual line breaks at delivery size.",
+    "reject_when": "Missing glyphs, reordered punctuation or overflow obscures a line.",
+    "skill": "caption_layout"
+  },
+  "sequence_grade": {
+    "method": "Match exposure and skin tones across neighboring shots while preserving an intentional emotional color shift.",
+    "reject_when": "A cut causes an unintended brightness jump or clips important detail.",
+    "skill": "grade"
+  },
+  "set_geometry": {
+    "method": "Verify contact shadows, scale and parallax against a locked scene reference at both ends of the camera path.",
+    "reject_when": "Props float or spatial relationships change during the move.",
+    "skill": "world"
+  },
+  "silent_acting": {
+    "method": "Translate dialogue into a sequence of visible intentions, reactions and changes of balance.",
+    "reject_when": "The character's motivation disappears when the line is muted.",
+    "skill": "motion"
+  },
+  "silhouette_test": {
+    "method": "Test a distinctive movement in silhouette at the intended display size before detailing the character.",
+    "reject_when": "The pose cannot be distinguished from the neighboring pose.",
+    "skill": "feasibility_test"
+  },
+  "single_music_bed": {
+    "method": "Trace any audio already mixed into clips. Check each stem once against the intended music start, dialogue and tail.",
+    "reject_when": "The same bed plays twice or overlaps a deliberate silence.",
+    "skill": "mix_balance"
+  },
+  "speaker_crop": {
+    "method": "Apply the crop to the final repaired picture before captions. Follow natural head movement smoothly and reset tracking at cuts.",
+    "reject_when": "The crop hunts during a held shot or cuts off the speaker's chin.",
+    "skill": "reframe"
+  },
+  "speaker_labels": {
+    "method": "Keep names, colors and caption positions stable across speakers. Render an interruption with both speaker labels visible.",
+    "reject_when": "A line could be attributed to either speaker.",
+    "skill": "caption_layout"
+  },
+  "speaker_promise": {
+    "method": "State why this speaker addresses this audience now. Place the audience benefit before background details.",
+    "reject_when": "The first sentence could introduce an unrelated product.",
+    "skill": "audience_hook"
+  },
+  "speaker_safe_zone": {
+    "method": "Mark protected face, hand and caption regions on representative frames. Place the explanation at the instant its subject is mentioned.",
+    "reject_when": "A title covers a gesture or appears after its spoken reference.",
+    "skill": "overlay_layout"
+  },
+  "speaker_switch": {
+    "method": "Switch focus only after the active speaker changes. Preserve simultaneous reactions with a wider frame if needed.",
+    "reject_when": "The crop oscillates between faces or follows an off-camera voice.",
+    "skill": "reframe"
+  },
+  "speaker_terms": {
+    "method": "Align names, units and speaker changes with the original performance. Preserve negations and quoted speech.",
+    "reject_when": "A term changes speaker, value or meaning during correction.",
+    "skill": "transcript_fix"
+  },
+  "speech_cuts": {
+    "method": "Listen across shortened pauses. Map retained speech intervals and translate word, graphic and overlay timings through the same map.",
+    "reject_when": "Words are clipped or overlays retain a removed pause.",
+    "skill": "retime"
+  },
+  "speech_speed": {
+    "method": "Divide each retained source interval by its speed factor. Rebuild the destination map and compare the end with the probed duration.",
+    "reject_when": "A cue jumps backward or drift grows toward the final line.",
+    "skill": "retime"
+  },
+  "standalone_hook": {
+    "method": "Compare candidate openings without the preceding minute. Rank them by immediate comprehensibility and payoff.",
+    "reject_when": "A hook depends on a missing question or speaker introduction.",
+    "skill": "audience_hook"
+  },
+  "supporting_match": {
+    "method": "Compare supporting assets against the main footage for perspective, movement, texture and evidentiary status.",
+    "reject_when": "An insert contradicts the primary image or appears to be unmarked evidence.",
+    "skill": "shot_selection"
+  },
+  "take_matching": {
+    "method": "Match wardrobe, props, time of day and lighting direction across the selected takes.",
+    "reject_when": "A visible continuity error changes the implied sequence of events.",
+    "skill": "asset_binding"
+  },
+  "technical_line": {
+    "method": "Compare the same line of jargon and numbers at equal loudness and measure its final syllable against the visual cue.",
+    "reject_when": "The chosen reading drops an accent, unit or critical pause.",
+    "skill": "voice_audition"
+  },
+  "terminal_reconstruction": {
+    "method": "Use supplied commands and verified output in a clearly labeled reconstruction. Time typing and completion independently.",
+    "reject_when": "The recreation fabricates output or implies an unperformed action succeeded.",
+    "skill": "code"
+  },
+  "trailer_promise": {
+    "method": "Select an excerpt that conveys tone and stakes without revealing the resolution.",
+    "reject_when": "The packaging implies action the finished piece never delivers.",
+    "skill": "short_form"
+  },
+  "transition_palette": {
+    "method": "Assign distinct transitions to continuation, contrast and a new topic. Preview an example of each.",
+    "reject_when": "The same transition communicates two contradictory relationships.",
+    "skill": "visual_system"
+  },
+  "translation_length": {
+    "method": "Fit the meaning and stress of each line into the original interval. Prefer shorter wording to unnatural compression.",
+    "reject_when": "A fast reading sacrifices meaning, emphasis or a necessary pause.",
+    "skill": "dub_alignment"
+  },
+  "ui_readability": {
+    "method": "Read the smallest actionable label on the delivered recording and follow the pointer through the main interaction.",
+    "reject_when": "Scaling, cropping or compression obscures the control or outcome.",
+    "skill": "playback_check"
+  },
+  "visible_speech": {
+    "method": "Mark cue boundaries, breaths and visible lip closures. Reserve extra space for longer translations before adjusting speed.",
+    "reject_when": "The line crosses into a different speaker's shot or misses a visible closure.",
+    "skill": "dub_alignment"
+  },
+  "visual_argument": {
+    "method": "Express a change in meaning through the juxtaposition of two documented images. Describe the inference each ordering invites.",
+    "reject_when": "The proposed order falsely implies chronology or causation.",
+    "skill": "strategy"
+  },
+  "visual_turn": {
+    "method": "Place a visible irreversible choice at the turning point and mark the reaction shot that makes its consequence legible.",
+    "reject_when": "Only explanatory narration conveys the change.",
+    "skill": "script"
+  },
+  "visual_vocabulary": {
+    "method": "Assign one visual encoding to each recurring quantity. Check those encodings on a sparse and a dense example.",
+    "reject_when": "A color or size silently changes meaning between examples.",
+    "skill": "visual_system"
+  },
+  "word_highlight": {
+    "method": "Derive dimensions, duration and frame count from the actual output. Place highlights on corrected words after all timing changes.",
+    "reject_when": "The active word visibly leads speech or overlaps the mouth.",
+    "skill": "caption_layout"
+  }
+}

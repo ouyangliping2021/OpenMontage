@@ -3,12 +3,10 @@
 import sys
 from pathlib import Path
 
-import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from lib.pipeline_loader import get_required_tools, get_stage_order, load_pipeline
 from schemas.artifacts import ARTIFACT_NAMES, validate_artifact
 from tools.base_tool import ToolResult
 from tools.character.character_animation import (
@@ -24,30 +22,6 @@ from tools.video.hyperframes_compose import HyperFramesCompose
 from tools.video.video_compose import VideoCompose
 
 
-def test_character_animation_manifest_contract():
-    manifest = load_pipeline("character-animation")
-
-    assert manifest["name"] == "character-animation"
-    assert get_stage_order(manifest) == [
-        "research",
-        "proposal",
-        "script",
-        "character_design",
-        "rig_plan",
-        "scene_plan",
-        "assets",
-        "edit",
-        "compose",
-        "publish",
-    ]
-    assert {
-        "character_spec_generator",
-        "svg_rig_builder",
-        "pose_library_builder",
-        "action_timeline_compiler",
-        "character_rig_renderer",
-        "character_animation_reviewer",
-    }.issubset(set(get_required_tools(manifest)))
 
 
 def test_character_artifacts_are_registered():

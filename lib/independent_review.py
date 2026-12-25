@@ -18,8 +18,7 @@ from lib.file_digest import fingerprint
 from lib.export_probe import export_path, export_records
 from lib.visual_review import supported, visual_tests
 from lib.checkpoint import CheckpointValidationError, _enforce_stage_prerequisites
-from lib.pipeline_loader import get_stage_order
-from lib.production_plan import DYNAMIC, PLAN, load_plan, manifest_for
+from lib.production_plan import PLAN, load_plan
 from lib.execution_limits import check_start, check_arbitration
 
 
@@ -96,12 +95,12 @@ class StageReview:
         _require(self.marker.get("review_mode") == "multi-agent" and self.marker.get("project_id") == self.project.name,
                  "missing multi-agent project identity")
         self.pipeline = self.marker["pipeline_type"]
-        manifest = manifest_for(self.project, self.pipeline)
-        self.plan = load_plan(self.project) if self.pipeline in DYNAMIC else None
+        self.plan = load_plan(self.project)
+        manifest = self.plan.manifest()
         # Keep packets for projects frozen before material decisions verifiable.
-        self.bind_materials = bool(self.plan and self.plan.materials
+        self.bind_materials = bool(self.plan.materials
                                    and "unresolved_media" in _read(self.project / PLAN))
-        self.order = get_stage_order(manifest)
+        self.order = [step["name"] for step in manifest["stages"]]
         _require(stage in self.order, "unknown stage")
         self.stage = stage
         self.spec = manifest["stages"][self.order.index(stage)]
@@ -129,7 +128,6 @@ class StageReview:
     def _inputs(self):
         return _enforce_stage_prerequisites(
             self.project.parent, self.project.name, self.pipeline, self.stage, "completed",
-            independent=True,
         )
 
     def _base(self, brief, inputs):
@@ -138,12 +136,9 @@ class StageReview:
                  and all(_text(brief.get(k)) for k in ("request", "intent", "audience"))
                  and all(isinstance(brief.get(k, []), list) and all(map(_text, brief.get(k, [])))
                          for k in ("constraints", "assumptions")), "invalid intake or private context")
-        if self.plan:
-            _require(brief == self.plan.brief(), "intake differs from the frozen plan")
+        _require(brief == self.plan.brief(), "intake differs from the frozen plan")
         allowed_inputs = set(self.spec.get("required_artifacts_in", []))
         allowed_inputs.update(self.spec.get("optional_artifacts_in", []))
-        if not self.plan:
-            allowed_inputs.add("creative_strategy")
         context = {k: v for artifacts in inputs.values() for k, v in artifacts.items()
                    if k in allowed_inputs and k != "decision_log"}
         strategy = context.get("creative_strategy")
@@ -151,22 +146,21 @@ class StageReview:
             _require(all(brief[k] == strategy[k] for k in ("audience", "intent")),
                      "use the approved audience and intent")
         scope = {}
-        if self.plan:
-            scope["plan_id"] = self.marker["plan_id"]
-            if self.plan.directed and self.stage == self.plan.visual_stage:
-                from lib.visual_workflow import director_task
-                scope["director"] = director_task(self.project, self.plan)
-            if "artwork" in self.spec:
-                scope["artwork"] = self.spec["artwork"]
-            if self.stage == "compose" and self.plan.final_review and (checks := visual_tests(self.plan)):
-                scope["visual_tests"] = checks
-            if self.bind_materials and (self.stage == "compose" or "meta/materials" in self.spec["skills"]):
-                from lib.material_inventory import approved_media_digest
-                scope["approved_media"] = approved_media_digest(self.project)
-            scope["target"] = self.plan.model_dump(include={
-                "method", "runtime", "research", "core_strength", "success_test", "permissions",
-                "duration_seconds", "resolution", "require_audio",
-            })
+        scope["plan_id"] = self.marker["plan_id"]
+        if self.plan.directed and self.stage == self.plan.visual_stage:
+            from lib.visual_workflow import director_task
+            scope["director"] = director_task(self.project, self.plan)
+        if "artwork" in self.spec:
+            scope["artwork"] = self.spec["artwork"]
+        if self.stage == "compose" and self.plan.final_review and (checks := visual_tests(self.plan)):
+            scope["visual_tests"] = checks
+        if self.bind_materials and (self.stage == "compose" or "meta/materials" in self.spec["skills"]):
+            from lib.material_inventory import approved_media_digest
+            scope["approved_media"] = approved_media_digest(self.project)
+        scope["target"] = self.plan.model_dump(include={
+            "method", "runtime", "research", "core_strength", "success_test", "permissions",
+            "duration_seconds", "resolution", "require_audio",
+        })
         return _public({
             **scope, "pipeline": self.pipeline, "stage": self.stage, "brief": brief, "inputs": context,
             "playbook": self.marker.get("style_playbook"),
@@ -178,8 +172,8 @@ class StageReview:
         """Send only this packet to the criteria designer, before producing work."""
         _require(self.spec.get("review") != "local", "Local steps do not require reviewer tasks")
         check_start(self.project, self.stage, resume=True,
-                    new_round=bool(self.round and self.plan and self.plan.single_pass))
-        if brief is None and self.plan:
+                    new_round=bool(self.round and self.plan.single_pass))
+        if brief is None:
             brief = self.plan.brief()
         return self._base(brief, self._inputs())
 
@@ -230,7 +224,7 @@ class StageReview:
 
     def _parents(self):
         return {name: _read(self.project / f"checkpoint_{name}.json")["review"]["packet_id"]
-                for name in (self.plan.parents(self.stage) if self.plan else self.order[:self.order.index(self.stage)])}
+                for name in self.plan.parents(self.stage)}
 
     def _outputs(self, artifacts, *, prepare=False):
         """Give the viewer neutral media handles. Keep the mapping with the coordinator."""
@@ -257,7 +251,7 @@ class StageReview:
         _require(all(k in artifacts for k in self.spec["produces"] if k != "decision_log"),
                  "missing declared stage output")
         extra = {}
-        if self.plan and self.plan.directed and self.stage == self.plan.visual_stage != "compose":
+        if self.plan.directed and self.stage == self.plan.visual_stage != "compose":
             from lib.visual_workflow import build_token
             extra["visual_build"] = build_token(self.project, self.plan, artifacts)
         outputs = self._outputs(artifacts, prepare=True)
@@ -335,7 +329,7 @@ class StageReview:
         _require(contract["project_id"] == self.project.name and contract["packet"]["stage"] == self.stage
                  and submission["contract"] == _digest(contract) and contract["round"] == self.round,
                  "frozen contract changed")
-        if self.plan and self.plan.directed and self.stage == self.plan.visual_stage != "compose":
+        if self.plan.directed and self.stage == self.plan.visual_stage != "compose":
             from lib.visual_workflow import build_token
             _require(submission.get("visual_build") == build_token(self.project, self.plan, submission["content"]),
                      "visual build changed after submission")
@@ -371,7 +365,7 @@ class StageReview:
                 }
             else:
                 packet["frame_studies"] = {path: sheet(s) for path, s in submission["studies"].items()}
-        if self.plan and self.stage == "research":
+        if self.stage == "research":
             from lib.material_inventory import inventory, validate_findings
             notes = packet["work"]["evidence_notes"]
             validate_findings(self.project, notes)
@@ -420,8 +414,7 @@ class StageReview:
         else:
             _require("return_to" not in result, "pass cannot request a revision")
         if self.stage == "research":
-            points = (packet["work"]["evidence_notes"]["findings"] if self.plan
-                      else packet["work"]["research_brief"]["data_points"])
+            points = packet["work"]["evidence_notes"]["findings"]
             claims = {point["claim"] for point in points}
             sources = result.get("source_checks")
             _require(isinstance(sources, list) and sources and all(

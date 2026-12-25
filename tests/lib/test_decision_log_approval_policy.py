@@ -12,6 +12,7 @@ from pathlib import Path
 
 import jsonschema
 import pytest
+from tests.lib.auto_fixture import auto_plan
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -53,10 +54,10 @@ def test_unknown_category_still_rejected():
 
 
 def test_checkpoint_accepts_approval_policy_decision_log(tmp_path):
-    init_project("approval-policy-test", title="Approval policy", pipeline_type="framework-smoke", pipeline_dir=tmp_path)
+    init_project("approval-policy-test", title="Approval policy", production_plan=auto_plan(), pipeline_dir=tmp_path)
     log = _decision_log("approval_policy")
     write_checkpoint(tmp_path, "approval-policy-test", "research", "in_progress", {"decision_log": log},
-                     pipeline_type="framework-smoke")
+                     pipeline_type="auto")
     merged = (tmp_path / "approval-policy-test" / "decision_log.json")
     assert merged.exists()
     assert '"approval_policy"' in merged.read_text(encoding="utf-8")

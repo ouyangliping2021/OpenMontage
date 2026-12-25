@@ -1,6 +1,6 @@
 # Ink Theater — hand-drawn "moving art" (creative skill)
 
-> Auto / Direct. Use the visual style within the assigned plan. Standalone examples do not change its steps or permissions.
+> Auto. Use the visual style within the assigned plan. Standalone examples do not change its steps or permissions.
 
 > Style id: `ink-sketch` · Engine: `ink-theater/ink-theater.js` · Runtime: HyperFrames (atelier)
 > Technique credit: inspired by Ian's `小黑/Xiaohei` MIT skill. Generic, English, motion-first.

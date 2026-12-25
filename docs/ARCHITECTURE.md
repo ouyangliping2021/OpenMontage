@@ -8,15 +8,14 @@ or autonomous scheduler in the Python layer.
 
 ```
 request + audience + materials
-    → host selects Auto, Direct or a fixed pipeline
+    → host compiles an Auto plan
     → validated stage contracts → scoped tools → evidence and approval
-    → actual export check → independent verdict → delivery
+    → actual export check → scheduled review → delivery
 ```
 
 [Adaptive production](../skills/meta/adaptive-production.md) is the default.
 `lib/production_plan.py` compiles a per-project manifest using `skills/catalog.yaml`.
-`lib/production.py` exposes bounded host commands. Fixed projects keep the
-named manifests described below. Dynamic plans bind a SHA-256 digest to
+`lib/production.py` exposes bounded host commands. Auto plans bind a SHA-256 digest to
 `project.json`. Declared artifact dependencies control rework. Delivery
 depends on all prior approvals. `lib/material_inventory.py` stores document
 text outside the public board. `lib/production_policy.py` guards registered
@@ -32,7 +31,7 @@ OpenMontage/
 ├── lib/                    # Core runtime infrastructure (Python)
 │   ├── config_model.py     # Pydantic config: LLM, budget, checkpoint, output, paths
 │   ├── checkpoint.py       # Pipeline state persistence & stage transitions
-│   ├── pipeline_loader.py  # YAML manifest loading & validation
+│   ├── production_plan.py  # Auto plan validation and compilation
 │   ├── media_profiles.py   # Platform-specific render profiles (YouTube, TikTok, etc.)
 │   ├── env_loader.py       # .env variable management
 │   ├── asset_cache.py, corpus.py, clip_embedder.py, scoring.py   # retrieval-first corpus + clip ranking
@@ -55,11 +54,10 @@ OpenMontage/
 │   ├── subtitle/           # SRT/VTT generation from timestamps
 │   └── video/              # 33 video gen providers + video_selector, composition (Remotion / HyperFrames / FFmpeg), stitching, trimming, clip retrieval, stock_sources/ (17 free archives)
 │
-├── pipeline_defs/          # YAML pipeline manifests
+├── revideo-composer/       # Local Revideo browser renderer
 ├── schemas/                # JSON Schema definitions for validation
 │   ├── artifacts/          # 20 artifact schemas (brief → publish_log, plus review, decision, character and 3D artifacts)
 │   ├── checkpoints/        # Checkpoint state schema
-│   ├── pipelines/          # Pipeline manifest schema
 │   ├── styles/             # Style playbook schema
 │   └── tools/              # Tool-specific schemas
 │
@@ -67,7 +65,7 @@ OpenMontage/
 │   ├── core/               # FFmpeg, Remotion, WhisperX, color grading skills
 │   ├── creative/           # Video editing, enhancement, data viz, prompt engineering
 │   ├── meta/               # reviewer, checkpoint-protocol, onboarding, taste-direction, bespoke-composition, ...
-│   └── pipelines/          # Per-pipeline stage-director skills
+│   └── techniques.json     # Explicit independent techniques
 │
 ├── .agents/skills/         # Layer 3: external technology skills (FFmpeg, HyperFrames, GSAP, etc.)
 ├── styles/                 # Visual style playbooks (YAML) + loader
@@ -86,13 +84,7 @@ OpenMontage/
 
 ### 1. Agent-First Orchestration
 
-There is **no Python orchestrator**. The LLM agent:
-- Reads the pipeline manifest to know the stage order
-- Reads each stage-director skill for detailed instructions
-- Calls tools, evaluates results, makes creative decisions
-- Writes checkpoints to persist state between stages
-
-Python provides **tools and persistence only**. All intelligence lives in skill instructions (Markdown) and pipeline manifests (YAML).
+The host agent authors the ordered Auto plan, calls registered tools, evaluates the result and submits checkpoints. Python validates the plan, enforces step scope and verifies recorded evidence. Production state is local to each project.
 
 ### 2. No LLM API Key in Runtime
 
@@ -173,108 +165,15 @@ Module counts per package as of 2026-10-25 (private helpers and `__init__.py` ex
 
 ---
 
-## Pipeline System
+## Auto project lifecycle
 
-### Pipeline Manifests
+The host calls `python -m lib.production check PLAN`, then `init ID --plan PLAN`. In `projects/ID`, `project.json` binds the identity and digest of `production_plan.json`. Each step declares its skill IDs, tools, named inputs and outputs, optional techniques, human gate and criticality. The final step is always `compose`.
 
-Each pipeline is a YAML file in `pipeline_defs/` defining:
+A reference step may save a [video analysis brief](reference.md). The director receives the approved shot timings, motion evidence and colors through a declared input. An authored code film follows [the visual workflow](visual-workflow.md). The [Revideo path](revideo.md) adds event design and spatially constrained motion.
 
-```yaml
-name: animated-explainer
-version: "2.0"
-category: generated          # talking_head | generated | hybrid | screen_recording | animation | cinematic | documentary | custom
-default_checkpoint_policy: guided
+## Checkpoint system
 
-orchestration:
-  mode: executive-producer
-  skill: pipelines/explainer/executive-producer
-  budget_default_usd: 2.00
-  max_revisions_per_stage: 3
-
-compatible_playbooks:
-  - clean-professional
-  - flat-motion-graphics
-
-stages:
-  - name: research
-    skill: pipelines/explainer/research-director
-    produces: [research_brief]
-    tools_available: []
-    checkpoint_required: false
-    human_approval_default: false
-    review_focus: [...]
-    success_criteria: [...]
-  # ... through publish
-```
-
-### Available Pipelines
-
-| Pipeline | Category | Description |
-|----------|----------|-------------|
-| `animated-explainer` | generated | AI-produced explainer with research, narration, visuals, music |
-| `animation` | animation | Motion graphics, kinetic typography |
-| `avatar-spokesperson` | talking_head | Avatar-driven presenter videos |
-| `character-animation` | animation | Local rigged cartoon characters with SVG rigs, pose libraries, GSAP timelines, and HyperFrames rendering |
-| `cinematic` | cinematic | Trailer, teaser, mood-driven edits |
-| `clip-factory` | custom | Batch short-form clips from long source |
-| `documentary-montage` | documentary | Retrieval-first thematic montage from a CLIP-indexed corpus of free stock footage and open archives (beta) |
-| `hybrid` | hybrid | Source footage + AI-generated support visuals |
-| `localization-dub` | custom | Subtitle, dub, and translate existing video |
-| `podcast-repurpose` | hybrid | Podcast highlights to video |
-| `screen-demo` | screen_recording | Software screen recordings and walkthroughs |
-| `talking-head` | talking_head | Footage-led speaker videos |
-| `framework-smoke` | custom | Minimal smoke test for framework validation |
-
-### Standard Stage Progression
-
-Most production pipelines follow a canonical 8-stage flow:
-
-```
-research → proposal → script → scene_plan → assets → edit → compose → publish
-```
-
-Each stage:
-1. Has a **stage-director skill** (Markdown instructions for the agent)
-2. Declares **tools_available** (what the agent can call)
-3. **Produces** one or more canonical artifacts
-4. Has **review_focus** criteria and **success_criteria**
-5. Can require **human approval** before proceeding
-
-Specialized pipelines may insert domain-specific stages. For example,
-`character-animation` adds `character_design` and `rig_plan` before
-`scene_plan`, then emits a HyperFrames workspace and final deliverable at
-`projects/<project-name>/renders/final.mp4`.
-
----
-
-## Checkpoint System
-
-Checkpoints persist pipeline state as JSON in the project's `pipeline/` directory.
-
-```json
-{
-  "version": "1.0",
-  "project_id": "my-video",
-  "stage": "script",
-  "status": "completed",
-  "timestamp": "2026-03-28T10:00:00Z",
-  "checkpoint_policy": "guided",
-  "human_approval_required": false,
-  "human_approved": true,
-  "artifacts": { "script": { ... } },
-  "review": { ... },
-  "cost_snapshot": { ... }
-}
-```
-
-**Status values:** `pending` | `in_progress` | `awaiting_human` | `completed` | `failed`
-
-**Checkpoint policies:**
-- `guided` — checkpoint at key creative stages, auto-proceed on mechanical ones
-- `manual_all` — human approval at every stage
-- `auto_noncreative` — auto-proceed unless stage is creative (assets, edit)
-
-**Functions:** `write_checkpoint()`, `read_checkpoint()`, `get_latest_checkpoint()`, `get_completed_stages()`, `get_next_stage()`
+Use `start ID` before work and `status ID` to recover. Each `checkpoint_STEP.json` binds inputs and the decision for that step. Gated work must be submitted for human approval first. Revisions retire affected approvals in `history/`. A finished project returns verified exports. Publishing is separate.
 
 ### Canonical Artifacts (20 schemas in `schemas/artifacts/`, all JSON-schema validated)
 
@@ -347,8 +246,8 @@ Layer 2: skills/                  OpenMontage conventions
               ^
               | stage skill references
               |
-Layer 1: tools/ + pipeline_defs/  Executable capabilities + orchestration definitions
-         "What exists and when to use it"  BaseTool contracts, pipeline manifests
+Layer 1: tools/ + lib/production_plan.py  Executable capabilities + orchestration definitions
+         "What exists and when to use it"  BaseTool contracts, Auto plans
 ```
 
 Each tool's `agent_skills[]` field links Layer 1 to Layers 2 and 3. For example:
@@ -438,7 +337,7 @@ Style playbooks in `styles/` define visual language for pipelines:
 - `flat-motion-graphics.yaml` — Modern flat design
 - `minimalist-diagram.yaml` — Technical, minimal diagrams
 
-Loaded by `styles/playbook_loader.py`. Each pipeline declares `compatible_playbooks` in its manifest. Validated against `schemas/styles/playbook.schema.json`.
+Loaded by `styles/playbook_loader.py`. Validated against `schemas/styles/playbook.schema.json`.
 
 ---
 
@@ -463,7 +362,7 @@ Each profile specifies codec, audio codec, CRF, pixel format, max file size, max
 
 ## Composition Runtimes
 
-OpenMontage has a multi-runtime composition layer. Three engines live behind `video_compose`, chosen at proposal and locked in `edit_decisions.render_runtime`:
+OpenMontage has a multi-runtime composition layer. The Auto plan selects the runtime. Revideo uses `revideo_compose` for frame studies, preview and export. The other engines are available through `video_compose`.
 
 ### Remotion (React-based)
 
@@ -480,7 +379,6 @@ Consumed via `npx hyperframes` (no monorepo checkout needed). Runtime floor: Nod
 - Handles kinetic typography, product promos, launch reels, website-to-video, registry blocks, and SVG/GSAP character rigs
 - Driver: `tools/video/hyperframes_compose.py` materializes a workspace under `projects/<name>/hyperframes/`, then runs `lint → validate → render`
 - Layer 3 skills vendored at `.agents/skills/hyperframes*/`; Layer 2 guide at `skills/core/hyperframes.md`
-- The `character-animation` pipeline uses HyperFrames as the production render package. Browser previews are QA/debug artifacts only, not the render path.
 
 ### FFmpeg (fallback / simple cuts)
 
@@ -501,7 +399,6 @@ tests/
 ├── lib/                    # lib/ runtime tests (checkpoint, decision log, corpus, scoring)
 ├── qa/                     # Integration tests: TTS, image gen, music, audio mix, video compose/stitch, E2E
 ├── eval/                   # Golden scenario replay harness for regression testing
-├── pipelines/              # Pipeline-level tests
 ├── tools/                  # Individual tool tests
 └── styles/                 # Style playbook tests
 ```

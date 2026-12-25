@@ -7,7 +7,6 @@ from unittest.mock import patch
 
 from jsonschema import validate
 
-from lib.pipeline_loader import load_pipeline
 from schemas.artifacts import validate_artifact
 from tools.tool_registry import registry
 from tools.video.bmts_lite import BgmMontageLite
@@ -42,14 +41,6 @@ def test_schema_and_registry_expose_a_reference_free_local_tool() -> None:
     assert registry.get("bgm_montage_lite") is not None
 
 
-def test_cinematic_compose_advertises_lite_as_an_optional_route() -> None:
-    manifest = load_pipeline("cinematic")
-    compose = next(stage for stage in manifest["stages"] if stage["name"] == "compose")
-
-    assert "bgm_montage_lite" in compose["optional_tools"]
-    assert "bgm_montage_lite" in compose["tools_available"]
-    assert "bgm_montage_lite" not in compose["required_tools"]
-    assert "video_compose" in compose["required_tools"]
 
 
 def test_run_emits_mp4_timeline_audiomap_and_openmontage_report(tmp_path: Path) -> None:

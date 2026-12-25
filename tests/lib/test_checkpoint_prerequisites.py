@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from tests.contracts.test_phase0_contracts import sample_artifact
+from tests.lib.auto_fixture import gated_plan
 
 from lib.checkpoint import (
     CheckpointValidationError,
@@ -30,7 +30,7 @@ def test_later_stage_cannot_skip_a_missing_predecessor(tmp_path) -> None:
     init_project(
         "run",
         title="Run",
-        pipeline_type="framework-smoke",
+        production_plan=gated_plan("facts", "script"),
         pipeline_dir=tmp_path,
     )
 
@@ -41,25 +41,25 @@ def test_later_stage_cannot_skip_a_missing_predecessor(tmp_path) -> None:
             "script",
             "completed",
             {"script": _script_artifact()},
-            pipeline_type="framework-smoke",
+            pipeline_type="auto",
             human_approved=True,
         )
 
 
 def test_later_stage_rejects_unapproved_gated_predecessor(tmp_path) -> None:
-    project_dir = init_project(
+    init_project(
         "run",
         title="Run",
-        pipeline_type="framework-smoke",
+        production_plan=gated_plan("facts", "script"),
         pipeline_dir=tmp_path,
     )
     predecessor_path = write_checkpoint(
         tmp_path,
         "run",
-        "research",
+        "facts",
         "awaiting_human",
-        {"research_brief": sample_artifact("research_brief")},
-        pipeline_type="framework-smoke",
+        {"facts": "source"},
+        pipeline_type="auto",
     )
     predecessor = json.loads(predecessor_path.read_text(encoding="utf-8"))
     predecessor["status"] = "completed"
@@ -73,7 +73,7 @@ def test_later_stage_rejects_unapproved_gated_predecessor(tmp_path) -> None:
             "script",
             "completed",
             {"script": _script_artifact()},
-            pipeline_type="framework-smoke",
+            pipeline_type="auto",
             human_approved=True,
         )
 
@@ -82,10 +82,10 @@ def test_malformed_predecessor_cannot_forge_completion(tmp_path) -> None:
     project_dir = init_project(
         "run",
         title="Run",
-        pipeline_type="framework-smoke",
+        production_plan=gated_plan("facts", "script"),
         pipeline_dir=tmp_path,
     )
-    (project_dir / "checkpoint_research.json").write_text(
+    (project_dir / "checkpoint_facts.json").write_text(
         json.dumps({"status": "completed", "human_approved": True}),
         encoding="utf-8",
     )
@@ -97,29 +97,21 @@ def test_malformed_predecessor_cannot_forge_completion(tmp_path) -> None:
             "script",
             "completed",
             {"script": _script_artifact()},
-            pipeline_type="framework-smoke",
+            pipeline_type="auto",
             human_approved=True,
         )
 
 
-def test_in_progress_heartbeat_is_not_blocked_by_prerequisites(tmp_path) -> None:
+def test_in_progress_cannot_skip_a_predecessor(tmp_path) -> None:
     init_project(
         "run",
         title="Run",
-        pipeline_type="framework-smoke",
+        production_plan=gated_plan("facts", "script"),
         pipeline_dir=tmp_path,
     )
 
-    path = write_checkpoint(
-        tmp_path,
-        "run",
-        "script",
-        "in_progress",
-        {},
-        pipeline_type="framework-smoke",
-    )
-
-    assert path.exists()
+    with pytest.raises(CheckpointValidationError, match="PREREQUISITE VIOLATION"):
+        write_checkpoint(tmp_path, "run", "script", "in_progress", {})
 
 
 def test_unknown_style_playbook_fails_before_project_creation(tmp_path) -> None:
@@ -127,7 +119,7 @@ def test_unknown_style_playbook_fails_before_project_creation(tmp_path) -> None:
         init_project(
             "run",
             title="Run",
-            pipeline_type="framework-smoke",
+            production_plan=gated_plan("facts", "script"),
             pipeline_dir=tmp_path,
             style_playbook="does-not-exist",
         )
@@ -136,17 +128,9 @@ def test_unknown_style_playbook_fails_before_project_creation(tmp_path) -> None:
 
 
 def test_marker_derived_unknown_playbook_blocks_later_writes(tmp_path) -> None:
-    project_dir = tmp_path / "run"
-    project_dir.mkdir()
-    (project_dir / "project.json").write_text(
-        json.dumps({
-            "version": "1.0",
-            "project_id": "run",
-            "pipeline_type": "framework-smoke",
-            "style_playbook": "does-not-exist",
-        }),
-        encoding="utf-8",
-    )
+    project_dir = init_project("run", title="Run", pipeline_dir=tmp_path, production_plan=gated_plan("facts"))
+    marker = project_dir / "project.json"
+    marker.write_text(json.dumps({**json.loads(marker.read_text()), "style_playbook": "does-not-exist"}))
 
     with pytest.raises(CheckpointValidationError, match="style_playbook"):
-        write_checkpoint(tmp_path, "run", "research", "in_progress", {})
+        write_checkpoint(tmp_path, "run", "facts", "in_progress", {})

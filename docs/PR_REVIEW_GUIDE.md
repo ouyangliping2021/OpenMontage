@@ -130,7 +130,7 @@ Flag PRs that:
 - Add Python orchestrators for creative decisions, stage transitions, or review
   policy
 - Hide provider/model/runtime decisions inside code without user visibility
-- Bypass pipeline manifests, stage director skills, checkpoints, or review
+- Bypass Auto plans, assigned skills, checkpoints, or review
 - Move quality policy into ad hoc code instead of documented instructions
 
 Good PRs keep intelligence in instructions and contracts, with Python handling
@@ -203,27 +203,9 @@ When reviewing selector or provider changes:
 Adding a provider should usually not require selector code changes. If it does,
 the PR should explain why.
 
-### Pipeline Manifests and Stage Skills
+### Auto steps and skills
 
-Pipeline manifests live in `pipeline_defs/`. Stage instructions live in
-`skills/pipelines/`.
-
-For pipeline changes, check:
-
-- Manifest schema validity
-- Stage order and stage names
-- `produces` artifacts
-- `tools_available`
-- `review_focus`
-- `success_criteria`
-- `checkpoint_required`
-- `human_approval_default`
-- Matching stage director skills
-- Tests in `tests/contracts/` or `tests/pipelines/`
-
-The manifest and the stage skill must agree. If the manifest says a stage
-produces `scene_plan`, the director skill should actually guide creation of a
-valid `scene_plan`.
+Check that the plan declares its dependencies, skills, allowed operations and review policy. Verify rejected inputs and a successful run from a fresh checkout. Update `skills/catalog.yaml` and `skills/techniques.json` when adding capabilities and regenerate the coverage report.
 
 ### Canonical Artifacts and Schemas
 
@@ -381,16 +363,9 @@ Ask:
 - Are smoke tests or render probes included?
 - Does final output get validated with ffprobe/frame/audio checks where relevant?
 
-### Pipeline or Skill Change
+### Auto or skill change
 
-Ask:
-
-- Does the manifest still validate?
-- Do stage skills exist and match stage names?
-- Are `review_focus` and `success_criteria` meaningful?
-- Are canonical artifacts valid?
-- Are human approval gates correct?
-- Are tests updated?
+Check the compiled handoff, a resumed project and the independently selected methods. Verify backwards compatibility with frozen Auto plans.
 
 ### Schema Change
 

@@ -2,7 +2,7 @@
 
 Use this from the main `mcode` session in the OpenMontage checkout. Follow
 [the common protocol](multi-agent-orchestration.md) for required roles.
-For Auto or Direct, use [the step policy](adaptive-production.md) and
+For Auto, use [the step policy](adaptive-production.md) and
 `python -m lib.production status ID`. Reserve bounded usage before each task.
 A local step has no child. For blind, dispatch only the viewer and save the
 viewing receipt as described in the common protocol. For final, dispatch the reviewer and any scheduled

@@ -11,7 +11,7 @@
 > Only still studies are allowed during preparation. Build the timeline after
 > inspect and register sources before preview. Export the approved build unchanged.
 
-> Auto / Direct. Author the composition from the assigned inputs. Use the plan’s actual gates and permitted runtime. A script, scene plan, asset gate and proposal apply only if declared. Skip instructions below that assume those stages.
+> Auto. Author the composition from the assigned inputs. Use the plan’s actual gates and permitted runtime. A script, scene plan, asset gate and proposal apply only if declared. Skip instructions below that assume those stages.
 
 Meta-skill for **hand-authoring a composition from scratch** instead of assembling stock
 scene-types. This is the "hand-stitched every time" path: for hero pieces, every pixel of the

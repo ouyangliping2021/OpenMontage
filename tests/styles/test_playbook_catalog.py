@@ -1,10 +1,6 @@
 """Every shipped style playbook must actually load.
 
-`list_playbooks()` advertises a playbook as selectable, `pipeline_defs/*.yaml`
-offer them by name, and `lib.checkpoint._validate_style_playbook` fails closed
-on anything `load_playbook()` rejects. So a playbook that is listed but does not
-validate is not a cosmetic problem — it blocks `init_project()`/`write_checkpoint()`
-outright, taking the whole pipeline down for that style.
+Auto validates playbooks before project initialization.
 
 These tests iterate the catalog rather than a hardcoded list, which is how
 `anime-ghibli` and `premium-minimalist` slipped through: the pre-existing
@@ -15,6 +11,7 @@ that were the only ones in the repo when it was written.
 import pytest
 
 from lib.checkpoint import init_project
+from tests.lib.auto_fixture import auto_plan
 from styles.playbook_loader import list_playbooks, load_playbook
 
 PLAYBOOK_NAMES = sorted(list_playbooks())
@@ -45,14 +42,14 @@ def test_listed_playbook_loads_and_validates(name: str) -> None:
 def test_listed_playbook_is_accepted_by_init_project(name: str, tmp_path) -> None:
     """The checkpoint writer validates style_playbook fail-closed.
 
-    Regression: `anime-ghibli` was listed and offered by pipeline_defs/animation.yaml
+    Regression: `anime-ghibli` was offered by the old catalog
     but raised CheckpointValidationError here, so no run using that style could
     write a checkpoint.
     """
     init_project(
         f"catalog-{name}",
         title="Catalog probe",
-        pipeline_type="animation",
+        production_plan=auto_plan(),
         pipeline_dir=tmp_path,
         style_playbook=name,
     )

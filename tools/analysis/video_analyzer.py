@@ -24,7 +24,6 @@ from tools.base_tool import (
     ResourceProfile,
     ToolResult,
     ToolStability,
-    ToolStatus,
     ToolTier,
     ToolRuntime,
 )
@@ -191,7 +190,7 @@ class VideoAnalyzer(BaseTool):
                     "avg_scene_duration_seconds": round(sum(durations) / len(durations), 2),
                     "shortest_scene_seconds": round(min(durations), 2),
                     "longest_scene_seconds": round(max(durations), 2),
-                    "cuts_per_minute": round(len(durations) / (total_duration / 60), 2) if total_duration > 0 else 0,
+                    "cuts_per_minute": round((len(durations) - 1) / (total_duration / 60), 2) if total_duration > 0 else 0,
                     "pacing_style": self._classify_pacing(durations),
                 }
 
@@ -323,8 +322,8 @@ class VideoAnalyzer(BaseTool):
                     metadata = dl_result.data.get("metadata", {})
                     video_path = dl_result.data.get("video_path")
                     audio_path = dl_result.data.get("audio_path")
-                    brief["source"]["title"] = metadata.get("title", "")
-                    brief["source"]["duration_seconds"] = metadata.get("duration", 0)
+                    brief["source"]["title"] = metadata.get("title") or ""
+                    brief["source"]["duration_seconds"] = metadata.get("duration") or 0
                     brief["source"]["resolution"] = metadata.get("resolution", "")
                     brief["source"]["platform_metadata"] = {
                         "uploader": metadata.get("uploader", ""),
@@ -426,8 +425,8 @@ class VideoAnalyzer(BaseTool):
                     # Also update metadata if we didn't have it
                     if not metadata:
                         metadata = dl_result.data.get("metadata", {})
-                        brief["source"]["title"] = metadata.get("title", "")
-                        brief["source"]["duration_seconds"] = metadata.get("duration", 0)
+                        brief["source"]["title"] = metadata.get("title") or ""
+                        brief["source"]["duration_seconds"] = metadata.get("duration") or 0
             except Exception as e:
                 steps_failed.append(f"download_for_whisper: {e}")
 
@@ -470,6 +469,13 @@ class VideoAnalyzer(BaseTool):
             except Exception as e:
                 steps_failed.append(f"transcript_whisper: {e}")
 
+        # Direct media URLs often omit the duration and optional platform fields.
+        if is_url and video_path and not brief["source"].get("duration_seconds"):
+            brief["source"]["duration_seconds"] = self._get_duration(Path(video_path))
+        if is_url:
+            meta = brief["source"].get("platform_metadata", {})
+            brief["source"]["platform_metadata"] = {key: value for key, value in meta.items() if value is not None}
+
         # For transcript_only depth, we're done
         if depth == "transcript_only":
             brief["_analysis_meta"] = {
@@ -503,6 +509,8 @@ class VideoAnalyzer(BaseTool):
                 if sd_result.success:
                     scenes = sd_result.data.get("scenes", [])
                     steps_completed.append("scene_detect")
+                else:
+                    steps_failed.append(f"scene_detect: {sd_result.error}")
             except Exception as e:
                 steps_failed.append(f"scene_detect: {e}")
 
@@ -605,7 +613,7 @@ class VideoAnalyzer(BaseTool):
 
         # ─── STEP 6: Build replication guidance ───
         brief["replication_guidance"] = {
-            "suggested_pipeline": self._suggest_pipeline(brief),
+            "suggested_pipeline": "auto",
             "suggested_playbook": "flat-motion-graphics",
             "key_elements_to_replicate": [],  # Agent fills via analysis
             "elements_requiring_custom_work": [],
@@ -632,7 +640,7 @@ class VideoAnalyzer(BaseTool):
 
         # Initialize remaining style fields for agent to fill
         brief["style_profile"].setdefault("color_palette", {
-            "primary_colors": [],
+            "primary_colors": self._palette(keyframes),
             "accent_colors": [],
             "overall_mood": "",
         })
@@ -737,16 +745,19 @@ class VideoAnalyzer(BaseTool):
             return "dynamic_social"
         return "rapid_fire"
 
-    def _suggest_pipeline(self, brief: dict) -> str:
-        """Suggest the best pipeline based on content analysis."""
-        platform = brief["source"]["type"]
-        pacing = brief["structure_analysis"].get("pacing_profile", {}).get("pacing_style", "")
+    @staticmethod
+    def _palette(frames):
+        """Quantize equally weighted, small RGB thumbnails of the measured frames."""
+        from PIL import Image
 
-        if platform in ("shorts", "tiktok", "instagram"):
-            return "animation"  # Short-form → animation pipeline works well
-        if pacing in ("slow_contemplative",):
-            return "cinematic"
-        return "animated-explainer"
+        if not frames:
+            return []
+        strip = Image.new("RGB", (96, 54 * len(frames)))
+        for i, frame in enumerate(frames):
+            with Image.open(frame["path"]) as image:
+                strip.paste(image.convert("RGB").resize((96, 54), Image.Resampling.BOX), (0, 54 * i))
+        colors = strip.quantize(colors=8).convert("RGB").getcolors()
+        return ["#%02X%02X%02X" % rgb for _, rgb in sorted(colors, reverse=True)]
 
     def _estimate_complexity(self, brief: dict) -> str:
         """Estimate how complex it would be to recreate this style."""

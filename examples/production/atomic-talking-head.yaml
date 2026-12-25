@@ -1,4 +1,4 @@
-mode: direct
+mode: auto
 level: standard
 request: Reframe the supplied interview for mobile and burn in the corrected captions.
 intent: Keep the face, gestures and important text readable in portrait framing.

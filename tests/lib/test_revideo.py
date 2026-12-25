@@ -11,7 +11,7 @@ from examples.revideo.studies import lever, apple, water
 from lib.checkpoint import init_project, write_checkpoint
 from lib.export_probe import probe_output
 from lib.production import execute_tool, next_action
-from lib.production_plan import Plan
+from lib.production_plan import Plan, load_plan
 from lib.production_policy import PolicyDenied
 from lib.revideo_render import run_stage, browser, ENGINE
 from lib.revideo_scene import Animation, EventDesign, compile_scene, sample, world_at
@@ -36,7 +36,7 @@ def test_revideo_policy():
     plan = lever().plan
     with pytest.raises(ValueError, match="code animation"):
         Plan.model_validate(dict(plan, permissions={"allow_code_animation": False}))
-    with pytest.raises(ValueError, match="Auto"):
+    with pytest.raises(ValueError, match="mode"):
         Plan.model_validate(dict(plan, mode="direct"))
     plan["steps"][0]["tools"] = ["video_compose"]
     with pytest.raises(ValueError, match="revideo_compose"):
@@ -134,9 +134,18 @@ def test_constraints_and_ik():
     assert dist(b, c) == pytest.approx(50)
 
 
-def prepare(tmp_path, factory):
+def prepare(tmp_path, factory, reference=None):
+    from examples.revideo.prepare import apply_reference, reference_inputs
+
     data = factory().inputs()
+    if reference:
+        reference_inputs(data)
     p = init_project("film", title="Test", production_plan=data.pop("plan"), pipeline_dir=tmp_path)
+    if reference:
+        before = data["motion"]["lever"]["style"]["materials"]["jade"]["fill"]
+        cues = apply_reference(p, data, reference)
+        assert data["motion"]["lever"]["style"]["materials"]["jade"]["fill"] != before
+        assert next_action(p)["director"]["reference"]["palette"] == cues["palette"]
     write_checkpoint(tmp_path, "film", "compose", "in_progress", {})
     for phase, payload in data.items():
         assert next_action(p)["visual"]["next"] == phase
@@ -168,10 +177,11 @@ def test_stages_and_stale_receipts(tmp_path):
     ),
     reason="Run make install-revideo with Chromium",
 )
-@pytest.mark.parametrize("factory", [lever, apple, water])
-def test_export(tmp_path, factory):
+@pytest.mark.parametrize("factory,reference", [(lever, None), (apple, None), (water, None),
+                                                (lever, ENGINE.parent / "examples/revideo/water.mp4")])
+def test_export(tmp_path, factory, reference):
     study = factory()
-    p = prepare(tmp_path, factory)
+    p = prepare(tmp_path, factory, reference)
     stills = run_stage(p, "stills")
     assert all((p / i["mask"]).is_file() and i["visible"] for i in stills["inspection"])
     advance(p, "inspect", {study.name: "Fixture assertion: focus survives the contrast and pose checks."})
@@ -208,7 +218,7 @@ def test_export(tmp_path, factory):
     assert next_action(p)["action"] == "finished"
     (p / bound["entry"]).write_text("{}")
     with pytest.raises(ValueError, match="Changed sources"):
-        require_render(p, Plan.model_validate(study.plan))
+        require_render(p, load_plan(p))
 
 
 def test_narration_retiming_and_ambiguity():

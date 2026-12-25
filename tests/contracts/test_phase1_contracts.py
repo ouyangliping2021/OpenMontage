@@ -9,9 +9,8 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from tools.base_tool import BaseTool, ToolResult, ToolTier, ToolStatus, DependencyError
+from tools.base_tool import BaseTool, ToolTier, ToolStatus
 from tools.tool_registry import ToolRegistry
-from lib.pipeline_loader import load_pipeline, get_stage_order, get_required_tools, list_pipelines
 
 
 # ---- Tool imports ----
@@ -297,66 +296,6 @@ class TestPhase1ErrorHandling:
 
 # ---- Contract: talking-head pipeline manifest ----
 
-class TestTalkingHeadManifest:
-    def test_manifest_loads(self):
-        manifest = load_pipeline("talking-head")
-        assert manifest["name"] == "talking-head"
-        assert manifest["category"] == "talking_head"
-
-    def test_manifest_has_all_stages(self):
-        manifest = load_pipeline("talking-head")
-        stages = get_stage_order(manifest)
-        assert stages == ["idea", "script", "scene_plan", "assets", "edit", "compose", "publish"]
-
-    def test_manifest_references_phase1_tools(self):
-        manifest = load_pipeline("talking-head")
-        tools = get_required_tools(manifest)
-        phase1_tools = {"transcriber", "video_trimmer", "subtitle_gen", "frame_sampler", "audio_mixer", "video_compose"}
-        # At least some Phase 1 tools should be referenced
-        assert len(tools & phase1_tools) > 0
-
-    def test_manifest_listed(self):
-        assert "talking-head" in list_pipelines()
-
-    def test_manifest_has_required_skills(self):
-        manifest = load_pipeline("talking-head")
-        skills = manifest.get("required_skills", [])
-        # Instruction-driven architecture: skills are stage director + meta skills
-        assert any("talking-head" in s for s in skills)
-        assert any("reviewer" in s for s in skills)
-        assert any("checkpoint-protocol" in s for s in skills)
-
-    def test_idea_and_publish_require_approval(self):
-        manifest = load_pipeline("talking-head")
-        for stage in manifest["stages"]:
-            if stage["name"] in ("idea", "publish"):
-                assert stage.get("human_approval_default") is True
 
 
 # ---- Contract: skill files exist ----
-
-class TestPhase1Skills:
-    @pytest.mark.parametrize("skill_path", [
-        "skills/core/ffmpeg.md",
-        "skills/core/whisperx.md",
-        "skills/core/subtitle-sync.md",
-        "skills/creative/video-editing.md",
-        "skills/creative/enhancement-strategy.md",
-    ])
-    def test_skill_file_exists(self, skill_path):
-        full_path = PROJECT_ROOT / skill_path
-        assert full_path.exists(), f"Skill file missing: {skill_path}"
-
-    @pytest.mark.parametrize("skill_path", [
-        "skills/core/ffmpeg.md",
-        "skills/core/whisperx.md",
-        "skills/core/subtitle-sync.md",
-        "skills/creative/video-editing.md",
-        "skills/creative/enhancement-strategy.md",
-    ])
-    def test_skill_has_content(self, skill_path):
-        full_path = PROJECT_ROOT / skill_path
-        content = full_path.read_text(encoding="utf-8")
-        assert len(content) > 100, f"Skill file too short: {skill_path}"
-        assert "## When to Use" in content, f"Skill missing 'When to Use' section: {skill_path}"
-        assert "## Quality Checklist" in content, f"Skill missing 'Quality Checklist' section: {skill_path}"

@@ -1,0 +1,4 @@
+# Optional URL ingestion, captions and optical-flow classification.
+yt-dlp>=2025.10.22
+youtube-transcript-api>=1.2
+opencv-python-headless>=4.10

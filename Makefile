@@ -143,3 +143,7 @@ install-revideo:
 test-revideo: ensure-venv
 	cd revideo-composer && npm test
 	"$(RUN_PYTHON)" -m pytest tests/lib/test_revideo.py -v
+
+.PHONY: install-reference
+install-reference: ensure-venv
+	$(PIP) install -r requirements-reference.txt

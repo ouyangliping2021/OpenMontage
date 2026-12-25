@@ -16,29 +16,11 @@ import time
 from uuid import uuid4
 
 from lib.checkpoint import CheckpointValidationError
-from lib.production_plan import DYNAMIC, Limits, load_plan, manifest_for
+from lib.production_plan import load_plan
 
 
 class ProductionPaused(CheckpointValidationError):
     """Pause for a user decision. Existing evidence remains available."""
-
-
-def single_pass(project, marker, *, unit=False):
-    # Direct keeps its existing per-unit correction budget, separate from delivery.
-    if unit and marker["pipeline_type"] != "auto":
-        return False
-    return marker["pipeline_type"] in DYNAMIC and load_plan(project).single_pass
-
-
-def _limits(project, marker):
-    pipeline = marker["pipeline_type"]
-    if pipeline in DYNAMIC:
-        return load_plan(project).limits
-    rules = manifest_for(project, pipeline)["orchestration"]
-    return Limits(max_revisions=min(2, rules.get("max_revisions_per_stage", 2)),
-                  max_send_backs=min(3, rules.get("max_send_backs", 3)),
-                  max_cost_usd=rules.get("budget_default_usd", 0),
-                  max_minutes=rules.get("max_wall_time_minutes"))
 
 
 @contextmanager
@@ -130,7 +112,8 @@ def _reason(project, stage, limits, failures, grants, remaining, *, new_round=Fa
 
 def status(project: Path, stage: str, *, new_round=False, finishing=False) -> dict:
     marker = json.loads((project / "project.json").read_text())
-    limits = _limits(project, marker)
+    plan = load_plan(project)
+    limits = plan.limits
     if (project / "execution.sqlite3").exists():
         with _journal(project, readonly=True) as db:
             failures, grants = _entries(db, "failure"), _entries(db, "grant")
@@ -139,7 +122,7 @@ def status(project: Path, stage: str, *, new_round=False, finishing=False) -> di
         failures, grants, meter = [], [], {"calls": 0, "tokens": 0, "cost_usd": 0}
     remaining = _remaining(limits, meter, grants, marker["created_at"])
     reason = _reason(project, stage, limits, failures, grants, remaining, new_round=new_round, finishing=finishing)
-    if not reason and single_pass(project, marker):
+    if not reason and plan.single_pass:
         reviewed = project / "reviews" / stage
         # Author revisions happen before a submission. A new independent pass
         # requires a recorded user decision, even after a restart or send-back.
@@ -159,9 +142,6 @@ def check_start(project: Path, stage: str, *, resume=False, new_round=False):
     path = project / "project.json"
     if not path.exists():
         return
-    marker = json.loads(path.read_text())
-    if marker.get("review_mode") != "multi-agent" or not (marker.get("plan_id") or marker.get("enforce_limits")):
-        return
     cp = project / f"checkpoint_{stage}.json"
     state = json.loads(cp.read_text()).get("status") if cp.is_file() else None
     if not resume and not new_round and state == "awaiting_human":
@@ -175,10 +155,7 @@ def check_start(project: Path, stage: str, *, resume=False, new_round=False):
 
 
 def check_arbitration(project, stage):
-    marker = json.loads((project / "project.json").read_text())
-    limits = _limits(project, marker)
-    if not (marker.get("plan_id") or marker.get("enforce_limits")):
-        return
+    limits = load_plan(project).limits
     if len(list((project / "reviews" / stage).glob("*/arbitration.json"))) >= limits.max_arbitrations:
         raise ProductionPaused(f"{stage} arbitration limit reached. Request a user decision")
 
@@ -211,15 +188,15 @@ def reserve(project, stage, *, cost=0., tokens=0, label="host", task_id=None, at
     role = label.removeprefix("openmontage:") if isinstance(label, str) else ""
     assessment = role in {"om-criteria", "om-viewer", "om-reviewer", "om-arbiter"}
     # Reject unscheduled delivery work before opening or charging the journal.
-    plan = load_plan(project) if marker["pipeline_type"] in DYNAMIC else None
-    if plan and assessment:
+    plan = load_plan(project)
+    if assessment:
         if role == "om-viewer":
             scheduled = stage == "compose" and plan.blind_review
         else:
             scheduled = stage != "compose" or plan.final_review
         if not scheduled:
             raise ProductionPaused(f"Plan does not dispatch {role} at {stage}")
-    limits = plan.limits if plan else _limits(project, marker)
+    limits = plan.limits
     key = uuid4().hex
     with _journal(project) as db:
         grants = _entries(db, "grant")
@@ -231,7 +208,7 @@ def reserve(project, stage, *, cost=0., tokens=0, label="host", task_id=None, at
         # Serialize role claims in the same immediate transaction as cost
         # reservations. A different task ID or retry counter is not a new role.
         claim = None
-        if plan and plan.single_pass and (assessment or plan.mode == "auto" and role.startswith("om-unit:")):
+        if plan.single_pass and (assessment or role.startswith("om-unit:")):
             epoch = sum(1 for g in grants if g["stage"] == stage and g.get("revisions"))
             claim = [stage, role, epoch]
             if any(row.get("claim") == claim for row in _entries(db, "usage")):

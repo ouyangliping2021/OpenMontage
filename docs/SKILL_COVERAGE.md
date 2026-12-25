@@ -1,13 +1,8 @@
-# Skill coverage
+# Auto skill coverage
 
-Generated with `python -m lib.skill_audit`. Run it again after changing the catalog or a manifest.
-Checked 199 guides and 88 named pipeline stages. This is a routing and dependency check.
-It cannot judge creative quality or provider availability.
-
-Auto and Direct select capabilities and methods by ID. Fixed directors may consult them too.
-Protocols apply by responsibility. Pipeline guides apply only in their named workflow.
-The audit also scans reusable guides, registered tool metadata and linked Layer 3 guides
-for common fixed-workflow redirects. This wording check cannot prove semantic compatibility.
+Generated with `python -m lib.skill_audit` after changes to the catalog or technique registry.
+Checked 96 guides and 140 independent techniques.
+This checks routing and dependencies. Creative quality and live provider availability require separate review.
 
 | Guide | Scope | ID or owner |
 | --- | --- | --- |
@@ -102,357 +97,158 @@ for common fixed-workflow redirects. This wording check cannot prove semantic co
 | [meta/onboarding](../skills/meta/onboarding.md) | protocol | exploration |
 | [meta/production-method](../skills/meta/production-method.md) | method | scenes |
 | [meta/review-arbitration](../skills/meta/review-arbitration.md) | protocol | disputes |
-| [meta/reviewer](../skills/meta/reviewer.md) | protocol | fixed review |
+| [meta/reviewer](../skills/meta/reviewer.md) | protocol | review criteria |
 | [meta/skill-creator](../skills/meta/skill-creator.md) | protocol | maintenance |
 | [meta/taste-direction](../skills/meta/taste-direction.md) | capability | taste |
 | [meta/video-reference-analyst](../skills/meta/video-reference-analyst.md) | capability | reference |
 | [meta/voice-performance-director](../skills/meta/voice-performance-director.md) | method | voice |
-| [pipelines/animation/asset-director](../skills/pipelines/animation/asset-director.md) | pipeline | animation |
-| [pipelines/animation/compose-director](../skills/pipelines/animation/compose-director.md) | pipeline | animation |
-| [pipelines/animation/edit-director](../skills/pipelines/animation/edit-director.md) | pipeline | animation |
-| [pipelines/animation/executive-producer](../skills/pipelines/animation/executive-producer.md) | pipeline | animation |
-| [pipelines/animation/idea-director](../skills/pipelines/animation/idea-director.md) | pipeline | legacy example only |
-| [pipelines/animation/proposal-director](../skills/pipelines/animation/proposal-director.md) | pipeline | animation |
-| [pipelines/animation/publish-director](../skills/pipelines/animation/publish-director.md) | pipeline | animation |
-| [pipelines/animation/research-director](../skills/pipelines/animation/research-director.md) | pipeline | animation |
-| [pipelines/animation/scene-director](../skills/pipelines/animation/scene-director.md) | pipeline | animation |
-| [pipelines/animation/script-director](../skills/pipelines/animation/script-director.md) | pipeline | animation |
-| [pipelines/avatar-spokesperson/asset-director](../skills/pipelines/avatar-spokesperson/asset-director.md) | pipeline | avatar-spokesperson |
-| [pipelines/avatar-spokesperson/compose-director](../skills/pipelines/avatar-spokesperson/compose-director.md) | pipeline | avatar-spokesperson |
-| [pipelines/avatar-spokesperson/edit-director](../skills/pipelines/avatar-spokesperson/edit-director.md) | pipeline | avatar-spokesperson |
-| [pipelines/avatar-spokesperson/executive-producer](../skills/pipelines/avatar-spokesperson/executive-producer.md) | pipeline | avatar-spokesperson |
-| [pipelines/avatar-spokesperson/idea-director](../skills/pipelines/avatar-spokesperson/idea-director.md) | pipeline | avatar-spokesperson |
-| [pipelines/avatar-spokesperson/publish-director](../skills/pipelines/avatar-spokesperson/publish-director.md) | pipeline | avatar-spokesperson |
-| [pipelines/avatar-spokesperson/scene-director](../skills/pipelines/avatar-spokesperson/scene-director.md) | pipeline | avatar-spokesperson |
-| [pipelines/avatar-spokesperson/script-director](../skills/pipelines/avatar-spokesperson/script-director.md) | pipeline | avatar-spokesperson |
-| [pipelines/character-animation/asset-director](../skills/pipelines/character-animation/asset-director.md) | pipeline | character-animation |
-| [pipelines/character-animation/character-design-director](../skills/pipelines/character-animation/character-design-director.md) | pipeline | character-animation |
-| [pipelines/character-animation/compose-director](../skills/pipelines/character-animation/compose-director.md) | pipeline | character-animation |
-| [pipelines/character-animation/edit-director](../skills/pipelines/character-animation/edit-director.md) | pipeline | character-animation |
-| [pipelines/character-animation/executive-producer](../skills/pipelines/character-animation/executive-producer.md) | pipeline | character-animation |
-| [pipelines/character-animation/proposal-director](../skills/pipelines/character-animation/proposal-director.md) | pipeline | character-animation |
-| [pipelines/character-animation/publish-director](../skills/pipelines/character-animation/publish-director.md) | pipeline | character-animation |
-| [pipelines/character-animation/research-director](../skills/pipelines/character-animation/research-director.md) | pipeline | character-animation |
-| [pipelines/character-animation/rig-plan-director](../skills/pipelines/character-animation/rig-plan-director.md) | pipeline | character-animation |
-| [pipelines/character-animation/scene-director](../skills/pipelines/character-animation/scene-director.md) | pipeline | character-animation |
-| [pipelines/character-animation/script-director](../skills/pipelines/character-animation/script-director.md) | pipeline | character-animation |
-| [pipelines/cinematic/asset-director](../skills/pipelines/cinematic/asset-director.md) | pipeline | cinematic |
-| [pipelines/cinematic/compose-director](../skills/pipelines/cinematic/compose-director.md) | pipeline | cinematic |
-| [pipelines/cinematic/edit-director](../skills/pipelines/cinematic/edit-director.md) | pipeline | cinematic |
-| [pipelines/cinematic/executive-producer](../skills/pipelines/cinematic/executive-producer.md) | pipeline | cinematic |
-| [pipelines/cinematic/idea-director](../skills/pipelines/cinematic/idea-director.md) | pipeline | legacy example only |
-| [pipelines/cinematic/proposal-director](../skills/pipelines/cinematic/proposal-director.md) | pipeline | cinematic |
-| [pipelines/cinematic/publish-director](../skills/pipelines/cinematic/publish-director.md) | pipeline | cinematic |
-| [pipelines/cinematic/research-director](../skills/pipelines/cinematic/research-director.md) | pipeline | cinematic |
-| [pipelines/cinematic/scene-director](../skills/pipelines/cinematic/scene-director.md) | pipeline | cinematic |
-| [pipelines/cinematic/script-director](../skills/pipelines/cinematic/script-director.md) | pipeline | cinematic |
-| [pipelines/clip-factory/asset-director](../skills/pipelines/clip-factory/asset-director.md) | pipeline | clip-factory |
-| [pipelines/clip-factory/compose-director](../skills/pipelines/clip-factory/compose-director.md) | pipeline | clip-factory |
-| [pipelines/clip-factory/edit-director](../skills/pipelines/clip-factory/edit-director.md) | pipeline | clip-factory |
-| [pipelines/clip-factory/executive-producer](../skills/pipelines/clip-factory/executive-producer.md) | pipeline | clip-factory |
-| [pipelines/clip-factory/idea-director](../skills/pipelines/clip-factory/idea-director.md) | pipeline | clip-factory |
-| [pipelines/clip-factory/publish-director](../skills/pipelines/clip-factory/publish-director.md) | pipeline | clip-factory |
-| [pipelines/clip-factory/scene-director](../skills/pipelines/clip-factory/scene-director.md) | pipeline | clip-factory |
-| [pipelines/clip-factory/script-director](../skills/pipelines/clip-factory/script-director.md) | pipeline | clip-factory |
-| [pipelines/documentary-montage/asset-director](../skills/pipelines/documentary-montage/asset-director.md) | pipeline | documentary-montage |
-| [pipelines/documentary-montage/compose-director](../skills/pipelines/documentary-montage/compose-director.md) | pipeline | documentary-montage |
-| [pipelines/documentary-montage/edit-director](../skills/pipelines/documentary-montage/edit-director.md) | pipeline | documentary-montage |
-| [pipelines/documentary-montage/executive-producer](../skills/pipelines/documentary-montage/executive-producer.md) | pipeline | documentary-montage |
-| [pipelines/documentary-montage/idea-director](../skills/pipelines/documentary-montage/idea-director.md) | pipeline | documentary-montage |
-| [pipelines/documentary-montage/scene-director](../skills/pipelines/documentary-montage/scene-director.md) | pipeline | documentary-montage |
-| [pipelines/explainer/asset-director](../skills/pipelines/explainer/asset-director.md) | pipeline | animated-explainer |
-| [pipelines/explainer/compose-director](../skills/pipelines/explainer/compose-director.md) | pipeline | animated-explainer |
-| [pipelines/explainer/edit-director](../skills/pipelines/explainer/edit-director.md) | pipeline | animated-explainer |
-| [pipelines/explainer/executive-producer](../skills/pipelines/explainer/executive-producer.md) | pipeline | animated-explainer |
-| [pipelines/explainer/idea-director](../skills/pipelines/explainer/idea-director.md) | pipeline | legacy example only |
-| [pipelines/explainer/proposal-director](../skills/pipelines/explainer/proposal-director.md) | pipeline | animated-explainer |
-| [pipelines/explainer/publish-director](../skills/pipelines/explainer/publish-director.md) | pipeline | animated-explainer |
-| [pipelines/explainer/research-director](../skills/pipelines/explainer/research-director.md) | pipeline | animated-explainer |
-| [pipelines/explainer/scene-director](../skills/pipelines/explainer/scene-director.md) | pipeline | animated-explainer |
-| [pipelines/explainer/script-director](../skills/pipelines/explainer/script-director.md) | pipeline | animated-explainer |
-| [pipelines/hybrid/asset-director](../skills/pipelines/hybrid/asset-director.md) | pipeline | hybrid |
-| [pipelines/hybrid/compose-director](../skills/pipelines/hybrid/compose-director.md) | pipeline | hybrid |
-| [pipelines/hybrid/edit-director](../skills/pipelines/hybrid/edit-director.md) | pipeline | hybrid |
-| [pipelines/hybrid/executive-producer](../skills/pipelines/hybrid/executive-producer.md) | pipeline | hybrid |
-| [pipelines/hybrid/idea-director](../skills/pipelines/hybrid/idea-director.md) | pipeline | hybrid |
-| [pipelines/hybrid/publish-director](../skills/pipelines/hybrid/publish-director.md) | pipeline | hybrid |
-| [pipelines/hybrid/scene-director](../skills/pipelines/hybrid/scene-director.md) | pipeline | hybrid |
-| [pipelines/hybrid/script-director](../skills/pipelines/hybrid/script-director.md) | pipeline | hybrid |
-| [pipelines/localization-dub/asset-director](../skills/pipelines/localization-dub/asset-director.md) | pipeline | localization-dub |
-| [pipelines/localization-dub/compose-director](../skills/pipelines/localization-dub/compose-director.md) | pipeline | localization-dub |
-| [pipelines/localization-dub/edit-director](../skills/pipelines/localization-dub/edit-director.md) | pipeline | localization-dub |
-| [pipelines/localization-dub/executive-producer](../skills/pipelines/localization-dub/executive-producer.md) | pipeline | localization-dub |
-| [pipelines/localization-dub/idea-director](../skills/pipelines/localization-dub/idea-director.md) | pipeline | localization-dub |
-| [pipelines/localization-dub/publish-director](../skills/pipelines/localization-dub/publish-director.md) | pipeline | localization-dub |
-| [pipelines/localization-dub/scene-director](../skills/pipelines/localization-dub/scene-director.md) | pipeline | localization-dub |
-| [pipelines/localization-dub/script-director](../skills/pipelines/localization-dub/script-director.md) | pipeline | localization-dub |
-| [pipelines/podcast-repurpose/asset-director](../skills/pipelines/podcast-repurpose/asset-director.md) | pipeline | podcast-repurpose |
-| [pipelines/podcast-repurpose/compose-director](../skills/pipelines/podcast-repurpose/compose-director.md) | pipeline | podcast-repurpose |
-| [pipelines/podcast-repurpose/edit-director](../skills/pipelines/podcast-repurpose/edit-director.md) | pipeline | podcast-repurpose |
-| [pipelines/podcast-repurpose/executive-producer](../skills/pipelines/podcast-repurpose/executive-producer.md) | pipeline | podcast-repurpose |
-| [pipelines/podcast-repurpose/idea-director](../skills/pipelines/podcast-repurpose/idea-director.md) | pipeline | podcast-repurpose |
-| [pipelines/podcast-repurpose/publish-director](../skills/pipelines/podcast-repurpose/publish-director.md) | pipeline | podcast-repurpose |
-| [pipelines/podcast-repurpose/scene-director](../skills/pipelines/podcast-repurpose/scene-director.md) | pipeline | podcast-repurpose |
-| [pipelines/podcast-repurpose/script-director](../skills/pipelines/podcast-repurpose/script-director.md) | pipeline | podcast-repurpose |
-| [pipelines/screen-demo/asset-director](../skills/pipelines/screen-demo/asset-director.md) | pipeline | screen-demo |
-| [pipelines/screen-demo/compose-director](../skills/pipelines/screen-demo/compose-director.md) | pipeline | screen-demo |
-| [pipelines/screen-demo/edit-director](../skills/pipelines/screen-demo/edit-director.md) | pipeline | screen-demo |
-| [pipelines/screen-demo/executive-producer](../skills/pipelines/screen-demo/executive-producer.md) | pipeline | screen-demo |
-| [pipelines/screen-demo/idea-director](../skills/pipelines/screen-demo/idea-director.md) | pipeline | screen-demo |
-| [pipelines/screen-demo/publish-director](../skills/pipelines/screen-demo/publish-director.md) | pipeline | screen-demo |
-| [pipelines/screen-demo/scene-director](../skills/pipelines/screen-demo/scene-director.md) | pipeline | screen-demo |
-| [pipelines/screen-demo/script-director](../skills/pipelines/screen-demo/script-director.md) | pipeline | screen-demo |
-| [pipelines/talking-head/asset-director](../skills/pipelines/talking-head/asset-director.md) | pipeline | talking-head |
-| [pipelines/talking-head/compose-director](../skills/pipelines/talking-head/compose-director.md) | pipeline | talking-head |
-| [pipelines/talking-head/edit-director](../skills/pipelines/talking-head/edit-director.md) | pipeline | talking-head |
-| [pipelines/talking-head/executive-producer](../skills/pipelines/talking-head/executive-producer.md) | pipeline | talking-head |
-| [pipelines/talking-head/idea-director](../skills/pipelines/talking-head/idea-director.md) | pipeline | talking-head |
-| [pipelines/talking-head/publish-director](../skills/pipelines/talking-head/publish-director.md) | pipeline | talking-head |
-| [pipelines/talking-head/scene-director](../skills/pipelines/talking-head/scene-director.md) | pipeline | talking-head |
-| [pipelines/talking-head/script-director](../skills/pipelines/talking-head/script-director.md) | pipeline | talking-head |
 
 ## Independent techniques
 
-140 separately selectable methods across 103 workflow guides.
-Only the method and rejection condition extend the selected skill.
+Select a method and its rejection condition from the [registry](../skills/techniques.json).
 
-| Guide | Skill | Technique |
-| --- | --- | --- |
-| [pipelines/animation/asset-director](../skills/pipelines/animation/asset-director.md#independent-techniques) | character_identity | repeat_model |
-| [pipelines/animation/asset-director](../skills/pipelines/animation/asset-director.md#independent-techniques) | drawing | layer_pivots |
-| [pipelines/animation/asset-director](../skills/pipelines/animation/asset-director.md#independent-techniques) | asset_binding | motion_inventory |
-| [pipelines/animation/compose-director](../skills/pipelines/animation/compose-director.md#independent-techniques) | playback_check | motion_cadence |
-| [pipelines/animation/compose-director](../skills/pipelines/animation/compose-director.md#independent-techniques) | encode_delivery | raster_edges |
-| [pipelines/animation/edit-director](../skills/pipelines/animation/edit-director.md#independent-techniques) | join_check | action_match |
-| [pipelines/animation/executive-producer](../skills/pipelines/animation/executive-producer.md#independent-techniques) | feasibility_test | motion_budget |
-| [pipelines/animation/idea-director](../skills/pipelines/animation/idea-director.md#independent-techniques) | animation | motion_medium |
-| [pipelines/animation/proposal-director](../skills/pipelines/animation/proposal-director.md#independent-techniques) | motion | movement_grammar |
-| [pipelines/animation/proposal-director](../skills/pipelines/animation/proposal-director.md#independent-techniques) | feasibility_test | hardest_motion |
-| [pipelines/animation/proposal-director](../skills/pipelines/animation/proposal-director.md#independent-techniques) | visual_system | transition_palette |
-| [pipelines/animation/publish-director](../skills/pipelines/animation/publish-director.md#independent-techniques) | short_form | loop_preview |
-| [pipelines/animation/research-director](../skills/pipelines/animation/research-director.md#independent-techniques) | reference | movement_reference |
-| [pipelines/animation/scene-director](../skills/pipelines/animation/scene-director.md#independent-techniques) | motion | pose_extremes |
-| [pipelines/animation/script-director](../skills/pipelines/animation/script-director.md#independent-techniques) | script | action_beats |
-| [pipelines/avatar-spokesperson/asset-director](../skills/pipelines/avatar-spokesperson/asset-director.md#independent-techniques) | voice_audition | consented_voice |
-| [pipelines/avatar-spokesperson/asset-director](../skills/pipelines/avatar-spokesperson/asset-director.md#independent-techniques) | lip_sync | consonant_alignment |
-| [pipelines/avatar-spokesperson/asset-director](../skills/pipelines/avatar-spokesperson/asset-director.md#independent-techniques) | asset_binding | presenter_versions |
-| [pipelines/avatar-spokesperson/compose-director](../skills/pipelines/avatar-spokesperson/compose-director.md#independent-techniques) | playback_check | face_playback |
-| [pipelines/avatar-spokesperson/edit-director](../skills/pipelines/avatar-spokesperson/edit-director.md#independent-techniques) | join_check | presenter_cuts |
-| [pipelines/avatar-spokesperson/executive-producer](../skills/pipelines/avatar-spokesperson/executive-producer.md#independent-techniques) | feasibility_test | presenter_clearance |
-| [pipelines/avatar-spokesperson/idea-director](../skills/pipelines/avatar-spokesperson/idea-director.md#independent-techniques) | audience_hook | speaker_promise |
-| [pipelines/avatar-spokesperson/publish-director](../skills/pipelines/avatar-spokesperson/publish-director.md#independent-techniques) | rights_check | likeness_territory |
-| [pipelines/avatar-spokesperson/scene-director](../skills/pipelines/avatar-spokesperson/scene-director.md#independent-techniques) | presenter | eye_line |
-| [pipelines/avatar-spokesperson/script-director](../skills/pipelines/avatar-spokesperson/script-director.md#independent-techniques) | voice | mouth_friendly_read |
-| [pipelines/character-animation/asset-director](../skills/pipelines/character-animation/asset-director.md#independent-techniques) | asset_binding | rig_binding |
-| [pipelines/character-animation/character-design-director](../skills/pipelines/character-animation/character-design-director.md#independent-techniques) | character_identity | part_identity |
-| [pipelines/character-animation/compose-director](../skills/pipelines/character-animation/compose-director.md#independent-techniques) | playback_check | grounded_action |
-| [pipelines/character-animation/edit-director](../skills/pipelines/character-animation/edit-director.md#independent-techniques) | motion | pose_spacing |
-| [pipelines/character-animation/executive-producer](../skills/pipelines/character-animation/executive-producer.md#independent-techniques) | feasibility_test | action_coverage |
-| [pipelines/character-animation/proposal-director](../skills/pipelines/character-animation/proposal-director.md#independent-techniques) | feasibility_test | silhouette_test |
-| [pipelines/character-animation/publish-director](../skills/pipelines/character-animation/publish-director.md#independent-techniques) | short_form | character_excerpt |
-| [pipelines/character-animation/research-director](../skills/pipelines/character-animation/research-director.md#independent-techniques) | motion | anatomy_reference |
-| [pipelines/character-animation/rig-plan-director](../skills/pipelines/character-animation/rig-plan-director.md#independent-techniques) | rig_design | articulated_pose |
-| [pipelines/character-animation/scene-director](../skills/pipelines/character-animation/scene-director.md#independent-techniques) | shot_slots | action_envelope |
-| [pipelines/character-animation/script-director](../skills/pipelines/character-animation/script-director.md#independent-techniques) | motion | silent_acting |
-| [pipelines/cinematic/asset-director](../skills/pipelines/cinematic/asset-director.md#independent-techniques) | shot_selection | hero_take |
-| [pipelines/cinematic/asset-director](../skills/pipelines/cinematic/asset-director.md#independent-techniques) | world | set_geometry |
-| [pipelines/cinematic/asset-director](../skills/pipelines/cinematic/asset-director.md#independent-techniques) | asset_binding | take_matching |
-| [pipelines/cinematic/compose-director](../skills/pipelines/cinematic/compose-director.md#independent-techniques) | grade | sequence_grade |
-| [pipelines/cinematic/edit-director](../skills/pipelines/cinematic/edit-director.md#independent-techniques) | beat_grid | emotional_accents |
-| [pipelines/cinematic/executive-producer](../skills/pipelines/cinematic/executive-producer.md#independent-techniques) | feasibility_test | hero_shot_risk |
-| [pipelines/cinematic/idea-director](../skills/pipelines/cinematic/idea-director.md#independent-techniques) | cinematography | scale_contrast |
-| [pipelines/cinematic/proposal-director](../skills/pipelines/cinematic/proposal-director.md#independent-techniques) | audience_hook | emotional_reversal |
-| [pipelines/cinematic/proposal-director](../skills/pipelines/cinematic/proposal-director.md#independent-techniques) | cinematography | camera_motivation |
-| [pipelines/cinematic/proposal-director](../skills/pipelines/cinematic/proposal-director.md#independent-techniques) | feasibility_test | hero_proof |
-| [pipelines/cinematic/publish-director](../skills/pipelines/cinematic/publish-director.md#independent-techniques) | short_form | trailer_promise |
-| [pipelines/cinematic/research-director](../skills/pipelines/cinematic/research-director.md#independent-techniques) | cinematography | lens_reference |
-| [pipelines/cinematic/scene-director](../skills/pipelines/cinematic/scene-director.md#independent-techniques) | cinematography | axis_continuity |
-| [pipelines/cinematic/script-director](../skills/pipelines/cinematic/script-director.md#independent-techniques) | script | visual_turn |
-| [pipelines/clip-factory/asset-director](../skills/pipelines/clip-factory/asset-director.md#independent-techniques) | caption_layout | batch_caption_fit |
-| [pipelines/clip-factory/compose-director](../skills/pipelines/clip-factory/compose-director.md#independent-techniques) | playback_check | clip_boundaries |
-| [pipelines/clip-factory/edit-director](../skills/pipelines/clip-factory/edit-director.md#independent-techniques) | reframe | speaker_switch |
-| [pipelines/clip-factory/executive-producer](../skills/pipelines/clip-factory/executive-producer.md#independent-techniques) | feasibility_test | batch_isolation |
-| [pipelines/clip-factory/idea-director](../skills/pipelines/clip-factory/idea-director.md#independent-techniques) | audience_hook | standalone_hook |
-| [pipelines/clip-factory/publish-director](../skills/pipelines/clip-factory/publish-director.md#independent-techniques) | short_form | ranked_release |
-| [pipelines/clip-factory/scene-director](../skills/pipelines/clip-factory/scene-director.md#independent-techniques) | shot_slots | excerpt_handles |
-| [pipelines/clip-factory/script-director](../skills/pipelines/clip-factory/script-director.md#independent-techniques) | short_form | excerpt_integrity |
-| [pipelines/documentary-montage/asset-director](../skills/pipelines/documentary-montage/asset-director.md#independent-techniques) | shot_selection | archive_match |
-| [pipelines/documentary-montage/asset-director](../skills/pipelines/documentary-montage/asset-director.md#independent-techniques) | reuse_check | cross_act_overlap |
-| [pipelines/documentary-montage/asset-director](../skills/pipelines/documentary-montage/asset-director.md#independent-techniques) | rights_check | archive_rights |
-| [pipelines/documentary-montage/asset-director](../skills/pipelines/documentary-montage/asset-director.md#independent-techniques) | materials | local_coverage |
-| [pipelines/documentary-montage/compose-director](../skills/pipelines/documentary-montage/compose-director.md#independent-techniques) | mix_balance | single_music_bed |
-| [pipelines/documentary-montage/compose-director](../skills/pipelines/documentary-montage/compose-director.md#independent-techniques) | playback_check | end_tag_timing |
-| [pipelines/documentary-montage/compose-director](../skills/pipelines/documentary-montage/compose-director.md#independent-techniques) | join_check | canvas_continuity |
-| [pipelines/documentary-montage/edit-director](../skills/pipelines/documentary-montage/edit-director.md#independent-techniques) | beat_grid | phrase_cut |
-| [pipelines/documentary-montage/edit-director](../skills/pipelines/documentary-montage/edit-director.md#independent-techniques) | join_check | juxtaposition |
-| [pipelines/documentary-montage/edit-director](../skills/pipelines/documentary-montage/edit-director.md#independent-techniques) | grade | archive_texture |
-| [pipelines/documentary-montage/executive-producer](../skills/pipelines/documentary-montage/executive-producer.md#independent-techniques) | feasibility_test | archive_coverage |
-| [pipelines/documentary-montage/idea-director](../skills/pipelines/documentary-montage/idea-director.md#independent-techniques) | strategy | visual_argument |
-| [pipelines/documentary-montage/scene-director](../skills/pipelines/documentary-montage/scene-director.md#independent-techniques) | shot_slots | documentary_slot |
-| [pipelines/documentary-montage/scene-director](../skills/pipelines/documentary-montage/scene-director.md#independent-techniques) | broll | cutaway_function |
-| [pipelines/explainer/asset-director](../skills/pipelines/explainer/asset-director.md#independent-techniques) | diagram | chart_truth |
-| [pipelines/explainer/asset-director](../skills/pipelines/explainer/asset-director.md#independent-techniques) | voice_audition | technical_line |
-| [pipelines/explainer/asset-director](../skills/pipelines/explainer/asset-director.md#independent-techniques) | asset_binding | diagram_layers |
-| [pipelines/explainer/compose-director](../skills/pipelines/explainer/compose-director.md#independent-techniques) | playback_check | chart_sync |
-| [pipelines/explainer/compose-director](../skills/pipelines/explainer/compose-director.md#independent-techniques) | mix_balance | narration_headroom |
-| [pipelines/explainer/edit-director](../skills/pipelines/explainer/edit-director.md#independent-techniques) | join_check | reading_hold |
-| [pipelines/explainer/executive-producer](../skills/pipelines/explainer/executive-producer.md#independent-techniques) | feasibility_test | explainer_capacity |
-| [pipelines/explainer/idea-director](../skills/pipelines/explainer/idea-director.md#independent-techniques) | taste | illustrated_world |
-| [pipelines/explainer/proposal-director](../skills/pipelines/explainer/proposal-director.md#independent-techniques) | audience_hook | question_payoff |
-| [pipelines/explainer/proposal-director](../skills/pipelines/explainer/proposal-director.md#independent-techniques) | visual_system | visual_vocabulary |
-| [pipelines/explainer/proposal-director](../skills/pipelines/explainer/proposal-director.md#independent-techniques) | feasibility_test | dense_example |
-| [pipelines/explainer/publish-director](../skills/pipelines/explainer/publish-director.md#independent-techniques) | short_form | accurate_teaser |
-| [pipelines/explainer/research-director](../skills/pipelines/explainer/research-director.md#independent-techniques) | evidence_trace | figure_provenance |
-| [pipelines/explainer/research-director](../skills/pipelines/explainer/research-director.md#independent-techniques) | research | misconception_gap |
-| [pipelines/explainer/scene-director](../skills/pipelines/explainer/scene-director.md#independent-techniques) | diagram | explain_relation |
-| [pipelines/explainer/script-director](../skills/pipelines/explainer/script-director.md#independent-techniques) | voice | number_read |
-| [pipelines/hybrid/asset-director](../skills/pipelines/hybrid/asset-director.md#independent-techniques) | shot_selection | supporting_match |
-| [pipelines/hybrid/compose-director](../skills/pipelines/hybrid/compose-director.md#independent-techniques) | playback_check | layered_balance |
-| [pipelines/hybrid/edit-director](../skills/pipelines/hybrid/edit-director.md#independent-techniques) | join_check | medium_handoff |
-| [pipelines/hybrid/executive-producer](../skills/pipelines/hybrid/executive-producer.md#independent-techniques) | feasibility_test | medium_hierarchy |
-| [pipelines/hybrid/idea-director](../skills/pipelines/hybrid/idea-director.md#independent-techniques) | strategy | anchor_medium |
-| [pipelines/hybrid/publish-director](../skills/pipelines/hybrid/publish-director.md#independent-techniques) | short_form | mixed_excerpt |
-| [pipelines/hybrid/scene-director](../skills/pipelines/hybrid/scene-director.md#independent-techniques) | scenes | medium_switch |
-| [pipelines/hybrid/script-director](../skills/pipelines/hybrid/script-director.md#independent-techniques) | broll | illustration_boundary |
-| [pipelines/localization-dub/asset-director](../skills/pipelines/localization-dub/asset-director.md#independent-techniques) | voice_audition | locale_audition |
-| [pipelines/localization-dub/asset-director](../skills/pipelines/localization-dub/asset-director.md#independent-techniques) | dub_alignment | translation_length |
-| [pipelines/localization-dub/asset-director](../skills/pipelines/localization-dub/asset-director.md#independent-techniques) | caption_layout | script_expansion |
-| [pipelines/localization-dub/compose-director](../skills/pipelines/localization-dub/compose-director.md#independent-techniques) | playback_check | language_version |
-| [pipelines/localization-dub/edit-director](../skills/pipelines/localization-dub/edit-director.md#independent-techniques) | audio | replace_dialogue |
-| [pipelines/localization-dub/executive-producer](../skills/pipelines/localization-dub/executive-producer.md#independent-techniques) | feasibility_test | language_dependencies |
-| [pipelines/localization-dub/idea-director](../skills/pipelines/localization-dub/idea-director.md#independent-techniques) | strategy | localization_scope |
-| [pipelines/localization-dub/publish-director](../skills/pipelines/localization-dub/publish-director.md#independent-techniques) | rights_check | dub_distribution |
-| [pipelines/localization-dub/scene-director](../skills/pipelines/localization-dub/scene-director.md#independent-techniques) | dub_alignment | visible_speech |
-| [pipelines/localization-dub/script-director](../skills/pipelines/localization-dub/script-director.md#independent-techniques) | transcript_fix | speaker_terms |
-| [pipelines/podcast-repurpose/asset-director](../skills/pipelines/podcast-repurpose/asset-director.md#independent-techniques) | caption_layout | speaker_labels |
-| [pipelines/podcast-repurpose/compose-director](../skills/pipelines/podcast-repurpose/compose-director.md#independent-techniques) | playback_check | episode_variants |
-| [pipelines/podcast-repurpose/edit-director](../skills/pipelines/podcast-repurpose/edit-director.md#independent-techniques) | retime | pause_edit |
-| [pipelines/podcast-repurpose/executive-producer](../skills/pipelines/podcast-repurpose/executive-producer.md#independent-techniques) | feasibility_test | episode_lineage |
-| [pipelines/podcast-repurpose/idea-director](../skills/pipelines/podcast-repurpose/idea-director.md#independent-techniques) | audience_hook | answer_first |
-| [pipelines/podcast-repurpose/publish-director](../skills/pipelines/podcast-repurpose/publish-director.md#independent-techniques) | long_form | chapter_links |
-| [pipelines/podcast-repurpose/scene-director](../skills/pipelines/podcast-repurpose/scene-director.md#independent-techniques) | shot_slots | conversation_coverage |
-| [pipelines/podcast-repurpose/script-director](../skills/pipelines/podcast-repurpose/script-director.md#independent-techniques) | evidence_trace | quote_context |
-| [pipelines/screen-demo/asset-director](../skills/pipelines/screen-demo/asset-director.md#independent-techniques) | capture | recording_range |
-| [pipelines/screen-demo/asset-director](../skills/pipelines/screen-demo/asset-director.md#independent-techniques) | screen_privacy | moving_mask |
-| [pipelines/screen-demo/asset-director](../skills/pipelines/screen-demo/asset-director.md#independent-techniques) | code | terminal_reconstruction |
-| [pipelines/screen-demo/compose-director](../skills/pipelines/screen-demo/compose-director.md#independent-techniques) | playback_check | ui_readability |
-| [pipelines/screen-demo/edit-director](../skills/pipelines/screen-demo/edit-director.md#independent-techniques) | join_check | interaction_order |
-| [pipelines/screen-demo/executive-producer](../skills/pipelines/screen-demo/executive-producer.md#independent-techniques) | feasibility_test | interface_evidence |
-| [pipelines/screen-demo/idea-director](../skills/pipelines/screen-demo/idea-director.md#independent-techniques) | capture | interaction_proof |
-| [pipelines/screen-demo/publish-director](../skills/pipelines/screen-demo/publish-director.md#independent-techniques) | long_form | procedure_chapters |
-| [pipelines/screen-demo/scene-director](../skills/pipelines/screen-demo/scene-director.md#independent-techniques) | overlay_layout | control_callout |
-| [pipelines/screen-demo/script-director](../skills/pipelines/screen-demo/script-director.md#independent-techniques) | script | action_narration |
-| [pipelines/talking-head/asset-director](../skills/pipelines/talking-head/asset-director.md#independent-techniques) | transcript_fix | correction_dictionary |
-| [pipelines/talking-head/asset-director](../skills/pipelines/talking-head/asset-director.md#independent-techniques) | caption_layout | long_cue_test |
-| [pipelines/talking-head/asset-director](../skills/pipelines/talking-head/asset-director.md#independent-techniques) | asset_binding | overlay_files |
-| [pipelines/talking-head/compose-director](../skills/pipelines/talking-head/compose-director.md#independent-techniques) | retime | speech_speed |
-| [pipelines/talking-head/compose-director](../skills/pipelines/talking-head/compose-director.md#independent-techniques) | reframe | speaker_crop |
-| [pipelines/talking-head/compose-director](../skills/pipelines/talking-head/compose-director.md#independent-techniques) | chroma_key | hair_edges |
-| [pipelines/talking-head/compose-director](../skills/pipelines/talking-head/compose-director.md#independent-techniques) | mix_balance | dialogue_duck |
-| [pipelines/talking-head/compose-director](../skills/pipelines/talking-head/compose-director.md#independent-techniques) | caption_layout | word_highlight |
-| [pipelines/talking-head/compose-director](../skills/pipelines/talking-head/compose-director.md#independent-techniques) | playback_check | interview_tail |
-| [pipelines/talking-head/edit-director](../skills/pipelines/talking-head/edit-director.md#independent-techniques) | retime | speech_cuts |
-| [pipelines/talking-head/executive-producer](../skills/pipelines/talking-head/executive-producer.md#independent-techniques) | feasibility_test | interview_chain |
-| [pipelines/talking-head/idea-director](../skills/pipelines/talking-head/idea-director.md#independent-techniques) | understand | interview_diagnosis |
-| [pipelines/talking-head/publish-director](../skills/pipelines/talking-head/publish-director.md#independent-techniques) | short_form | faithful_title |
-| [pipelines/talking-head/scene-director](../skills/pipelines/talking-head/scene-director.md#independent-techniques) | reframe | gesture_crop |
-| [pipelines/talking-head/scene-director](../skills/pipelines/talking-head/scene-director.md#independent-techniques) | overlay_layout | speaker_safe_zone |
-| [pipelines/talking-head/script-director](../skills/pipelines/talking-head/script-director.md#independent-techniques) | transcript_fix | proper_names |
-
-## Shared craft assignments
-
-Stage IDs select applicable techniques. Director ownership and approval stay in the manifest.
-
-| Pipeline | Stage | Reusable IDs |
-| --- | --- | --- |
-| animated-explainer | research | research, intake, reference, evidence_trace |
-| animated-explainer | proposal | strategy, taste, animation, voice, audience_hook, visual_system, feasibility_test |
-| animated-explainer | script | script, voice, research, evidence_trace |
-| animated-explainer | scene_plan | scenes, data, diagram, type, shot_slots |
-| animated-explainer | assets | voice, images, diagram, code, asset_binding, rights_check, voice_audition |
-| animated-explainer | edit | edit, audio, subtitles, join_check |
-| animated-explainer | compose | compose, remotion, hyperframes, audio, encode_delivery, playback_check, mix_balance |
-| animated-explainer | publish | short_form, long_form, rights_check |
-| animation | research | research, motion, reference, evidence_trace |
-| animation | proposal | strategy, animation, motion, taste, audience_hook, visual_system, feasibility_test |
-| animation | script | script, motion, voice, evidence_trace |
-| animation | scene_plan | scenes, motion, video, shot_slots |
-| animation | assets | drawing, world, images, voice, asset_binding, rights_check, character_identity |
-| animation | edit | edit, motion, join_check |
-| animation | compose | compose, remotion, hyperframes, animation, encode_delivery, playback_check, mix_balance |
-| animation | publish | short_form, long_form, rights_check |
-| avatar-spokesperson | idea | presenter, strategy, voice, audience_hook |
-| avatar-spokesperson | script | script, voice, evidence_trace |
-| avatar-spokesperson | scene_plan | scenes, type, presenter, shot_slots |
-| avatar-spokesperson | assets | presenter, voice, lip_sync, asset_binding, rights_check, voice_audition, dub_alignment |
-| avatar-spokesperson | edit | edit, audio, join_check |
-| avatar-spokesperson | compose | compose, lip_sync, review, encode_delivery, playback_check, dub_alignment |
-| avatar-spokesperson | publish | short_form, rights_check |
-| character-animation | research | reference, research, motion, evidence_trace |
-| character-animation | proposal | strategy, animation, motion, audience_hook, visual_system, feasibility_test |
-| character-animation | script | script, motion, evidence_trace |
-| character-animation | character_design | ink, drawing, character_identity |
-| character-animation | rig_plan | motion, rig_design |
-| character-animation | scene_plan | scenes, motion, shot_slots |
-| character-animation | assets | drawing, motion, asset_binding, rights_check |
-| character-animation | edit | edit, motion, join_check |
-| character-animation | compose | compose, review, encode_delivery, playback_check |
-| character-animation | publish | short_form, rights_check |
-| cinematic | research | reference, research, cinematography, evidence_trace |
-| cinematic | proposal | strategy, cinematography, taste, animation, audience_hook, visual_system, feasibility_test |
-| cinematic | script | script, cinematography, evidence_trace |
-| cinematic | scene_plan | scenes, cinematography, video, shot_slots |
-| cinematic | assets | stock, video, world, images, asset_binding, rights_check, shot_selection |
-| cinematic | edit | edit, audio, join_check, beat_grid |
-| cinematic | compose | compose, grade, audio, encode_delivery, playback_check |
-| cinematic | publish | short_form, long_form, rights_check |
-| clip-factory | idea | strategy, short_form, edit, audience_hook |
-| clip-factory | script | speech, script, short_form, evidence_trace |
-| clip-factory | scene_plan | scenes, short_form, type, shot_slots |
-| clip-factory | assets | subtitles, audio, asset_binding, rights_check, caption_layout |
-| clip-factory | edit | edit, short_form, join_check, reframe |
-| clip-factory | compose | compose, review, encode_delivery, playback_check |
-| clip-factory | publish | short_form, rights_check |
-| documentary-montage | idea | strategy, music, long_form, audience_hook |
-| documentary-montage | scene_plan | scenes, broll, cinematography, shot_slots |
-| documentary-montage | assets | stock, broll, understand, asset_binding, rights_check, materials, shot_selection, reuse_check |
-| documentary-montage | edit | edit, music, grade, join_check, beat_grid, reuse_check |
-| documentary-montage | compose | compose, ffmpeg, audio, remotion, encode_delivery, playback_check, mix_balance, join_check |
-| hybrid | idea | strategy, edit, script, audience_hook |
-| hybrid | script | script, broll, evidence_trace |
-| hybrid | scene_plan | scenes, broll, shot_slots |
-| hybrid | assets | materials, images, stock, asset_binding, rights_check, shot_selection |
-| hybrid | edit | edit, audio, join_check |
-| hybrid | compose | compose, hyperframes, review, encode_delivery, playback_check |
-| hybrid | publish | short_form, long_form, rights_check |
-| localization-dub | idea | strategy, long_form, short_form, audience_hook |
-| localization-dub | script | speech, script, evidence_trace, transcript_fix, dub_alignment |
-| localization-dub | scene_plan | scenes, edit, subtitles, shot_slots, dub_alignment |
-| localization-dub | assets | subtitles, voice, lip_sync, asset_binding, rights_check, voice_audition, dub_alignment, caption_layout |
-| localization-dub | edit | edit, audio, join_check |
-| localization-dub | compose | compose, review, encode_delivery, playback_check, mix_balance, dub_alignment |
-| localization-dub | publish | long_form, rights_check |
-| podcast-repurpose | idea | strategy, long_form, short_form, audience_hook |
-| podcast-repurpose | script | speech, script, short_form, evidence_trace, transcript_fix |
-| podcast-repurpose | scene_plan | scenes, type, shot_slots |
-| podcast-repurpose | assets | audio, subtitles, type, asset_binding, rights_check, caption_layout |
-| podcast-repurpose | edit | edit, audio, join_check, retime |
-| podcast-repurpose | compose | compose, review, encode_delivery, playback_check |
-| podcast-repurpose | publish | long_form, short_form, rights_check |
-| screen-demo | idea | capture, strategy, audience_hook |
-| screen-demo | script | script, capture, evidence_trace |
-| screen-demo | scene_plan | scenes, capture, type, shot_slots, overlay_layout |
-| screen-demo | assets | capture, code, subtitles, asset_binding, rights_check, screen_privacy, caption_layout |
-| screen-demo | edit | edit, audio, join_check, screen_privacy |
-| screen-demo | compose | compose, type, review, encode_delivery, playback_check, screen_privacy |
-| screen-demo | publish | long_form, rights_check |
-| talking-head | idea | materials, understand, audience_hook |
-| talking-head | script | speech, script, evidence_trace, transcript_fix |
-| talking-head | scene_plan | scenes, broll, type, shot_slots, overlay_layout, reframe |
-| talking-head | assets | subtitles, audio, music, asset_binding, rights_check, caption_layout, transcript_fix |
-| talking-head | edit | edit, audio, subtitles, join_check, retime |
-| talking-head | compose | compose, enhancement, subtitles, audio, encode_delivery, playback_check, retime, reframe, chroma_key, overlay_layout, mix_balance, caption_layout |
-| talking-head | publish | short_form, long_form, rights_check |
+| Skill | Technique |
+| --- | --- |
+| short_form | accurate_teaser |
+| script | action_beats |
+| feasibility_test | action_coverage |
+| shot_slots | action_envelope |
+| join_check | action_match |
+| script | action_narration |
+| motion | anatomy_reference |
+| strategy | anchor_medium |
+| audience_hook | answer_first |
+| feasibility_test | archive_coverage |
+| shot_selection | archive_match |
+| rights_check | archive_rights |
+| grade | archive_texture |
+| rig_design | articulated_pose |
+| cinematography | axis_continuity |
+| caption_layout | batch_caption_fit |
+| feasibility_test | batch_isolation |
+| cinematography | camera_motivation |
+| join_check | canvas_continuity |
+| long_form | chapter_links |
+| short_form | character_excerpt |
+| playback_check | chart_sync |
+| diagram | chart_truth |
+| playback_check | clip_boundaries |
+| voice_audition | consented_voice |
+| lip_sync | consonant_alignment |
+| overlay_layout | control_callout |
+| shot_slots | conversation_coverage |
+| transcript_fix | correction_dictionary |
+| reuse_check | cross_act_overlap |
+| broll | cutaway_function |
+| feasibility_test | dense_example |
+| asset_binding | diagram_layers |
+| mix_balance | dialogue_duck |
+| shot_slots | documentary_slot |
+| rights_check | dub_distribution |
+| beat_grid | emotional_accents |
+| audience_hook | emotional_reversal |
+| playback_check | end_tag_timing |
+| feasibility_test | episode_lineage |
+| playback_check | episode_variants |
+| shot_slots | excerpt_handles |
+| short_form | excerpt_integrity |
+| diagram | explain_relation |
+| feasibility_test | explainer_capacity |
+| presenter | eye_line |
+| playback_check | face_playback |
+| short_form | faithful_title |
+| evidence_trace | figure_provenance |
+| reframe | gesture_crop |
+| playback_check | grounded_action |
+| chroma_key | hair_edges |
+| feasibility_test | hardest_motion |
+| feasibility_test | hero_proof |
+| feasibility_test | hero_shot_risk |
+| shot_selection | hero_take |
+| taste | illustrated_world |
+| broll | illustration_boundary |
+| join_check | interaction_order |
+| capture | interaction_proof |
+| feasibility_test | interface_evidence |
+| feasibility_test | interview_chain |
+| understand | interview_diagnosis |
+| playback_check | interview_tail |
+| join_check | juxtaposition |
+| feasibility_test | language_dependencies |
+| playback_check | language_version |
+| drawing | layer_pivots |
+| playback_check | layered_balance |
+| cinematography | lens_reference |
+| rights_check | likeness_territory |
+| materials | local_coverage |
+| voice_audition | locale_audition |
+| strategy | localization_scope |
+| caption_layout | long_cue_test |
+| short_form | loop_preview |
+| join_check | medium_handoff |
+| feasibility_test | medium_hierarchy |
+| scenes | medium_switch |
+| research | misconception_gap |
+| short_form | mixed_excerpt |
+| feasibility_test | motion_budget |
+| playback_check | motion_cadence |
+| asset_binding | motion_inventory |
+| animation | motion_medium |
+| voice | mouth_friendly_read |
+| motion | movement_grammar |
+| reference | movement_reference |
+| screen_privacy | moving_mask |
+| mix_balance | narration_headroom |
+| voice | number_read |
+| asset_binding | overlay_files |
+| character_identity | part_identity |
+| retime | pause_edit |
+| beat_grid | phrase_cut |
+| motion | pose_extremes |
+| motion | pose_spacing |
+| feasibility_test | presenter_clearance |
+| join_check | presenter_cuts |
+| asset_binding | presenter_versions |
+| long_form | procedure_chapters |
+| transcript_fix | proper_names |
+| audience_hook | question_payoff |
+| evidence_trace | quote_context |
+| short_form | ranked_release |
+| encode_delivery | raster_edges |
+| join_check | reading_hold |
+| capture | recording_range |
+| character_identity | repeat_model |
+| audio | replace_dialogue |
+| asset_binding | rig_binding |
+| cinematography | scale_contrast |
+| caption_layout | script_expansion |
+| grade | sequence_grade |
+| world | set_geometry |
+| motion | silent_acting |
+| feasibility_test | silhouette_test |
+| mix_balance | single_music_bed |
+| reframe | speaker_crop |
+| caption_layout | speaker_labels |
+| audience_hook | speaker_promise |
+| overlay_layout | speaker_safe_zone |
+| reframe | speaker_switch |
+| transcript_fix | speaker_terms |
+| retime | speech_cuts |
+| retime | speech_speed |
+| audience_hook | standalone_hook |
+| shot_selection | supporting_match |
+| asset_binding | take_matching |
+| voice_audition | technical_line |
+| code | terminal_reconstruction |
+| short_form | trailer_promise |
+| visual_system | transition_palette |
+| dub_alignment | translation_length |
+| playback_check | ui_readability |
+| dub_alignment | visible_speech |
+| strategy | visual_argument |
+| script | visual_turn |
+| visual_system | visual_vocabulary |
+| caption_layout | word_highlight |
 
 ## Tool operations
 

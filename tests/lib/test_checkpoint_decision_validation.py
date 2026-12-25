@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from tests.lib.auto_fixture import auto_plan
 
 from lib.checkpoint import CheckpointValidationError, read_checkpoint, write_checkpoint
 
@@ -55,3 +56,9 @@ def test_accepted_write_merges_new_decisions_and_deduplicates_replay(tmp_path):
                          {"decision_log": decision_log(name)})
     log = json.loads((tmp_path / "film" / "decision_log.json").read_text())
     assert [d["decision_id"] for d in log["decisions"]] == ["first", "second"]
+
+
+@pytest.fixture(autouse=True)
+def project(tmp_path):
+    from lib.checkpoint import init_project
+    init_project("film", title="Film", pipeline_dir=tmp_path, production_plan=auto_plan())

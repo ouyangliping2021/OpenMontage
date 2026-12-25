@@ -1,11 +1,4 @@
-"""Phase 1 golden scenario test — validates the talking-head pipeline
-manifest and skill architecture are in place.
-
-The old test ran the Python orchestrator pipeline end-to-end. That layer
-has been removed in favor of instruction-driven architecture: the agent
-reads pipeline manifests + stage director skills and drives the pipeline
-itself.  These tests verify the infrastructure is correctly wired.
-"""
+"""Validate the talking-head golden artifact samples."""
 
 from __future__ import annotations
 
@@ -18,32 +11,8 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from lib.checkpoint import STAGES
-from lib.pipeline_loader import (
-    load_pipeline,
-    get_stage_order,
-    get_stage_skill,
-    get_stage_review_focus,
-    list_pipelines,
-)
-from schemas.artifacts import load_schema, validate_artifact, list_schemas
 
 
-class TestTalkingHeadManifest:
-    """Verify the talking-head pipeline manifest is well-formed."""
-
-    def test_manifest_loads(self):
-        manifest = load_pipeline("talking-head")
-        assert manifest["name"] == "talking-head"
-
-    def test_all_stages_present(self):
-        manifest = load_pipeline("talking-head")
-        stage_names = get_stage_order(manifest)
-        expected = ["idea", "script", "scene_plan", "assets", "edit", "compose", "publish"]
-        assert stage_names == expected
-
-    def test_manifest_listed(self):
-        assert "talking-head" in list_pipelines()
 
 
 class TestGoldenScenarioArtifacts:

@@ -1,9 +1,7 @@
 """Check every skill against its intended scope, without loading the guides into prompts."""
-from collections import defaultdict
 import re
 
 from lib.paths import REPO_ROOT
-from lib.pipeline_loader import list_pipelines, load_pipeline_readonly
 from lib.production_plan import catalog
 
 # Coordination protocols never authorize a production step or tool.
@@ -15,13 +13,11 @@ PROTOCOLS = {
     "minimax-code": "MiniMax Code",
     "checkpoint-protocol": "persistence",
     "review-arbitration": "disputes",
-    "reviewer": "fixed review",
+    "reviewer": "review criteria",
     "onboarding": "exploration",
     "capability-extension": "maintenance",
     "skill-creator": "maintenance",
 }
-LEGACY = {"pipelines/" + p + "/idea-director" for p in ("animation", "cinematic", "explainer")}
-
 # Explicit workflow redirects in shared instructions can override the host even
 # when no director is registered. Technical examples and artifact names are fine.
 _REDIRECT = re.compile(
@@ -75,7 +71,7 @@ def audit():
     registry.ensure_discovered()
     _check_tools(registry)
     from lib.techniques import index
-    techniques, recipes = index()
+    techniques = index()
     for name, item in techniques.items():
         if item["skill"] not in catalog():
             raise ValueError(f"Unknown skill for {name}")
@@ -101,63 +97,30 @@ def audit():
         rows[skill] = (contract["category"], name)
     for key, role in PROTOCOLS.items():
         rows["meta/" + key] = ("protocol", role)
-    used = defaultdict(set)
-    stages = 0
-    for name in sorted(set(list_pipelines()) - {"framework-smoke"}):
-        manifest = load_pipeline_readonly(name)
-        for spec in manifest["stages"]:
-            if not recipes[spec["skill"]].keys() <= set(spec.get("craft", [])):
-                raise ValueError(f"Technique not assigned to {name}/{spec['name']}")
-            if not spec.get("craft") or set(spec["craft"]) - catalog().keys():
-                raise ValueError(f"Invalid craft in {name}/{spec['name']}")
-        stages += len(manifest["stages"])
-        for item in manifest["stages"] + [manifest["orchestration"]]:
-            used[item["skill"]].add(name)
-        for skill in manifest["required_skills"]:
-            used[skill].add(name)
-    for skill, names in used.items():
-        if skill.startswith("pipelines/"):
-            rows[skill] = ("pipeline", ", ".join(sorted(names)))
-    for skill in LEGACY:
-        if skill not in used:
-            rows[skill] = ("pipeline", "legacy example only")
-    if files != set(rows) or set(used) - files:
-        raise ValueError(f"Missing or unclassified skills: {sorted(files ^ set(rows) | (set(used) - files))}")
-    return rows, stages
+    if files != set(rows):
+        raise ValueError(f"Missing or unclassified skills: {sorted(files ^ set(rows))}")
+    return rows, len(techniques)
 
 
 def report():
-    rows, stages = audit()
+    from lib.techniques import index
+    from lib.operation_contracts import contract, operation_map
+    from tools.tool_registry import registry
+    rows, count = audit()
     lines = [
-        "# Skill coverage", "",
-        "Generated with `python -m lib.skill_audit`. Run it again after changing the catalog or a manifest.",
-        f"Checked {len(rows)} guides and {stages} named pipeline stages. This is a routing and dependency check.",
-        "It cannot judge creative quality or provider availability.", "",
-        "Auto and Direct select capabilities and methods by ID. Fixed directors may consult them too.",
-        "Protocols apply by responsibility. Pipeline guides apply only in their named workflow.",
-        "The audit also scans reusable guides, registered tool metadata and linked Layer 3 guides",
-        "for common fixed-workflow redirects. This wording check cannot prove semantic compatibility.", "",
-        "| Guide | Scope | ID or owner |", "| --- | --- | --- |",
+        "# Auto skill coverage", "",
+        "Generated with `python -m lib.skill_audit` after changes to the catalog or technique registry.",
+        f"Checked {len(rows)} guides and {count} independent techniques.",
+        "This checks routing and dependencies. Creative quality and live provider availability require separate review.",
+        "", "| Guide | Scope | ID or owner |", "| --- | --- | --- |",
     ]
     for guide, (scope, key) in sorted(rows.items()):
         lines.append(f"| [{guide}](../skills/{guide}.md) | {scope} | {key} |")
-    from lib.techniques import index
-    techniques, recipes = index()
     lines += ["", "## Independent techniques", "",
-              f"{len(techniques)} separately selectable methods across {len(recipes)} workflow guides.",
-              "Only the method and rejection condition extend the selected skill.",
-              "", "| Guide | Skill | Technique |", "| --- | --- | --- |"]
-    for guide, items in sorted(recipes.items()):
-        for skill, name in items.items():
-            lines.append(f"| [{guide}](../skills/{guide}.md#independent-techniques) | {skill} | {name} |")
-    from lib.operation_contracts import contract, operation_map
-    from tools.tool_registry import registry
-    lines += ["", "## Shared craft assignments", "",
-              "Stage IDs select applicable techniques. Director ownership and approval stay in the manifest.",
-              "", "| Pipeline | Stage | Reusable IDs |", "| --- | --- | --- |"]
-    for pipeline in sorted(set(list_pipelines()) - {"framework-smoke"}):
-        for spec in load_pipeline_readonly(pipeline)["stages"]:
-            lines.append(f"| {pipeline} | {spec['name']} | {', '.join(spec['craft'])} |")
+              "Select a method and its rejection condition from the [registry](../skills/techniques.json).",
+              "", "| Skill | Technique |", "| --- | --- |"]
+    for name, item in sorted(index().items()):
+        lines.append(f"| {item['skill']} | {name} |")
     choices = {name: sorted(operation_map(registry.get(name))) for name in sorted(registry.list_all())}
     lines += ["", "## Tool operations", "",
               f"{len(choices)} registered tools expose {sum(map(len, choices.values()))} operation contracts.",

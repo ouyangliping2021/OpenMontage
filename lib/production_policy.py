@@ -8,7 +8,7 @@ import json
 import os
 from pathlib import Path
 
-from lib.production_plan import DYNAMIC, PLAN, RENDER_TOOLS, load_plan
+from lib.production_plan import PLAN, RENDER_TOOLS, load_plan
 from lib.operation_contracts import (
     SELECTORS, contract, local_only, operation, operation_map, validate, validate_result,
 )
@@ -60,8 +60,7 @@ def _project(inputs):
                 raise PolicyDenied("Conflicting project paths")
             if (project / PLAN).exists():
                 return project
-            marker = json.loads((project / "project.json").read_text())
-            if marker.get("pipeline_type") in DYNAMIC or marker.get("enforce_limits"):
+            if bound or json.loads((project / "project.json").read_text()).get("pipeline_type"):
                 return project
         elif bound:
             raise PolicyDenied("Missing project marker")
@@ -264,48 +263,45 @@ def guarded(fn):
         from lib.checkpoint import get_next_stage
         from lib.execution_limits import reserve, settle
 
-        marker = json.loads((project / "project.json").read_text())
-        dynamic = marker["pipeline_type"] in DYNAMIC or (project / PLAN).exists()
         outer = _depth.get() == 0
         scoped_contract = None
-        if dynamic:
-            plan = load_plan(project)
-            stage = get_next_stage(project.parent, project.name)
-            _deny(not stage, "tools on a completed project")
-            step = next(s for s in plan.steps if s.name == stage)
-            if outer and plan.visual_process and (stage == "compose" or plan.directed) and tool.name in RENDER_TOOLS:
-                from lib.visual_workflow import require_render
-                inputs = dict(inputs)
-                purpose = inputs.pop("visual_purpose", "final")
-                studies = tool.name == "revideo_compose" and inputs.get("mode") == "stills"
-                _deny(purpose not in ("preview", "final"), "unknown visual render purpose")
-                preview = purpose == "preview"
-                if tool.name == "revideo_compose":
-                    _deny(preview != (inputs.get("mode") in {"preview", "master"}),
-                          "mismatched Revideo render purpose")
-                _deny(stage != (plan.visual_stage if preview or studies else "compose"),
-                      "render outside the designated visual stage")
-                try:
-                    if studies:
-                        from lib.revideo_render import still_input
-                        still_input(project, plan)
-                    else:
-                        require_render(project, plan, preview=preview)
-                except (ValueError, OSError) as exc:
-                    raise PolicyDenied(str(exc)) from exc
-            allowed = step.operations.get(tool.name)
-            check_tool(plan, tool, inputs, allowed=allowed, project=project)
-            if allowed:
-                scoped_contract = contract(tool, operation(tool, inputs, allowed))
-                validate(scoped_contract["inputs"], inputs)
-            if tool.name == "remotion_caption_burn" and not inputs.get("force_ffmpeg"):
-                inputs = {**inputs, "require_remotion": True}
-            # Resolve a missing engine from the frozen plan before caching. Never
-            # overwrite an explicit value or mutate the caller's timeline.
-            if tool.name == "video_compose" and inputs.get("operation") == "render" and plan.runtime:
-                decisions = inputs.get("edit_decisions")
-                if decisions and "render_runtime" not in decisions:
-                    inputs = {**inputs, "edit_decisions": {**decisions, "render_runtime": plan.runtime}}
+        plan = load_plan(project)
+        stage = get_next_stage(project.parent, project.name)
+        _deny(not stage, "tools on a completed project")
+        step = next(s for s in plan.steps if s.name == stage)
+        if outer and plan.visual_process and (stage == "compose" or plan.directed) and tool.name in RENDER_TOOLS:
+            from lib.visual_workflow import require_render
+            inputs = dict(inputs)
+            purpose = inputs.pop("visual_purpose", "final")
+            studies = tool.name == "revideo_compose" and inputs.get("mode") == "stills"
+            _deny(purpose not in ("preview", "final"), "unknown visual render purpose")
+            preview = purpose == "preview"
+            if tool.name == "revideo_compose":
+                _deny(preview != (inputs.get("mode") in {"preview", "master"}),
+                      "mismatched Revideo render purpose")
+            _deny(stage != (plan.visual_stage if preview or studies else "compose"),
+                  "render outside the designated visual stage")
+            try:
+                if studies:
+                    from lib.revideo_render import still_input
+                    still_input(project, plan)
+                else:
+                    require_render(project, plan, preview=preview)
+            except (ValueError, OSError) as exc:
+                raise PolicyDenied(str(exc)) from exc
+        allowed = step.operations.get(tool.name)
+        check_tool(plan, tool, inputs, allowed=allowed, project=project)
+        if allowed:
+            scoped_contract = contract(tool, operation(tool, inputs, allowed))
+            validate(scoped_contract["inputs"], inputs)
+        if tool.name == "remotion_caption_burn" and not inputs.get("force_ffmpeg"):
+            inputs = {**inputs, "require_remotion": True}
+        # Resolve a missing engine from the frozen plan before caching. Never
+        # overwrite an explicit value or mutate the caller's timeline.
+        if tool.name == "video_compose" and inputs.get("operation") == "render" and plan.runtime:
+            decisions = inputs.get("edit_decisions")
+            if decisions and "render_runtime" not in decisions:
+                inputs = {**inputs, "edit_decisions": {**decisions, "render_runtime": plan.runtime}}
         from lib.material_inventory import check_media_inputs
         try:
             check_media_inputs(project, tool.name, inputs)
@@ -314,20 +310,17 @@ def guarded(fn):
         with project_scope(project):
             reservation = None
             if outer:
-                if not dynamic:
-                    stage = get_next_stage(project.parent, project.name)
-                else:
-                    _deny(tool.name not in step.tools, f"{tool.name} during {stage}")
-                    cp = project / f"checkpoint_{stage}.json"
-                    _deny(not cp.is_file() or json.loads(cp.read_text())["status"] != "in_progress",
-                          f"work outside active step {stage}")
+                _deny(tool.name not in step.tools, f"{tool.name} during {stage}")
+                cp = project / f"checkpoint_{stage}.json"
+                _deny(not cp.is_file() or json.loads(cp.read_text())["status"] != "in_progress",
+                      f"work outside active step {stage}")
                 rank = tool.name in SELECTORS and inputs.get("operation") == "rank"
                 cost = 0 if rank else tool.estimate_cost(inputs)
                 _deny(cost is None, "unpriced call")
                 reservation = reserve(project, stage or "post", cost=cost, label=tool.name)
             token = _depth.set(_depth.get() + 1)
             try:
-                if dynamic and allowed and tool.name in SELECTORS and inputs.get("operation") == "rank":
+                if allowed and tool.name in SELECTORS and inputs.get("operation") == "rank":
                     result = _metadata_rank(tool, inputs, plan)
                 else:
                     result = fn(tool, inputs, *args, **kwargs)

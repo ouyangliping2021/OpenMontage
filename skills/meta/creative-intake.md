@@ -34,10 +34,9 @@ only if it changes the work. A precise existing answer always wins.
    For a custom constraint, translate it to an equal or stricter supported policy
    and preserve its original wording in plan constraints. Ask if unclear.
    Repeat until `ready`. Do not ask answered questions again.
-4. Carry the returned brief into the plan. For Auto and Direct use
+4. Carry the returned brief into the plan. For Auto use
    `python -m lib.production init ID --plan PLAN.yaml --intake BRIEF.yaml`.
    This checks unresolved questions, intent, audience, sources, method and budget.
-   Preserve constraints for fixed pipelines in the EP brief and handoffs.
    A cost ceiling or authorization to send data requires a separate explicit
    decision. Keep paid and external operations disabled until then.
 

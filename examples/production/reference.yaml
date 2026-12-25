@@ -1,0 +1,28 @@
+mode: auto
+level: standard
+request: Create an original orchard animation inspired by the supplied reference.
+intent: Show why shifting a load changes the turning force.
+audience: Curious young readers
+core_strength: The beam stays still until the bird moves far enough.
+success_test: Viewers can explain what lifted the pear with the sound off.
+method: code_with_assets
+runtime: revideo
+resolution: 960x540
+duration_seconds: 6
+research: none
+permissions:
+  allow_network: false
+  allow_existing_assets: true
+steps:
+  - name: reference
+    goal: Measure shot lengths and colors. Inspect keyframes for the action and camera rhythm.
+    skills: [reference]
+    tools: [video_analyzer]
+    operations:
+      video_analyzer: [standard, deep]
+    outputs: [video_analysis_brief]
+  - name: compose
+    goal: Apply the reference palette to a new landscape and animate the cause and reaction.
+    skills: [code, compose]
+    tools: [revideo_compose]
+    inputs: [video_analysis_brief]

@@ -14,14 +14,14 @@ from tools.video.video_compose import VideoCompose
 
 
 def edit_plan(**changes):
-    path = Path(__file__).resolve().parents[2] / "examples/production/direct.yaml"
+    path = Path(__file__).resolve().parents[2] / "examples/production/trim.yaml"
     plan = yaml.safe_load(path.read_text(encoding="utf-8"))
     plan["steps"][0]["tools"] = ["video_compose"]
     plan.update(changes)
     return Plan.model_validate(plan)
 
 
-@pytest.mark.parametrize("mode", ["auto", "direct"])
+@pytest.mark.parametrize("mode", ["auto"])
 @pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="Requires FFmpeg")
 def test_local_edit_and_encode_without_proposal(tmp_path, mode):
     plan = edit_plan(mode=mode, duration_seconds=1, require_audio=False,

@@ -22,7 +22,7 @@ notifications over SSE; the browser refetches board state. State sources:
 
 | Board element | Disk source |
 |---|---|
-| identity / rail order | `project.json` + `pipeline_defs/<type>.yaml` |
+| identity / rail order | `project.json` + `production_plan.json` |
 | stage states, gates, versions | `checkpoint_<stage>.json` + `history/` |
 | script card / modal | `artifacts/script.json` |
 | filmstrip cards | `scene_plan × script × asset_manifest` join |
@@ -39,8 +39,8 @@ board) — reconstructed from checkpoint history and event timestamps.
 Try it without a real production:
 
 ```bash
-python scripts/backlot_simulate_run.py          # live demo run (~1 min)
-python -m backlot open backlot-demo-run
+python scripts/backlot_screenshot_stage.py --stage-only
+OPENMONTAGE_PROJECTS_DIR="$PWD/.backlot/screenshot-stage" python -m backlot open the-last-lighthouse
 ```
 
 ## Series
@@ -50,7 +50,7 @@ to each episode's `project.json` (or pass `series=` to
 `lib.checkpoint.init_project`). Folders stay flat in `projects/`; nothing moves.
 
 ```json
-{ "title": "Episode 3: The Heist", "pipeline_type": "animation", "series": "my-show" }
+{ "title": "Episode 3: The Heist", "pipeline_type": "auto", "series": "my-show" }
 ```
 
 - The library shows one card per series next to the loose projects.

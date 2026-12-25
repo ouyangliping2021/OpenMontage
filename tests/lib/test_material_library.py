@@ -116,13 +116,14 @@ def test_video_samples_audio_waveform_and_optional_transcript(tmp_path, monkeypa
     assert "sample speech" not in json.dumps(load_board_state(project))
 
 
-def test_prescan_and_fixed_pipeline(tmp_path):
+def test_prescan_and_auto_plan(tmp_path):
     folder = tmp_path / "source"
     folder.mkdir()
     (folder / "guide.md").write_text("Guide")
     project = tmp_path / "fixed"
     rows = index_materials(project, [folder])
-    init_project("fixed", title="Legacy", pipeline_type="hybrid", pipeline_dir=tmp_path)
+    init_project("fixed", title="Auto", production_plan=yaml.safe_load(
+        (Path(__file__).resolve().parents[2] / "examples/production/trim.yaml").read_text()), pipeline_dir=tmp_path)
     assert inventory(project) == rows
     assert next_action(project)["materials"]["unique"] == 1
     assert set_role(project, rows[0]["id"], "evidence", confirmed=True, version=0)["confirmed"]
@@ -135,7 +136,7 @@ def test_material_choices_bound_to_the_current_review(tmp_path):
     folder = tmp_path / "inbox"
     folder.mkdir()
     Image.new("RGB", (640, 480), "teal").save(folder / "product.png")
-    plan = yaml.safe_load((Path(__file__).resolve().parents[2] / "examples/production/direct.yaml").read_text())
+    plan = yaml.safe_load((Path(__file__).resolve().parents[2] / "examples/production/trim.yaml").read_text())
     plan.update(materials=[str(folder)], material_needs=["footage"], final_review=True)
     project = init_project("film", title="Film", pipeline_dir=tmp_path, production_plan=plan)
     item, = index_materials(project)

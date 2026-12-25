@@ -33,13 +33,12 @@ also validates its own payload. Do not log credentials or private URLs in reques
 
 ## Reuse a director's technique
 
-Each of the 103 workflow guides includes a short table of methods and rejection
-conditions. The [inventory](SKILL_COVERAGE.md#independent-techniques) lists all
+The [technique registry](../skills/techniques.json) holds methods and rejection conditions. The [inventory](SKILL_COVERAGE.md#independent-techniques) lists all
 140 methods. They extend shared skills and use those skills’ input fields,
 deliverables and revision instructions. A dynamic step can opt into one method
 per skill with `techniques: {shot_selection: archive_match}` alongside
 `skills: [shot_selection]`. Undeclared and mismatched methods fail before work.
-Fixed stages inherit their own matches. Never send a workflow's gate instructions
+Never send a workflow's gate instructions
 or the creator's private reasoning to the unit reviewer.
 
 For projects with scoped operations, check the current operation list before
@@ -70,12 +69,11 @@ python -m lib.production check examples/production/atomic-documentary.yaml
 ```
 
 These plans illustrate routing. Bind actual materials, intent, rights and timing
-before initialization. Auto and Direct steps list approved skill IDs and tools.
+before initialization. Auto steps list approved skill IDs and tools.
 Optional `operations` maps a listed tool to exact operation IDs. Without a map,
 the existing whole-tool policy applies. For a scoped call pass the dispatch fields
 shown by `contract`. The unit runner inserts them automatically. A tool with one
-unbranched entry uses `run`. Fixed stages expose `craft` as a menu alongside
-the original director. Pick only relevant entries. The menu grants no extra tools.
+unbranched entry uses `run`.
 
 - Scoped selector `rank` compares local metadata only. It does not probe providers,
   upload files or promise availability. Actual execution needs separate approval.
@@ -169,3 +167,27 @@ approves a stage, releases an export or replaces independent playback review.
 The opt-in ledger uses the existing project execution journal. Legacy projects
 without units continue to work. Run `python -m pytest tests/lib/test_atomic_work.py`
 for offline coverage of the six boundaries and real FFmpeg processing.
+
+## Local trim and inspection
+
+The [trim plan](../examples/production/trim.yaml) scopes the three operations below.
+For a standalone tool check outside a project, supply an existing local recording
+and an unused output path. In a project use the production CLI to bind calls to
+the active step and its budget.
+
+```python
+from tools.tool_registry import registry
+
+registry.ensure_discovered()
+cut = registry.get("video_trimmer").execute({
+    "operation": "cut", "input_path": "recording.mp4", "output_path": "preview.mp4",
+    "start_seconds": 0, "end_seconds": 6,
+})
+if not cut.success:
+    raise RuntimeError(cut.error)
+sound = registry.get("audio_probe").execute({"input_path": "preview.mp4"})
+samples = registry.get("frame_sampler").execute({
+    "input_path": "preview.mp4", "strategy": "count", "count": 6, "output_dir": "samples",
+})
+print(sound.success, samples.success)
+```

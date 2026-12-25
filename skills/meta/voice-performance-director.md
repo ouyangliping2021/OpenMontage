@@ -1,6 +1,6 @@
 # Voice Performance Director
 
-> Auto / Direct. Deliver direction for the assigned lines. Use only permitted voices and audio tools.
+> Auto. Deliver direction for the assigned lines. Use only permitted voices and audio tools.
 
 Use this meta skill when the assignment authorizes TTS narration.
 
