@@ -32,7 +32,7 @@ def build(study, previous=None):
     data = study.inputs()
     key = study.name
     data["events"][key] = EventDesign.model_validate(study.events).model_dump()
-    data["motion"][key] = Animation.model_validate(study.motion).model_dump()
+    data["motion"] = {key: Animation.model_validate(study.motion).model_dump()}
     stage = deepcopy(study.staging)
     stage["carry"] = []
     for beat in stage["beats"]:
@@ -143,6 +143,35 @@ def test_constraints_and_ik():
     assert dist(b, c) == pytest.approx(50)
 
 
+def review_fixture(status):
+    request = status["review"]
+    return dict(
+        revision=request["revision"],
+        scenes={
+            key: dict(
+                evidence={item: f"Fixture check for {key} / {item}" for item in items},
+                decision="Accept test fixture",
+                accepted=True,
+            )
+            for key, items in request["scenes"].items()
+        },
+    )
+
+
+def submit_fixture(project, drafts):
+    current = next_action(project)["visual"]
+    while current["next"] != "keyframes":
+        phase = current["next"]
+        assert next_action(project)["visual"]["next"] == phase
+        if phase in {"events", "motion", "blocking"}:
+            assert current["guidance"]
+        payload = (
+            review_fixture(current) if "review" in current else (None if phase == "motion" else drafts[phase])
+        )
+        current = advance(project, phase, payload)
+    return current
+
+
 def prepare(tmp_path, factory, reference=None):
     from examples.revideo.prepare import apply_reference, reference_inputs
 
@@ -151,14 +180,12 @@ def prepare(tmp_path, factory, reference=None):
         reference_inputs(data)
     p = init_project("film", title="Test", production_plan=data.pop("plan"), pipeline_dir=tmp_path)
     if reference:
-        before = data["motion"]["lever"]["style"]["materials"]["jade"]["fill"]
+        before = data["direction"]["treatments"]["lever"]["style"]["materials"]["jade"]["fill"]
         cues = apply_reference(p, data, reference)
-        assert data["motion"]["lever"]["style"]["materials"]["jade"]["fill"] != before
+        assert data["direction"]["treatments"]["lever"]["style"]["materials"]["jade"]["fill"] != before
         assert next_action(p)["director"]["reference"]["palette"] == cues["palette"]
     write_checkpoint(tmp_path, "film", "compose", "in_progress", {})
-    for phase, payload in data.items():
-        assert next_action(p)["visual"]["next"] == phase
-        advance(p, phase, payload)
+    submit_fixture(p, data)
     return p
 
 
@@ -173,7 +200,9 @@ def test_stages_and_stale_receipts(tmp_path):
     # A declared phase can be re-submitted directly. No compiled state leaks into it.
     raw = json.loads((p / "artifacts/visual/motion.json").read_text())
     assert "order" not in raw["lever"]
-    advance(p, "motion", raw)
+    with pytest.raises(ValueError, match="locked"):
+        advance(p, "motion", raw)
+    advance(p, "motion", None)
     assert next_action(p)["visual"]["next"] == "keyframes"
 
 
@@ -203,6 +232,18 @@ def test_auto_flat_preview(tmp_path, factory):
     )
     run_stage(project, "bind")
     assert run_stage(project, "preview", fps=20)["next"] == "ready"
+    # Replanning cannot leave a previous preview or timeline in the active artifacts.
+    from lib.artifact_audit import audit
+
+    root = project / "artifacts"
+    assert audit(root)["consistency"] == "consistent"
+    assert advance(project, "events", study.inputs()["events"])["next"] == "direction_review"
+    assert all(
+        not (root / "visual" / f"{name}.json").exists()
+        for name in ("motion", "timeline", "preview", "sources", "keyframes", "inspect")
+    )
+    assert len(list((root / "history").glob("*/artifacts/visual/timeline.json"))) == 1
+    assert audit(root)["consistency"] == "consistent"
 
 
 @requires_browser
@@ -475,10 +516,7 @@ def test_physical_guidance_and_review_survive_resume(tmp_path):
     data = descent().inputs()
     p = init_project("valley", title="Motion", production_plan=data.pop("plan"), pipeline_dir=tmp_path)
     write_checkpoint(tmp_path, "valley", "compose", "in_progress", {})
-    for phase, payload in data.items():
-        if phase in {"events", "motion"}:
-            assert "guidance" in next_action(p)["visual"]
-        result = advance(p, phase, payload)
+    result = submit_fixture(p, data)
     compiled = json.loads((p / "artifacts/scenes/descent.json").read_text())
     assert result["boards"]["descent"]["motion_review"] == compiled["motion_review"]
     assert compiled["motion_review"][-1]["end_velocity"] == [0, 0]

@@ -83,7 +83,7 @@ def still_input(project, plan):
     n = phases(plan).index("keyframes")
     records = _index(project)[:n]
     if len(records) != n:
-        raise ValueError("Complete motion before rendering stills")
+        raise ValueError(f"Complete {phases(plan)[len(records)]} before rendering stills")
     return _load(project, plan, records)
 
 

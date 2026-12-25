@@ -110,7 +110,7 @@ def direct(scene, world_at, world_point):
             continue
         pitch, zoom, framing, reason = VIEWS[view]
         depth = rig["nodes"][name]["depth"]
-        if depth is None:
+        if depth is None or scene.get("camera") == "level":
             pitch = 0
             if view == "approach":
                 framing, reason = "push", "Follow the approach and push in"

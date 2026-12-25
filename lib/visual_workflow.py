@@ -28,12 +28,18 @@ PHASES = (*LEGACY_PHASES[:-2], "sources", "preview", "ready")
 
 
 def phases(plan):
+    if plan.staged:
+        from lib.preproduction import PHASES as staged_order
+        return staged_order
     if plan.runtime == "revideo":
         return (*PHASES[:2], "events", *PHASES[2:])
     return PHASES if plan.directed else LEGACY_PHASES
 
 
-FILES = {"scenes": "scene_plan.json", "direction": "art_direction.json"}
+FILES = {"scenes": "scene_plan.json", "direction": "art_direction.json",
+         "direction_review": "03_direction/review.json", "art": "04_art_design/design.json",
+         "art_review": "04_art_design/review.json", "blocking": "05_layout_staging/blocking.json",
+         "storyboard_review": "05_layout_staging/review.json"}
 
 
 class Direction(Contract):
@@ -221,6 +227,11 @@ def director_task(project, plan):
             "Drive animation from the generated timeline. Register entry and dependencies before preview.",
             "Watch the preview muted. Check subject motion, contact and continuity before ready. Export only in compose.",
         ],
+        **({"preproduction": {
+            "rule": "Author one phase at a time. Read current artifacts and inspect the sheets before each review. "
+                    "Do not generate approvals from drafts. Revise the earliest affected phase on failure.",
+            "history": "artifacts/workflow.json", "schema": "python -m lib.production revideo-schema PHASE",
+        }} if plan.staged else {}),
         "outputs": step.outputs,
     }
 
@@ -256,6 +267,33 @@ def _index(project, db=None):
             return _index(project, reader)
     row = db.execute("SELECT payload FROM events WHERE kind='visual' ORDER BY rowid DESC LIMIT 1").fetchone()
     return json.loads(row[0]) if row else []
+
+
+def _archive_superseded(project, entries):
+    """Retire only byte-identical files produced here, never external sources or renders."""
+    for entry in entries:
+        for rel in entry.get("generated", []):
+            path = _local(project, rel)
+            if path.is_file() and fingerprint(path) == entry["files"][rel]:
+                dest = _local(project, f"artifacts/history/{entry['revision']}/{rel}")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                path.replace(dest)
+
+
+def _record_history(project, history, replaced, plan):
+    from datetime import datetime, timezone
+    entry = history[-1]
+    entry["submitted_utc"] = datetime.fromtimestamp(entry["at"] / 1e9, timezone.utc).isoformat()
+    entry["supersedes"] = [r["revision"] for r in replaced]
+    receipt = f"artifacts/history/{entry['revision']}/receipt.json"
+    _write(_local(project, receipt), entry)
+    chain = [dict(r, digest=digest(r)) for r in history]
+    order = phases(plan)
+    _write(_local(project, "artifacts/workflow.json"), {
+        "project": project.name, "plan": _read(project / "project.json")["plan_id"],
+        "order": order, "active": chain,
+        "next": order[len(history)] if len(history) < len(order) else "render",
+    })
 
 
 def _production_files(project):
@@ -368,6 +406,20 @@ def status(project, plan):
                   f"Render a new export, then {command} proof VIDEO")
     if plan.runtime == "revideo" and phase in REVIDEO_GUIDANCE:
         result["guidance"] = REVIDEO_GUIDANCE[phase]
+    if plan.staged:
+        from lib.preproduction import DRAFTS, GUIDE, REVIEWS, review_request
+        result["history"] = "artifacts/workflow.json"
+        if phase in GUIDE:
+            result["guidance"] = GUIDE[phase]
+        if phase in REVIEWS or phase in DRAFTS:
+            result["schema"] = f"python -m lib.production revideo-schema {phase}"
+        if phase in REVIEWS:
+            result["review"] = review_request(phase, records[len(completed)-1])
+            result["guidance"] = ("Inspect the listed files and record a distinct observation per evidence key "
+                                  "and a decision for each scene. Only set accepted=true after checking the evidence. "
+                                  "Resubmit the affected design if it fails.")
+        if phase == "motion":
+            result["command"] = f"{command} motion"
     if plan.runtime == "revideo" and phase in {"keyframes", "sources", "preview", "render"}:
         mode = {"keyframes": "stills", "sources": "bind", "preview": "preview", "render": "final"}[phase]
         result.update(command=f"python -m lib.production revideo {project.name} {mode}")
@@ -490,6 +542,8 @@ def advance(project, phase, payload):
     files = {}
     generated = {}
     result = {}
+    if plan.staged:
+        from lib import preproduction as design
     if phase == "scenes":
         roster = timeline(payload, plan)
         for name in plan.parents(plan.visual_stage):
@@ -504,6 +558,10 @@ def advance(project, phase, payload):
         if plan.runtime == "revideo":
             from lib.revideo_scene import Animation, EventDesign, compile_scene, framing_notes
             contracts = {**PER_SCENE, "events": EventDesign, "motion": Animation}
+            if plan.staged:
+                contracts = {k: v for k, v in PER_SCENE.items() if k in {"keyframes", "inspect", "ready"}}
+                if phase in design.REVIEWS:
+                    payload = design.review(phase, payload, history[-1])
             if phase == "staging":
                 from lib.revideo_scene import resolve_cues
                 scripts = []
@@ -511,6 +569,13 @@ def advance(project, phase, payload):
                     upstream = _read(project / f"checkpoint_{parent_stage}.json")["artifacts"]
                     scripts.extend(upstream[k] for k in ("script","narration_script") if k in upstream)
                 payload = resolve_cues(payload, data["events"], scripts)
+        if plan.staged and phase in design.DRAFTS:
+            if phase != "direction":
+                _require(isinstance(payload, dict), "Expected a scene map")
+                _same(payload, scenes, phase)
+            adapter = TypeAdapter(design.contract(phase))
+            payload = adapter.dump_python(adapter.validate_python(payload, strict=True))
+            data[phase] = payload
         if phase in contracts:
             payload = TypeAdapter(dict[Name, contracts[phase]]).validate_python(payload, strict=True)
             _same(payload, scenes, phase)
@@ -520,7 +585,7 @@ def advance(project, phase, payload):
                 bounds = scenes[name]
                 _require(all(bounds["start_seconds"] <= t < bounds["end_seconds"]
                              for t in event["cues"].values()), f"{name}: event cue outside scene")
-        elif phase == "direction":
+        elif phase == "direction" and not plan.staged:
             payload = Direction.model_validate(payload).model_dump()
         elif phase == "sets" and plan.directed:
             for key, setting in payload.items():
@@ -540,8 +605,19 @@ def advance(project, phase, payload):
                              and beat["at"] > last and beat["focus"] in data["sets"][key]["objects"],
                              f"{key}: increasing in-scene seconds and a declared focus required")
                     last = beat["at"]
-        elif phase == "motion":
-            data["motion"] = payload
+        elif phase == "motion" and plan.staged:
+            _require(payload is None, "Motion is locked. Revise direction, art, layout or blocking first")
+            payload = design.assemble(data)
+            for key in scenes:
+                compiled = _read(_local(project, f"artifacts/05_layout_staging/{key}/scene.json"))
+                generated[f"artifacts/scenes/{key}.json"] = compiled
+                payload[key]["shots"] = [
+                    {k: v for k, v in shot.items() if k not in {"at", "until"}}
+                    for shot in compiled["revideo"]["shots"]
+                ]
+                result[key] = {"motion_review": compiled["motion_review"], "shot_list": compiled["shot_list"]}
+        elif phase in {"motion", "blocking"}:
+            data["motion"] = design.assemble(data) if plan.staged else payload
             previous = None
             for key, scene in scenes.items():
                 if plan.runtime == "revideo":
@@ -556,14 +632,26 @@ def advance(project, phase, payload):
                     previous = compiled
                 block = make_study(project, compiled["board"])
                 compiled["blocking"] = block["blocking"]
-                generated[f"artifacts/scenes/{key}.json"] = compiled
                 result[key] = {"layout": block["sheet"], "inspect": block["inspect"]}
+                if plan.staged:
+                    from lib.design_sheets import storyboard
+                    base = f"artifacts/05_layout_staging/{key}"
+                    generated[f"{base}/scene.json"] = compiled
+                    generated[f"{base}/storyboard.svg"] = storyboard(compiled)
+                    generated[f"{base}/shots.json"] = design.shot_plan(compiled)
+                    result[key]["storyboard"] = f"{base}/storyboard.svg"
+                else:
+                    generated[f"artifacts/scenes/{key}.json"] = compiled
                 if plan.runtime == "revideo":
                     result[key]["inspect"].extend(framing_notes(compiled))
                     result[key]["motion_review"] = compiled["motion_review"]
                     result[key]["shot_list"] = compiled["shot_list"]
             if plan.runtime == "revideo":
                 _review_camera_sequence(result)
+                if plan.staged:
+                    generated["artifacts/05_layout_staging/notes.json"] = {
+                        key: board["inspect"] for key, board in result.items()
+                    }
         elif phase == "keyframes":
             if plan.runtime == "revideo":
                 from lib.revideo_render import verify_receipt
@@ -633,15 +721,25 @@ def advance(project, phase, payload):
                           for t in (b["at"] for b in beats)]
                 _compare(images, _keyframes(project, data["keyframes"][key], canvas), key)
                 _moving(path, beats, images, key, samples)
+        if plan.staged and phase in design.DRAFTS and phase != "blocking":
+            generated.update(design.check_design(phase, data, scenes))
     generated[_phase_path(phase)] = payload
     with _journal(project) as db:
         _require(_index(project, db) == records, "Concurrent visual revision, reload status")
+        if plan.directed:
+            _archive_superseded(project, records[i:])
         for rel, value in generated.items():
             path = _local(project, rel)
-            _write(path, value, script=rel.endswith(".js"))
+            _write(path, value, script=rel.endswith((".js", ".svg")))
             files[rel] = fingerprint(path)
         history.append({"phase": phase, "parent": parent, "files": files,
                         "at": time.time_ns(), "revision": uuid4().hex})
+        if plan.directed:
+            entry = history[-1]
+            entry["generated"] = list(generated)
+            if plan.staged and (items := design.review_items(phase, data, result)):
+                entry["review_items"] = items
+            _record_history(project, history, records[i:], plan)
         _event(db, history[-1]["revision"], "visual", history)
         if phase == "inspect" and plan.directed:
             _event(db, digest(history[-1]), "visual_inspected", history[-1]["revision"])

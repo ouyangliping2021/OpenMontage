@@ -1,4 +1,4 @@
-"""Start a fresh silent study and stop for review of its actual beat artwork."""
+"""Submit example drafts only up to the next review. Never invent inspection notes."""
 
 import argparse
 import json
@@ -10,8 +10,9 @@ from PIL import ImageColor
 from examples.revideo.studies import apple, capture, descent, lever, water
 from lib.checkpoint import init_project, write_checkpoint
 from lib.paths import PROJECTS_DIR
+from lib.production_plan import load_plan
 from lib.revideo_render import run_stage
-from lib.visual_workflow import advance
+from lib.visual_workflow import advance, status
 
 
 def reference_inputs(inputs):
@@ -32,21 +33,34 @@ def apply_reference(project, inputs, source):
     cues = analyze(project, str(source), save=True)
     colors = [ImageColor.getrgb(c) for c in cues["palette"]]
     colors.sort(key=lambda rgb: 299 * rgb[0] + 587 * rgb[1] + 114 * rgb[2])
-    for motion in inputs["motion"].values():
+    for motion in inputs["direction"]["treatments"].values():
         materials = motion["style"]["materials"]
-        for name, tint in [("haze", colors[-1]), ("mint", colors[len(colors)//2]), ("jade", colors[0])]:
+        for name, tint in [("haze", colors[-1]), ("mint", colors[len(colors) // 2]), ("jade", colors[0])]:
             base = ImageColor.getrgb(materials[name]["fill"])
-            mixed = tuple(round(.55 * a + .45 * b) for a, b in zip(base, tint))
-            materials[name]["fill"] = "#%02X%02X%02X" % mixed
-        inputs["direction"]["palette"] = [item["fill"] for item in materials.values()]
+            mixed = tuple(round(0.55 * a + 0.45 * b) for a, b in zip(base, tint))
+            materials[name]["fill"] = "#{:02X}{:02X}{:02X}".format(*mixed)
+        inputs["direction"]["palette"] = sorted(
+            set(inputs["direction"]["palette"]) | {item["fill"] for item in materials.values()}
+        )
     return cues
 
 
-def prepare(name, project, reference=None):
+def prepare(name, project, reference=None, *, resume=False):
     if Path(project).name != project or project in {"", ".", ".."}:
         raise ValueError("Use a project ID")
-    inputs = {"lever": lever, "apple": apple, "water": water, "descent": descent, "capture": capture}[name]().inputs()
+    inputs = {"lever": lever, "apple": apple, "water": water, "descent": descent, "capture": capture}[
+        name
+    ]().inputs()
     folder = PROJECTS_DIR / project
+    if resume:
+        if reference:
+            raise ValueError("Reference belongs to project initialization")
+        current = status(folder, load_plan(folder))
+        if current["next"] not in {"sets", "layout", "motion"}:
+            raise ValueError(f"Finish the current review first: {current['next']}")
+        if json.loads((folder / "artifacts/scene_plan.json").read_text())["scenes"][0]["id"] != name:
+            raise ValueError("Study does not match project")
+        return submit_drafts(folder, inputs, current)
     if folder.exists() or folder.is_symlink():
         raise ValueError("Choose a new project ID. Existing work has been preserved.")
     if reference:
@@ -55,9 +69,17 @@ def prepare(name, project, reference=None):
     target = init_project(project, title=name, production_plan=inputs.pop("plan"))
     evidence = {"reference": apply_reference(target, inputs, reference)} if reference else {}
     write_checkpoint(PROJECTS_DIR, project, "compose", "in_progress", {})
-    for phase, data in inputs.items():
-        result = advance(target, phase, data)
-    return dict(boards=result["boards"], **evidence, **run_stage(target, "stills"))
+    return {**evidence, **submit_drafts(target, inputs, status(target, load_plan(target)))}
+
+
+def submit_drafts(target, inputs, current):
+    while current["next"] in inputs:
+        phase = current["next"]
+        current = advance(target, phase, inputs[phase])
+    if current["next"] == "motion":
+        result = advance(target, "motion", None)
+        return dict(boards=result["boards"], **run_stage(target, "stills"))
+    return current
 
 
 if __name__ == "__main__":
@@ -65,5 +87,12 @@ if __name__ == "__main__":
     parser.add_argument("study", choices=["lever", "apple", "water", "descent", "capture"])
     parser.add_argument("project")
     parser.add_argument("--reference", help="Use a local reference video for landscape colors")
+    parser.add_argument("--resume", action="store_true", help="Continue after submitting real review notes")
     args = parser.parse_args()
-    print(json.dumps(prepare(args.study, args.project, args.reference), indent=2, ensure_ascii=False))
+    print(
+        json.dumps(
+            prepare(args.study, args.project, args.reference, resume=args.resume),
+            indent=2,
+            ensure_ascii=False,
+        )
+    )

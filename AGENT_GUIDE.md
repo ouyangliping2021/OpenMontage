@@ -72,10 +72,19 @@ Exclude disallowed sources and do not upload local material without permission.
 ### Present Both Composition Runtimes (HARD RULE)
 
 For an original 2D MG film with moving subjects, spatial relationships or
-cause and response, offer Revideo on Auto 1.5. For an explicit Revideo request
+cause and response, offer Revideo on Auto 1.6. For an explicit Revideo request
 use [the Revideo guide](docs/revideo.md) and revideo_compose. Plan a visible
 process and reaction, then use the ordered Revideo phases, including events.
 Never pass this runtime through video_compose.
+
+For new Revideo work omit the plan version. Read visual.next and its current
+inputs before authoring each phase. Inspect the direction brief, object sheets
+and shot boards in separate passes. Write observations for the exact revision
+and every requested item. Do not prefill decisions, batch-approve phases or
+infer approval from a successful compile. On failure revise the earliest affected
+design and repeat dependent reviews. The approved storyboard supplies motion.
+Use artifacts/workflow.json for the current chain and artifacts/history for earlier
+revisions. Older projects keep their frozen workflow.
 
 Honor an existing runtime choice. For a new composition decision when
 Remotion and HyperFrames are both available and allowed,

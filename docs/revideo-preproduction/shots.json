@@ -1,0 +1,74 @@
+[
+  {
+    "at": 0,
+    "duration": 6,
+    "framing": "Keep cause and consequence in the same frame",
+    "pitch": 0.0,
+    "zoom": 1.0,
+    "end_zoom": null,
+    "purpose": "Trace attention through the change",
+    "camera": {
+      "start": 0,
+      "framing": "Keep cause and consequence in the same frame",
+      "pitch": 0.0,
+      "distance": 1600.0,
+      "end_zoom": null,
+      "purpose": "Trace attention through the change",
+      "target": null,
+      "center": [
+        480.0,
+        270.0
+      ],
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "zoom": 1.0,
+      "angle": 0.0,
+      "blend": 0.0,
+      "lag": 0.0,
+      "look_ahead": 0.0,
+      "shake": 0.0,
+      "keep": [],
+      "at": 0,
+      "until": 6
+    },
+    "attention": [
+      {
+        "at": 0.4,
+        "focus": "pear",
+        "action": "Pear low",
+        "cue": "Follow the silhouette of pear",
+        "state": "Pear low"
+      },
+      {
+        "at": 1.0,
+        "focus": "bird",
+        "action": "Bird gathers its feet",
+        "cue": "Follow the silhouette of bird",
+        "state": "Bird gathers its feet"
+      },
+      {
+        "at": 3.4,
+        "focus": "bird",
+        "action": "Bird reaches the end",
+        "cue": "Follow the silhouette of bird",
+        "state": "Bird reaches the end"
+      },
+      {
+        "at": 4.6,
+        "focus": "beam",
+        "action": "Right side drops",
+        "cue": "Follow the silhouette of beam",
+        "state": "Right side drops"
+      },
+      {
+        "at": 5.6,
+        "focus": "pear",
+        "action": "Pear stays high",
+        "cue": "Follow the silhouette of pear",
+        "state": "Pear stays high"
+      }
+    ]
+  }
+]

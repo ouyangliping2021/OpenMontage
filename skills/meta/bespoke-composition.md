@@ -1,6 +1,6 @@
 # Bespoke Composition (Atelier Mode)
 
-> For Auto 1.5 with `runtime: revideo`, follow the [Revideo workflow](../../docs/revideo.md).
+> For Auto with `runtime: revideo`, follow the [Revideo workflow](../../docs/revideo.md).
 > Use it for original vector scenes driven by world-space actions and reactions.
 > Select `revideo_compose` explicitly. Its events, source binding and render commands
 > replace the browser and React entry instructions below.

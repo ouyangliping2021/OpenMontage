@@ -172,6 +172,15 @@ class Study:
             )
 
     def inputs(self):
+        # Editable drafts, never accepted reviews or an executable motion submission.
+        design = {k: v for k, v in self.motion.items() if k not in {"style", "shots", "moves", "actions"}}
+        design["sizes"] = {n: p["box"][2:] for n, p in self.layout["placements"].items()}
+        style = self.motion["style"]
+        palette = {style["background"]}
+        for mat in style["materials"].values():
+            palette.update(mat[k] for k in ("fill", "shade", "stroke") if mat.get(k))
+        shots = self.motion.get("shots", [])
+        policy = "manual" if shots else "auto"
         return dict(
             plan=self.plan,
             scenes=dict(
@@ -188,12 +197,24 @@ class Study:
                 ],
             ),
             direction=dict(
-                palette=list(COLORS.values()),
+                palette=sorted(palette),
+                treatments={
+                    self.name: dict(
+                        narrative=self.layout["camera"] + ". " + self.events["trigger"],
+                        camera=policy,
+                        style=style,
+                    )
+                },
                 shape_language="Round organic forms with cut edges",
                 materials="Grained paper, enamel and brass",
                 lighting="Honey sunlight from the upper right",
             ),
-            **{k: {self.name: getattr(self, k)} for k in ("events", "sets", "layout", "staging", "motion")},
+            events={self.name: self.events},
+            sets={self.name: self.sets},
+            art={self.name: design},
+            layout={self.name: dict(self.layout, camera=policy, shots=shots)},
+            staging={self.name: self.staging},
+            blocking={self.name: dict(moves=self.motion["moves"], actions=self.motion["actions"])},
         )
 
 

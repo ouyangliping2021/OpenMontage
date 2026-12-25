@@ -105,7 +105,7 @@ class VisualDirection(Contract):
 
 
 class Plan(Contract):
-    version: Literal["1.0", "1.1", "1.2", "1.3", "1.4", "1.5"] = "1.5"
+    version: Literal["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"] = "1.5"
     mode: Literal["auto"] = "auto"
     level: Literal["standard", "pro"] = "standard"
     request: Text
@@ -158,7 +158,7 @@ class Plan(Contract):
             raise ValueError("The selected runtime requires code animation")
         if self.runtime == "revideo":
             if not self.directed or self.method not in {"code_only", "code_with_assets", "auto"}:
-                raise ValueError("Revideo requires an Auto 1.5 code film")
+                raise ValueError("Revideo requires an Auto code film")
             for step in self.steps:
                 if step.name in {self.visual_stage, "compose"} and "revideo_compose" not in step.tools:
                     raise ValueError(f"Declare revideo_compose on {step.name}")
@@ -276,6 +276,18 @@ class Plan(Contract):
     def single_pass(self):
         return self.version != "1.0"
 
+    @model_validator(mode="before")
+    @classmethod
+    def staged_default(cls, data):
+        # A saved plan always has a version. Never retrofit a new phase order on resume.
+        if isinstance(data, dict) and data.get("runtime") == "revideo" and "version" not in data:
+            return {**data, "version": "1.6"}
+        return data
+
+    @property
+    def staged(self):
+        return self.version == "1.6" and self.runtime == "revideo"
+
     @property
     def code_film(self):
         skills = {k for s in self.steps for k in s.skills}
@@ -291,11 +303,11 @@ class Plan(Contract):
 
     @property
     def visual_process(self):
-        return self.version in {"1.4", "1.5"} and self.code_film
+        return self.version in {"1.4", "1.5", "1.6"} and self.code_film
 
     @property
     def directed(self):
-        return self.version == "1.5" and self.code_film
+        return self.version in {"1.5", "1.6"} and self.code_film
 
     @property
     def visual_stage(self):
