@@ -32,6 +32,7 @@ class Relation(Contract):
     anchor: Point
     target_anchor: Point
     target_color: Color
+    after: Literal["release", "attach_subject", "attach_target"] | None = None
 
 
 class Action(Contract):
@@ -119,6 +120,8 @@ def validate_actions(scene, previous):
             if delta < max(4, .005 * min(scene["board"]["canvas"])):
                 raise ValueError(f"{label}: no measurable subject motion at beat {k}")
         if relation := action["relation"]:
+            if relation.get("after") and ("revideo" not in scene or relation["kind"] != "contact"):
+                raise ValueError(f"{label}: after requires a Revideo contact")
             target = relation["target"]
             end = pose_at(scene, beats[j]["at"])
             if name == target or target not in end or end[target]["opacity"] <= 0:
@@ -208,7 +211,7 @@ def check_pixels(scene, read_frame, *, clock=None):
                        for m in action["landmarks"]):
                     raise ValueError(f"{key}/{name}: indistinct landmarks or static subject at {t:g}s")
         if relation := action["relation"]:
-            end = pose_at(scene, times[-1])
+            end = pose_at(scene, clock(times[-1]) if clock else times[-1])
             for target, uv, color in [(name, relation["anchor"], action["landmarks"][0]["color"]),
                                       (relation["target"], relation["target_anchor"], relation["target_color"])]:
                 if not _matches(frame, point(end[target], uv), color, canvas):

@@ -34,17 +34,20 @@ PHASES = (
 )
 GUIDE = {
     "direction": "Set the film palette and per-scene narrative, executable style and camera policy. "
-    "Choose level to forbid pitch, manual for planned shots or auto for event coverage.",
+    "Choose level to forbid pitch, manual for planned shots or auto for event coverage. "
+    "Declare required_angles for essential low, level or high views of the subject.",
     "events": "Describe the cause, change, reaction and what a viewer must see at each beat. "
     "Bind event subjects to the objects you will draw. Use emphasis for motivated shot changes.",
     "sets": "Design the environment, subjects, props and supports named in the approved event plan.",
     "art": "Draw every declared object with approved material IDs. Supply its local size and rig. "
     "Use depth and solids where the perspective must change. No camera or movement commands here.",
     "layout": "Place the approved designs at their authored sizes. Use camera from direction and "
-    "supply shots here for manual coverage. Reserve clear space for the action.",
+    "supply shots here for manual coverage. Keep clear space for action. Match screen position across cuts, "
+    "motivate each push and use a fixed frame for small secondary movements.",
     "staging": "Time each focus handoff and visible consequence using the approved actions and narration cues.",
     "blocking": "Block trajectories and action landmarks using moves and actions only. "
-    "Inspect every composition, shot purpose, transition and contact before committing motion.",
+    "Check the in, mid and out frames, effective angles, cut displacement and post-contact gaps. "
+    "Use relation.after to distinguish a rebound from a lasting connection.",
     "motion": "Compile the reviewed design unchanged. To revise, resubmit the earliest affected design phase.",
 }
 
@@ -53,6 +56,13 @@ class Treatment(Contract):
     narrative: Text
     camera: Literal["auto", "level", "manual"]
     style: Style
+    required_angles: list[Literal["low", "level", "high"]] = Field(default_factory=list, max_length=3)
+
+    @model_validator(mode="after")
+    def camera_angles(self):
+        if self.camera == "level" and set(self.required_angles) - {"level"}:
+            raise ValueError("Level camera cannot supply a low or high angle")
+        return self
 
 
 class Direction(Contract):
@@ -175,7 +185,15 @@ def review_items(phase, data, results):
     if phase == "art":
         return {k: list(art["nodes"]) for k, art in data["art"].items()}
     if phase == "blocking":
-        return {k: [str(shot["at"]) for shot in board["shot_list"]] for k, board in results.items()}
+        items = {}
+        for key, board in results.items():
+            items[key] = [str(shot["at"]) for shot in board["shot_list"]]
+            if board["inspect"]:
+                items[key].append("inspection_notes")
+            for action in board["motion_review"]:
+                if "post_contact_gap_px" in action:
+                    items[key].append(f"contact:{action['step']}")
+        return items
 
 
 def assemble(data):
@@ -188,6 +206,33 @@ def assemble(data):
             dict(**design, **blocking, style=treatment["style"], shots=data["layout"][key]["shots"])
         ).model_dump()
     return motion
+
+
+def check_angles(scene):
+    """Count the effective view in the middle of a shot, including any blend."""
+    from lib.revideo_scene import _bounds, sample
+
+    key = scene["scene"]["id"]
+    required = scene["direction"]["treatments"][key].get("required_angles", [])
+    if not required:
+        return
+    beats = scene["board"]["beats"]
+    covered = set()
+    for shot in scene["shot_list"]:
+        view = shot["views"][1]
+        beat = next((b for b in reversed(beats) if b["at"] <= view["at"]), beats[0])
+        focus = beat["focus"]
+        if _bounds(sample(scene, view["at"])[focus], scene["board"]["canvas"]) is None:
+            continue
+        pitch = view["pitch"]
+        if abs(pitch) < 5:
+            covered.add("level")
+        elif scene["revideo"]["nodes"][focus]["depth"] is not None:
+            covered.add("high" if pitch > 0 else "low")
+    if missing := set(required) - covered:
+        raise ValueError(
+            f"{key}: missing required angles {sorted(missing)} on the focus. Revise art or shots"
+        )
 
 
 def shot_plan(scene):
@@ -229,6 +274,9 @@ def check_design(phase, data, scenes):
             nodes = art["nodes"]
             exact(nodes, data["sets"][key]["objects"], f"{key} art")
             exact(art["sizes"], nodes, f"{key} sizes")
+            angles = data["direction"]["treatments"][key].get("required_angles", [])
+            if set(angles) - {"level"} and not any(node["depth"] is not None for node in nodes.values()):
+                raise ValueError(f"{key}: required angles need spatial art. Give the focus depth")
             _order(nodes)
             style = data["direction"]["treatments"][key]["style"]
             for name, node in nodes.items():

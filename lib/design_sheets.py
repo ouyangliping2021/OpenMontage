@@ -86,20 +86,33 @@ def art_sheet(art, style):
 
 
 def storyboard(scene):
+    from lib.revideo_scene import camera_at, sample
+
     rig = scene["revideo"]
     beats = scene["board"]["beats"]
-    root, cell = sheet(len(beats), 2, 520, 284)
-    for i, beat in enumerate(beats):
-        shot = next(s for s in reversed(scene["shot_list"]) if s["at"] <= beat["at"])
-        title = f"{beat['at']:g}s    {beat['focus']}    pitch {shot['pitch']:g}°    {shot['framing']}"
+    times = {beat["at"]: "" for beat in beats}
+    for shot in scene["shot_list"]:
+        start, mid, end = shot["views"]
+        times[start["at"]] = "in"
+        times[mid["at"]] = "mid"
+        times[end["at"]] = "out"
+    root, cell = sheet(len(times), 2, 520, 284)
+    for i, (at, label) in enumerate(sorted(times.items())):
+        beat = next((b for b in reversed(beats) if b["at"] <= at), beats[0])
+        shot = next(s for s in reversed(scene["shot_list"]) if s["at"] <= at)
+        _, _, zoom, _, pitch, _ = camera_at(scene, at)
+        title = f"{at:g}s {label}   {beat['focus']}   pitch {pitch:.1f}°   {zoom:.2f}×   {shot['framing']}"
         tile = cell(i, title, *scene["board"]["canvas"], rig["style"]["background"])
+        poses = sample(scene, at)
         for name, node in sorted(rig["nodes"].items(), key=lambda item: item[1]["z"]):
-            pose = scene["tracks"][name]["poses"][i]
+            pose = poses[name]
             obj = SubElement(tile, "g", opacity=str(pose["opacity"]))
             if "paths" in pose:
                 for path in pose["paths"]:
                     line = path["width"]
-                    color = path["fill"]
+                    fill = path["fill"]
+                    rgb = [min(255, int(int(fill[j : j + 2], 16) * path["light"] + 0.5)) for j in (1, 3, 5)]
+                    color = "#" + bytes(rgb).hex() + fill[7:]
                     SubElement(
                         obj,
                         "polyline" if line else "polygon",
@@ -107,7 +120,11 @@ def storyboard(scene):
                         fill="none" if line else color,
                         stroke=color,
                         opacity=str(path["alpha"]),
-                        **{"stroke-width": str(line or 0.5)},
+                        **{
+                            "stroke-width": str(line or 0.65),
+                            "stroke-linejoin": "round",
+                            "stroke-linecap": "round",
+                        },
                     )
             else:
                 x, y, w, h = pose["box"]

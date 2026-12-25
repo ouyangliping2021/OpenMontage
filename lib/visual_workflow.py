@@ -5,9 +5,10 @@ and timing, never artistic quality. No host tasks or renderer scripts run here.
 """
 from __future__ import annotations
 
+from contextlib import ExitStack
 import json
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 import time
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -269,31 +270,63 @@ def _index(project, db=None):
     return json.loads(row[0]) if row else []
 
 
-def _archive_superseded(project, entries):
-    """Retire only byte-identical files produced here, never external sources or renders."""
+def _generated_files(entry):
+    if "generated" in entry:
+        return entry["generated"]
+    # Older journals mixed compiled files with inputs and renders under "files".
+    phase = entry["phase"]
+    paths = []
+    for rel in entry["files"]:
+        if rel == _phase_path(phase):
+            paths.append(rel)
+        elif phase == "motion" and Path(rel).parent == Path("artifacts/scenes") and rel.endswith(".json"):
+            paths.append(rel)
+        elif phase == "inspect" and rel in {"artifacts/visual/timeline.json", "artifacts/visual/timeline.js"}:
+            paths.append(rel)
+    return paths
+
+
+def _publish(project, staged, entries, undo):
+    """Publish prepared files with reversible renames until the SQLite commit succeeds."""
+    def move(source, dest):
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        _require(not dest.exists(), f"Artifact already exists: {dest}")
+        source.replace(dest)
+        undo.callback(dest.replace, source)
+
     for entry in entries:
-        for rel in entry.get("generated", []):
+        for rel in _generated_files(entry):
             path = _local(project, rel)
-            if path.is_file() and fingerprint(path) == entry["files"][rel]:
-                dest = _local(project, f"artifacts/history/{entry['revision']}/{rel}")
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                path.replace(dest)
+            if path.is_file():
+                prefix = "" if fingerprint(path) == entry["files"][rel] else "modified/"
+                move(path, _local(project, f"artifacts/history/{entry['revision']}/{prefix}{rel}"))
+    for source in sorted((staged / "artifacts").rglob("*")):
+        if source.is_file():
+            rel = source.relative_to(staged)
+            dest = _local(project, rel)
+            if dest.is_file():
+                move(dest, staged / "backup" / rel)
+            move(source, dest)
 
 
-def _record_history(project, history, replaced, plan):
+def _record_history(project, staged, history, replaced, plan):
     from datetime import datetime, timezone
     entry = history[-1]
     entry["submitted_utc"] = datetime.fromtimestamp(entry["at"] / 1e9, timezone.utc).isoformat()
     entry["supersedes"] = [r["revision"] for r in replaced]
     receipt = f"artifacts/history/{entry['revision']}/receipt.json"
-    _write(_local(project, receipt), entry)
+    _write(staged / receipt, entry)
+    _write(staged / "artifacts/workflow.json", _manifest(project, plan, history))
+
+
+def _manifest(project, plan, history):
     chain = [dict(r, digest=digest(r)) for r in history]
-    order = phases(plan)
-    _write(_local(project, "artifacts/workflow.json"), {
+    order = list(phases(plan))
+    return {
         "project": project.name, "plan": _read(project / "project.json")["plan_id"],
         "order": order, "active": chain,
         "next": order[len(history)] if len(history) < len(order) else "render",
-    })
+    }
 
 
 def _production_files(project):
@@ -326,11 +359,20 @@ def _check_early_work(project):
                 raise ValueError(f"{path.name} exists before inspect. Keep input media in assets/")
 
 
-def _load(project, plan, records, *, progress=None):
+def _load(project, plan, records, *, progress=None, revising=False):
     data = {}
     prev = _binding(project, plan)
     for phase, entry in zip(phases(plan), records, strict=False):
         _require(entry["phase"] == phase and prev == entry["parent"], f"Stale {phase} dependencies")
+        if "generated" in entry:
+            receipt = _local(project, f"artifacts/history/{entry['revision']}/receipt.json")
+            _require(receipt.is_file() and _read(receipt) == entry, f"Changed {phase} receipt. Redo {phase}")
+            if entry is records[-1] and not revising:
+                active = records if progress is not None else _index(project)
+                manifest = _local(project, "artifacts/workflow.json")
+                _require(active[:len(records)] == records and manifest.is_file() and
+                         _read(manifest) == _manifest(project, plan, active),
+                         f"Changed workflow.json. Resubmit {phase} to rebuild it")
         if phase == "sources":
             _require(set(_production_files(project)) <= entry["files"].keys(),
                      "New composition source. Redo sources")
@@ -374,13 +416,15 @@ def _review_camera_sequence(boards):
     warned = False
     for key, board in boards.items():
         for shot in board["shot_list"]:
-            if pitch is None or abs(shot["pitch"] - pitch) >= 5:
-                start, first_scene, pitch = shot["at"], key, shot["pitch"]
+            angle = shot["views"][1]["pitch"] if "views" in shot else shot["pitch"]
+            if pitch is None or abs(angle - pitch) >= 5:
+                start, first_scene, pitch = shot["at"], key, angle
                 warned = False
             end = shot["at"] + shot["duration"]
-            if not warned and first_scene != key and end - start >= 10:
+            if not warned and end - start >= 10:
+                span = key if first_scene == key else f"across {first_scene} and {key}"
                 board["inspect"].append(
-                    f"{start:g}–{end:g}s across {first_scene} and {key} stays near {pitch:g}° pitch. "
+                    f"{start:g}–{end:g}s {span} stays near {pitch:g}° pitch. "
                     "Check whether scale or alignment needs a different angle. Give the set and subject "
                     "depth for a spatial view, or use a detail shot for flat art."
                 )
@@ -535,7 +579,7 @@ def advance(project, phase, payload):
     if len(records) < i:
         raise ValueError(f"Complete {order[len(records)]} first")
     history = records[:i]
-    data, parent = _load(project, plan, history)
+    data, parent = _load(project, plan, history, revising=i < len(records))
     if plan.directed and i <= order.index("inspect"):
         _check_early_work(project)
     canvas = _canvas(plan)
@@ -622,6 +666,8 @@ def advance(project, phase, payload):
             for key, scene in scenes.items():
                 if plan.runtime == "revideo":
                     compiled = compile_scene(key, scene, data, canvas, previous)
+                    if plan.staged:
+                        design.check_angles(compiled)
                     previous = compiled
                 else:
                     compiled = _scene(key, scene, data, canvas)
@@ -724,12 +770,10 @@ def advance(project, phase, payload):
         if plan.staged and phase in design.DRAFTS and phase != "blocking":
             generated.update(design.check_design(phase, data, scenes))
     generated[_phase_path(phase)] = payload
-    with _journal(project) as db:
-        _require(_index(project, db) == records, "Concurrent visual revision, reload status")
-        if plan.directed:
-            _archive_superseded(project, records[i:])
+    with TemporaryDirectory(dir=project) as folder, ExitStack() as undo:
+        staged = Path(folder)
         for rel, value in generated.items():
-            path = _local(project, rel)
+            path = _local(staged, rel)
             _write(path, value, script=rel.endswith((".js", ".svg")))
             files[rel] = fingerprint(path)
         history.append({"phase": phase, "parent": parent, "files": files,
@@ -739,10 +783,18 @@ def advance(project, phase, payload):
             entry["generated"] = list(generated)
             if plan.staged and (items := design.review_items(phase, data, result)):
                 entry["review_items"] = items
-            _record_history(project, history, records[i:], plan)
-        _event(db, history[-1]["revision"], "visual", history)
-        if phase == "inspect" and plan.directed:
-            _event(db, digest(history[-1]), "visual_inspected", history[-1]["revision"])
+            _record_history(project, staged, history, records[i:], plan)
+        with _journal(project) as db:
+            _require(_index(project, db) == records, "Concurrent visual revision, reload status")
+            _load(project, plan, records[:i], revising=i < len(records))
+            for rel, expected in files.items():
+                if rel not in generated:
+                    _require(fingerprint(_local(project, rel)) == expected, f"Changed {phase} input {rel}")
+            _publish(project, staged, records[i:] if plan.directed else [], undo)
+            _event(db, history[-1]["revision"], "visual", history)
+            if phase == "inspect" and plan.directed:
+                _event(db, digest(history[-1]), "visual_inspected", history[-1]["revision"])
+        undo.pop_all()
     return {**status(project, plan), "saved": _phase_path(phase), **({"boards": result} if result else {})}
 
 

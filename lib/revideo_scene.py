@@ -260,6 +260,7 @@ class Shot(Contract):
     look_ahead: float = Field(default=0, ge=0)
     shake: float = Field(default=0, ge=0)
     keep: list[Name] = Field(default_factory=list, max_length=32)
+    match_cut: bool = True
 
 
 class Animation(Contract):
@@ -433,6 +434,13 @@ def world_at(scene, at):
             lens.suspend(node, frames, frames[name], at)
         if node.get("response") and "dynamics" in rig["nodes"][node["response"]["source"]]:
             respond(node, frames[name], rig, frames, at)
+        # Evaluate the actual approach at impact. Snapping early would mask a miss.
+        if (link := node.get("attachment")) and at > link["at"]:
+            state = frames[name]
+            x, y = _world_point(state, link["anchor"])
+            tx, ty = _world_point(frames[link["driver"]], link["driver_anchor"])
+            state["x"] += tx - x
+            state["y"] += ty - y
     return frames
 
 
@@ -478,7 +486,9 @@ def _camera(scene, at, frames):
     end = aim(shot, at, frames)
     if not i or at >= shot["at"] + shot["blend"]:
         return end
-    start = aim(shots[i - 1], shot["at"], world_at(scene, shot["at"]))
+    initial = world_at(scene, shot["at"])
+    prior = shots[i - 1]
+    start = _protect(scene, initial, shot["at"], aim(prior, shot["at"], initial), shot=prior)
     u = _ease((at - shot["at"]) / shot["blend"], "smooth", rig["style"])
     return tuple(a + (b - a) * u for a, b in zip(start, end))
 
@@ -489,19 +499,22 @@ def _world_point(state, uv):
     return state["x"] + dx, state["y"] + dy
 
 
-def _protect(scene, frames, at, camera):
+def _protect(scene, frames, at, camera, *, shot=None, samples=None):
     """Keep the least possible correction to the director's blended aim and zoom."""
     rig = scene["revideo"]
-    shot = next(s for s in reversed(rig["shots"]) if s["at"] <= at)
+    if shot is None:
+        shot = next(s for s in reversed(rig["shots"]) if s["at"] <= at)
     if not shot.get("keep"):
         return camera
     x, y, zoom, angle, pitch, distance = camera
     corners = []
-    for name in shot["keep"]:
-        if frames[name]["opacity"] <= 0:
-            raise ValueError(f"{name}: invisible camera subject at {at:g}s")
-        for uv in ((0, 0), (0, 1), (1, 0), (1, 1)):
-            corners.append(_rotate(*_world_point(frames[name], uv), -angle))
+    states = samples or [(at, frames, shot["keep"])]
+    for t, poses, protected in states:
+        for name in protected:
+            if poses[name]["opacity"] <= 0:
+                raise ValueError(f"{name}: invisible camera subject at {t:g}s")
+            for uv in ((0, 0), (0, 1), (1, 0), (1, 1)):
+                corners.append(_rotate(*_world_point(poses[name], uv), -angle))
     extents = [(min(axis), max(axis)) for axis in zip(*corners)]
     safe = [size * (0.5 - rig["margin"]) for size in scene["board"]["canvas"]]
     for half, (lo, hi) in zip(safe, extents):
@@ -512,7 +525,50 @@ def _protect(scene, frames, at, camera):
         max(hi - half / zoom, min(center, lo + half / zoom))
         for center, half, (lo, hi) in zip(local, safe, extents)
     ]
-    return (*_rotate(*corrected, angle), zoom, angle, pitch, distance)
+    cx, cy = _rotate(*corrected, angle)
+    canvas = scene["board"]["canvas"]
+    project = lens.camera_model((cx, cy, 1, angle, pitch, distance), canvas)
+    for t, poses, protected in states:
+        for name in protected:
+            if rig["nodes"][name].get("depth") is None:
+                continue
+            box = lens.spatial_pose(name, poses, rig, t, project)["box"]
+            for i, size in enumerate(canvas):
+                radius = max(abs(box[i] - size / 2), abs(box[i] + box[i + 2] - size / 2))
+                if radius:
+                    zoom = min(zoom, safe[i] / radius)
+    return cx, cy, zoom, angle, pitch, distance
+
+
+def camera_at(scene, at):
+    frames = world_at(scene, at)
+    return _protect(scene, frames, at, _camera(scene, at, frames))
+
+
+def _lock_composition(scene, shot, following):
+    """Fit a fixed camera once, so protection doesn't chase the subject at the frame edge."""
+    if not shot["keep"] or shot["target"] or shot["shake"] or shot["blend"] or shot["end_zoom"]:
+        return
+    start, stop = shot["at"], math.nextafter(shot["until"], -math.inf)
+    times = [start] + [b["at"] for b in scene["board"]["beats"] if start < b["at"] < stop] + [stop]
+    samples = []
+    required = set(shot["keep"])
+    for name in shot["keep"]:
+        if cable := scene["revideo"]["nodes"][name]["cable"]:
+            required.update(cable[k] for k in ("left", "right", "load"))
+    for a, b in itertools.pairwise(times):
+        for i in range(32):
+            at = a + (b - a) * i / 32
+            poses = world_at(scene, at)
+            samples.append((at, {name: poses[name] for name in required}, shot["keep"]))
+    protected = set(shot["keep"])
+    if following and following["blend"]:
+        protected.update(following["keep"])
+    samples.append((stop, world_at(scene, stop), protected))
+    frames = samples[0][1]
+    camera = _camera(scene, start, frames)
+    x, y, shot["zoom"], *_ = _protect(scene, frames, start, camera, samples=samples)
+    shot["center"] = [x - shot["offset"][0], y - shot["offset"][1]]
 
 
 def _check_cover(pose, canvas, at):
@@ -599,8 +655,8 @@ def sample(scene, at):
             reveal=state["reveal"],
         )
     shot = next(s for s in reversed(rig["shots"]) if s["at"] <= at)
-    if any("paths" in result[n] for n in shot.get("keep", [])):
-        for n in shot["keep"]:
+    for n in shot.get("keep", []):
+        if "paths" in result[n]:
             x, y, a, b = result[n]["box"]
             if min(x / w, y / h, 1 - (x + a) / w, 1 - (y + b) / h) < rig["margin"] - 1e-6:
                 raise ValueError(f"{n}: protected geometry cropped at {at:g}s. Widen shot or adjust distance")
@@ -634,6 +690,7 @@ def _order(nodes):
                 (node["response"] or {}).get("source"),
                 (node["suspension"] or {}).get("support"),
                 (node["pin"] or {}).get("target"),
+                (node.get("attachment") or {}).get("driver"),
                 (node["arm"] or {}).get("target"),
             )
             if v
@@ -689,6 +746,62 @@ def _build_art(rig, placements):
         rig["nodes"][name]["z"] = z
 
 
+def _bind_contacts(rig, beats):
+    nodes = rig["nodes"]
+    for action in rig["actions"]:
+        name, i, j = action["subject"], action["start"], action["end"]
+        if name not in nodes or not 0 <= i < j < len(beats):
+            raise ValueError(f"{name}: expected a tracked subject and ordered beat indices")
+        relation = action["relation"]
+        if not relation:
+            continue
+        target = relation["target"]
+        if target not in nodes or target == name:
+            raise ValueError(f"{name}: invalid relation target")
+        if relation["kind"] != "contact":
+            continue
+        a, b = nodes[name], nodes[target]
+        if a["layer"] != b["layer"] or a["depth"] != b["depth"]:
+            raise ValueError(f"{name}: contact needs the same depth plane")
+        if relation.get("after") not in {"attach_subject", "attach_target"}:
+            continue
+        follower, driver = name, target
+        anchor, other = relation["anchor"], relation["target_anchor"]
+        if relation["after"] == "attach_target":
+            follower, driver, anchor, other = driver, follower, other, anchor
+        node = nodes[follower]
+        if any(node.get(k) for k in ("attachment", "pin", "arm", "cable", "response", "suspension")):
+            raise ValueError(f"{follower}: conflicting contact constraints")
+        node["attachment"] = {
+            "at": beats[j]["at"],
+            "driver": driver,
+            "anchor": anchor,
+            "driver_anchor": other,
+        }
+
+
+def _contact_gap(scene, name, relation, at):
+    frame = world_at(scene, at)
+    return math.dist(
+        _world_point(frame[name], relation["anchor"]),
+        _world_point(frame[relation["target"]], relation["target_anchor"]),
+    )
+
+
+def _check_contacts(scene):
+    beats = scene["board"]["beats"]
+    for action in scene["actions"]:
+        relation = action["relation"]
+        if not relation or relation["kind"] != "contact":
+            continue
+        name = action["subject"]
+        t = beats[action["end"]]["at"]
+        gap = _contact_gap(scene, name, relation, t)
+        attached = relation.get("after") in {"attach_subject", "attach_target"}
+        if gap > (0.1 if attached else 2):
+            raise ValueError(f"{name}: contact fails at {t:g}s, world gap {gap:g}px")
+
+
 def compile_scene(key, scene, data, canvas, previous):
     """Resolve event windows, drawing parts and camera shots before any stills."""
     setting = data["sets"][key]
@@ -705,6 +818,7 @@ def compile_scene(key, scene, data, canvas, previous):
         for x, y, w, h in (p["box"] for p in layout["placements"].values())
     ):
         raise ValueError(f"{key}: initial object center outside world")
+    _bind_contacts(rig, beats)
     rig["order"] = _order(nodes)
     _build_art(rig, layout["placements"])
     rig["channels"] = {n: [] for n in nodes}
@@ -761,6 +875,8 @@ def compile_scene(key, scene, data, canvas, previous):
                 and previous["revideo"]["nodes"].get(n, {}).get("dynamics")
             )
         )
+        if node.get("attachment") and node["dynamic"]:
+            raise ValueError(f"{n}: use touchdown or suspension for a dynamic body")
         if node["release"] is not None:
             if node["release"] >= len(beats):
                 raise ValueError(f"{n}: release outside beats")
@@ -786,7 +902,9 @@ def compile_scene(key, scene, data, canvas, previous):
             ):
                 raise ValueError(f"{n}: exhaust must be a fixed top-center child of its driver")
     lens.bind_catches(compiled, world_at)
-    if not rig["shots"]:
+    _check_contacts(compiled)
+    automatic = not rig["shots"]
+    if automatic:
         rig["shots"] = [
             Shot.model_validate(s).model_dump() for s in lens.direct(compiled, world_at, _world_point)
         ]
@@ -812,8 +930,20 @@ def compile_scene(key, scene, data, canvas, previous):
         ):
             raise ValueError(f"{key}: camera blends overlap or exceed scene")
     for i, shot in enumerate(shots):
-        shot["until"] = shots[i + 1]["at"] if i + 1 < len(shots) else end
+        following = shots[i + 1] if i + 1 < len(shots) else None
+        shot["until"] = following["at"] if following else end
+        if automatic and shot["target"] and not shot["end_zoom"] and not shot["keep"]:
+            # Let small recoil or sway play against a stable set.
+            a, b = shot["at"], math.nextafter(shot["until"], -math.inf)
+            path = [camera_at(compiled, a + (b - a) * k / 16)[:2] for k in range(16)] + [
+                camera_at(compiled, b)[:2]
+            ]
+            axes = list(zip(*path))
+            if all((max(v) - min(v)) * shot["zoom"] <= size * 0.05 for v, size in zip(axes, canvas)):
+                shot.update(target=None, lag=0, center=[(min(v) + max(v)) / 2 for v in axes], offset=[0, 0])
+        _lock_composition(compiled, shot, following)
     _bind_supports(compiled)
+    lens.stabilize(compiled, camera_at, sample)
     # Reject a camera pan presented as the event, even if it moves the landmarks.
     for step in events["steps"]:
         if step["phase"] not in {"process", "reaction"}:
@@ -862,7 +992,7 @@ def compile_scene(key, scene, data, canvas, previous):
     validate_actions(compiled, previous)
     compiled["motion_review"] = review_motion(compiled)
     lens.validate_coverage(compiled)
-    compiled["shot_list"] = lens.coverage(compiled)
+    compiled["shot_list"] = lens.coverage(compiled, camera_at, sample)
     return compiled
 
 
@@ -870,6 +1000,13 @@ def framing_notes(scene):
     """Check composition in projected pixels at every focus handoff."""
     w, h = scene["board"]["canvas"]
     margin = scene["revideo"]["margin"]
+    for shot in scene["shot_list"]:
+        delta = shot.get("cut_delta_px")
+        if delta and max(abs(delta[0]) / w, abs(delta[1]) / h) >= 0.1:
+            yield f"{shot['at']:g}s: focus jumps {delta}px at cut. Check the handoff or change the framing."
+    pushes = sum(bool(s["end_zoom"] and s["end_zoom"] != s["zoom"]) for s in scene["shot_list"])
+    if len(scene["shot_list"]) >= 3 and pushes * 3 >= 2 * len(scene["shot_list"]):
+        yield f"{pushes} shots change magnification. Check that each push or pull reveals new information."
     for b in scene["board"]["beats"]:
         name = b["focus"]
         x, y, a, c = b["move"][name]
@@ -898,6 +1035,19 @@ def review_motion(scene):
             travel_px=round(sum(distances), 3),
             warnings=[],
         )
+        for action in scene["actions"]:
+            relation = action["relation"]
+            if (action["subject"], action["start"], action["end"]) != (name, i, j):
+                continue
+            if not relation or relation["kind"] != "contact":
+                continue
+            duration = min(1.0, scene["scene"]["end_seconds"] - end)
+            peak = max(_contact_gap(scene, name, relation, end + duration * k / 16) for k in range(17))
+            entry["post_contact_gap_px"] = max(entry.get("post_contact_gap_px", 0), round(peak, 3))
+            if not relation.get("after") and peak > 2:
+                entry["warnings"].append(
+                    f"Contact with {relation['target']} opens by {peak:.1f}px. Confirm rebound or set relation.after."
+                )
         if step["intent"]:
             plan = rig["nodes"][name]["dynamics"]
             entry.update(start_velocity=evaluate(plan, start)[1], end_velocity=evaluate(plan, end)[1])

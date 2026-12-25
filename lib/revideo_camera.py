@@ -1,11 +1,13 @@
 """Event coverage and perspective projection. World Y is down, Z toward the audience."""
 
+import itertools
 import math
 from typing import Literal
 
 from pydantic import Field
 
 from lib.production_plan import Contract, Name
+from lib.visual_actions import point
 
 Emphasis = Literal["establish", "approach", "align", "contact", "absorb", "settle", "detail", "follow"]
 
@@ -55,7 +57,7 @@ def direct(scene, world_at, world_point):
     beats = scene["board"]["beats"]
     start, end = scene["scene"]["start_seconds"], scene["scene"]["end_seconds"]
     cuts = {0: ("establish", beats[0]["focus"])}
-    contacts = {n["suspension"]["contact"] for n in rig["nodes"].values() if n["suspension"]}
+    contacts = _contacts(scene)
     approaches = set()
     pairs = {}
     for step in scene["events"]["steps"]:
@@ -95,7 +97,7 @@ def direct(scene, world_at, world_point):
                 view = {"reaction": "detail", "settle": "settle"}.get(step["phase"], "follow")
         if view == "contact":
             contacts.add(step["end"])
-        if step["emphasis"] or i not in cuts or view == "contact":
+        if i not in cuts or view == "contact" or (step["emphasis"] and cuts[i][0] != "contact"):
             cuts[i] = (view, subject)
     shots = []
     protected_times = [beats[k]["at"] for k in contacts]
@@ -116,6 +118,11 @@ def direct(scene, world_at, world_point):
                 framing, reason = "push", "Follow the approach and push in"
             elif view == "align":
                 framing, reason = "alignment", "Hold the lateral correction in frame"
+        fixed_action = (
+            view == "follow" and depth is None and not rig["nodes"][name]["dynamic"] and i not in pairs
+        )
+        if fixed_action:
+            framing, reason = "action", "Show the path against a fixed background"
         if (
             shots
             and shots[-1]["framing"] == framing
@@ -128,8 +135,7 @@ def direct(scene, world_at, world_point):
         if view not in {"establish", "settle"}:
             state = world_at(scene, at)[name]
             # A tight track can cancel the screen travel of a falling or sliding object.
-            if view == "follow" and depth is None and not rig["nodes"][name]["dynamic"] and i not in pairs:
-                framing, reason = "action", "Show the path against a fixed background"
+            if fixed_action:
                 aim = {"center": [state["x"], state["y"]]}
             elif view in {"follow", "detail", "approach", "absorb"}:
                 aim = {"target": name, "lag": 0.12}
@@ -156,6 +162,17 @@ def direct(scene, world_at, world_point):
     return [{k: v for k, v in shot.items() if k != "at"} for shot in shots]
 
 
+def _contacts(scene):
+    rig = scene["revideo"]
+    contacts = {n["suspension"]["contact"] for n in rig["nodes"].values() if n["suspension"]}
+    for action in rig["actions"]:
+        if (action["relation"] or {}).get("kind") == "contact":
+            if action["end"] >= len(scene["board"]["beats"]):
+                raise ValueError("Invalid contact beat")
+            contacts.add(action["end"])
+    return contacts
+
+
 def _fit_action(scene, shot, until, world_at, world_point):
     """Frame flat inserts over the whole trajectory, including both sides of a handoff."""
     rig = scene["revideo"]
@@ -174,10 +191,12 @@ def _fit_action(scene, shot, until, world_at, world_point):
         names = [subject]
         if relation and relation["kind"] == "contact":
             names.append(relation["target"])
-        if any(n not in rig["nodes"] for n in names):
-            raise ValueError("Unknown action subject or contact surface")
-        if any(rig["nodes"][n]["depth"] is not None or rig["nodes"][n]["layer"] != "middle" for n in names):
+        if any(rig["nodes"][n]["layer"] != "middle" for n in names):
             return
+        if any(rig["nodes"][n]["depth"] is not None for n in names):
+            if len(names) == 2:
+                shot["keep"] = list(dict.fromkeys(shot.get("keep", []) + names))
+            continue
         for j in range(17 if end > start else 1):
             at = start + (end - start) * j / 16
             if at not in samples:
@@ -198,12 +217,112 @@ def _fit_action(scene, shot, until, world_at, world_point):
     shot["center"] = center
 
 
-def coverage(scene):
+def _focus_at_cut(scene, shot):
+    beats = scene["board"]["beats"]
+    i = shot["start"]
+    if i and beats[i - 1]["focus"] == beats[i]["focus"]:
+        return beats[i]["focus"]
+
+
+def _jump(scene, shot, sample):
+    """Measure a cut at one film instant so subject travel is excluded."""
+    name = _focus_at_cut(scene, shot)
+    if not name or shot["blend"]:
+        return None
+    t = shot["at"]
+    before = sample(scene, math.nextafter(t, -math.inf))[name]
+    after = sample(scene, t)[name]
+    if min(before["opacity"], after["opacity"]) <= 0:
+        return None
+    a, b = (point(pose, (0.5, 0.5)) for pose in (before, after))
+    return [y - x for x, y in zip(a, b)]
+
+
+def _match_offset(scene, shot, shift, camera_at, sample):
+    """Use one offset for the take. Leave room for its focus changes and landmarks."""
+    rig = scene["revideo"]
+    beats = scene["board"]["beats"]
+    canvas = scene["board"]["canvas"]
+    times = [shot["at"]] + [b["at"] for b in beats if shot["at"] < b["at"] < shot["until"]]
+    times.append(math.nextafter(shot["until"], -math.inf))
+    for t in times + [(a + b) / 2 for a, b in itertools.pairwise(times)]:
+        focus = next((b["focus"] for b in reversed(beats) if b["at"] <= t), beats[0]["focus"])
+        marks = [(focus, uv) for uv in ((0, 0), (0, 1), (1, 0), (1, 1))]
+        for action in scene["actions"]:
+            if beats[action["start"]]["at"] <= t <= beats[action["end"]]["at"]:
+                marks.extend((action["subject"], m["uv"]) for m in action["landmarks"])
+                if relation := action["relation"]:
+                    marks.append((relation["target"], relation["target_anchor"]))
+        poses = sample(scene, t)
+        zoom = camera_at(scene, t)[2]
+        for name, uv in marks:
+            node = rig["nodes"][name]
+            if node["depth"] is not None or node["layer"] != "middle":
+                return
+            for axis, pos in enumerate(point(poses[name], uv)):
+                size = canvas[axis]
+                margin = size * rig["margin"]
+                # Already cropped edges may move inward, never further outward.
+                lo = min(0, (pos - size + margin) / zoom)
+                hi = max(0, (pos - margin) / zoom)
+                shift[axis] = max(lo, min(hi, shift[axis]))
+    shot["offset"] = [x + dx for x, dx in zip(shot["offset"], shift)]
+
+
+def _join_zoom(prior, current):
+    """Join consecutive pushes or pulls on the same axis without a jump back."""
+    if not prior["end_zoom"] or not current["end_zoom"]:
+        return
+    if any(prior[k] != current[k] for k in ("center", "target", "offset", "lag", "look_ahead")):
+        return
+    first = prior["end_zoom"] - prior["zoom"]
+    second = current["end_zoom"] - current["zoom"]
+    total = current["end_zoom"] - prior["zoom"]
+    if first * second > 0 and (current["zoom"] - prior["end_zoom"]) * second < 0 and total * second >= 0:
+        u = (current["at"] - prior["at"]) / (current["until"] - prior["at"])
+        prior["end_zoom"] = current["zoom"] = prior["zoom"] + u * total
+
+
+def stabilize(scene, camera_at, sample):
+    """Resolve unintended same-subject reframing before the storyboard is sealed."""
+    shots = scene["revideo"]["shots"]
+    board = scene["board"]
+    impacts = [board["beats"][i]["at"] for i in _contacts(scene)]
+    for i, current in enumerate(shots[1:], 1):
+        prior = shots[i - 1]
+        if not current["match_cut"] or not _focus_at_cut(scene, current):
+            continue
+        if any(s["blend"] or s["shake"] or s["keep"] or s["pitch"] or s["angle"] for s in (prior, current)):
+            continue
+        _join_zoom(prior, current)
+        delta = _jump(scene, current, sample)
+        impact = any(0 <= current["at"] - t < 0.45 for t in impacts)
+        if not delta or not impact and max(abs(d) / size for d, size in zip(delta, board["canvas"])) < 0.10:
+            continue
+        # Prefer adjusting the track. Never break an earlier match to fix the next one.
+        choices = [(current, current["zoom"])]
+        if prior["match_cut"] and not _focus_at_cut(scene, prior):
+            choices.append((prior, -(prior["end_zoom"] or prior["zoom"])))
+        if prior["target"] and current["center"]:
+            choices.reverse()
+        for shot, scale in choices:
+            _match_offset(scene, shot, [d / scale for d in delta], camera_at, sample)
+            delta = _jump(scene, current, sample)
+            if max(map(abs, delta)) < 0.01:
+                break
+
+
+def coverage(scene, camera_at, sample):
     rig = scene["revideo"]
     cuts = rig["shots"]
     report = []
     for i, shot in enumerate(cuts):
         finish = cuts[i + 1]["at"] if i + 1 < len(cuts) else scene["scene"]["end_seconds"]
+        views = []
+        for t in (shot["at"], (shot["at"] + finish) / 2, math.nextafter(finish, -math.inf)):
+            x, y, zoom, roll, pitch, _ = camera_at(scene, t)
+            views.append({"at": t, "center": [x, y], "zoom": zoom, "roll": roll, "pitch": pitch})
+        delta = _jump(scene, shot, sample)
         report.append(
             dict(
                 at=shot["at"],
@@ -213,6 +332,8 @@ def coverage(scene):
                 zoom=shot["zoom"],
                 end_zoom=shot["end_zoom"],
                 purpose=shot["purpose"],
+                views=views,
+                cut_delta_px=[round(d, 2) for d in delta] if delta else None,
             )
         )
     return report
@@ -417,8 +538,9 @@ def validate_coverage(scene):
     length = scene["scene"]["end_seconds"] - scene["scene"]["start_seconds"]
     if any(s["pitch"] for s in shots) and not any(n["depth"] is not None for n in nodes.values()):
         raise ValueError("Pitch needs spatial geometry. Give the subject and set depth.")
-    for node in nodes.values():
-        if node.get("catch") and any(abs(s["at"] - node["catch"]["at"]) < 0.25 for s in shots[1:]):
+    for index in _contacts(scene):
+        at = scene["board"]["beats"][index]["at"]
+        if any(not s["blend"] and abs(s["at"] - at) < 0.25 for s in shots[1:]):
             raise ValueError("Hold the contact shot through capture. Cut earlier or on the reaction.")
     if (
         length >= 10

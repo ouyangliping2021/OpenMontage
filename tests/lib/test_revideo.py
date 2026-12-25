@@ -20,6 +20,7 @@ from lib.revideo_scene import (
     Animation,
     EventDesign,
     _camera,
+    camera_at,
     compile_scene,
     sample,
     world_at,
@@ -453,6 +454,72 @@ def test_camera_guard_preserves_rotated_group_and_rejects_exposed_edges():
     bad.motion["cover"] = "deck"
     with pytest.raises(ValueError, match="backdrop edge"):
         build(bad)
+
+
+def test_fixed_guard_does_not_pan_or_jump_when_blend_changes_keep():
+    scene = build(descent())
+    start = camera_at(scene, 0)
+    for t in [1.8, 0.5, 1.8 - 1e-8, 1.4, 0, 1.8 + 1e-8]:
+        assert camera_at(scene, t) == pytest.approx(start)
+
+
+def test_same_focus_cut_matches_screen_position_and_respects_explicit_reframe():
+    study = water()
+    study.motion["shots"] = [shot(), shot(3, target="drop", offset=[-180, 0])]
+    matched = build(study)
+    assert matched["shot_list"][1]["cut_delta_px"] == [0, 0]
+    study.motion["shots"][1]["match_cut"] = False
+    authored = build(study)
+    assert authored["shot_list"][1]["cut_delta_px"] == [72, -108]
+    assert world_at(matched, 4) == world_at(authored, 4)
+    study.motion["shots"] = [shot(zoom=1.1, end_zoom=1), shot(3, zoom=1.2, end_zoom=0.95)]
+    first, second = build(study)["shot_list"]
+    assert first["end_zoom"] == second["zoom"]
+    assert 1.1 > second["zoom"] > 0.95
+
+
+def test_contact_protection_and_persistent_anchor_are_independent_of_emphasis():
+    study = apple()
+    study.events["steps"][1]["emphasis"] = "detail"
+    study.motion["shots"] = [shot(), shot(2, zoom=1.1)]
+    with pytest.raises(ValueError, match="Hold the contact"):
+        build(study)
+    study.motion["shots"] = []
+    released = build(study)
+    assert not any(s["at"] == 2.2 for s in released["shot_list"])
+    assert released["motion_review"][0]["post_contact_gap_px"] > 2
+    relation = study.motion["actions"][0]["relation"]
+    relation["after"] = "attach_subject"
+    held = build(study)
+    for at in (3.3, 2.2, 2, 4.8, 2.21):
+        if at < 2.2:
+            assert world_at(held, at) == world_at(released, at)
+        else:
+            poses = sample(held, at)
+            assert point(poses["apple"], [0.5, 1]) == pytest.approx(point(poses["head"], [0.5, 0]))
+    study.motion["moves"]["drop"]["delta"][1] -= 3
+    with pytest.raises(ValueError, match="world gap"):
+        build(study)
+
+
+def test_spatial_contact_fits_projected_geometry_and_rejects_false_depth():
+    study = apple()
+    study.motion["shots"] = []
+    for name in ("apple", "head"):
+        size = study.layout["placements"][name]["box"][2:]
+        part = dict(kind="rect", material="coral", position=[x / 2 for x in size])
+        study.motion["nodes"][name].update(parts=[part], depth=180)
+    scene = build(study)
+    insert = scene["revideo"]["shots"][1]
+    assert insert["keep"] == ["apple", "head"]
+    for at in [1.2, 2.2, 2.45, 3.59]:
+        poses = sample(scene, at)
+        for name in insert["keep"]:
+            x, y, w, h = poses[name]["box"]
+            assert 47.99 <= x < x + w <= 912.01 and 26.99 <= y < y + h <= 513.01
+    study.motion["nodes"]["head"]["depth"] = 120
+    with pytest.raises(ValueError, match="same depth plane"):
+        build(study)
 
 
 def test_ballistic_apex_and_cross_cut_inertia():

@@ -1,19 +1,21 @@
 """Cross-subject contracts, feedback and portable evidence for staged films."""
 
 import json
+from contextlib import ExitStack
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
 import pytest
 
-from examples.revideo.studies import apple, capture, lever, water
+from examples.revideo.studies import apple, capture, lever, shot, water
 from lib.artifact_audit import audit
 from lib.checkpoint import init_project, write_checkpoint
+from lib.file_digest import fingerprint
 from lib.production import next_action
 from lib.production_plan import Plan, load_plan
 from lib.production_policy import preflight_plan
 from lib.revideo_render import still_input
-from lib.visual_workflow import advance, phases
+from lib.visual_workflow import _publish, advance, phases
 from tests.lib.test_revideo import review_fixture, submit_fixture
 
 
@@ -97,12 +99,93 @@ def test_cannot_replace_a_design_or_reuse_an_approval(tmp_path):
     assert audit(root)["consistency"] == "conflict"
 
 
+def test_storyboard_shows_effective_camera_and_requires_contact_review(tmp_path):
+    project, drafts = start(tmp_path, apple)
+    review = until(project, drafts, "storyboard_review")["review"]
+    assert "contact:drop" in review["scenes"]["apple"]
+    folder = project / "artifacts/05_layout_staging/apple"
+    shots = json.loads((folder / "shots.json").read_text())
+    assert shots[1]["views"][0]["zoom"] == shots[0]["zoom"]
+    assert shots[1]["views"][-1]["zoom"] == shots[1]["zoom"]
+    svg = (folder / "storyboard.svg").read_text()
+    assert "1.2s out" in svg and "1.2s in" in svg and "s mid" in svg
+
+
+def test_failed_revision_restores_published_artifacts_and_receipts(tmp_path, monkeypatch):
+    project, drafts = start(tmp_path, lever)
+    submit_fixture(project, drafts)
+    root = project / "artifacts"
+
+    def files():
+        return {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+    before = files()
+
+    def fail(*args):
+        raise OSError("journal failure")
+
+    with monkeypatch.context() as m:
+        m.setattr("lib.execution_limits._event", fail)
+        with pytest.raises(OSError, match="journal failure"):
+            advance(project, "layout", drafts["layout"])
+    assert files() == before
+    assert next_action(project)["visual"]["next"] == "keyframes"
+    assert audit(root)["consistency"] == "consistent"
+    (root / "workflow.json").unlink()
+    assert next_action(project)["visual"]["next"] == "motion"
+    with pytest.raises(ValueError, match="Changed workflow.json"):
+        still_input(project, load_plan(project))
+    advance(project, "motion", None)
+    assert audit(root)["consistency"] == "consistent"
+    last = json.loads((root / "workflow.json").read_text())["active"][-1]
+    receipt = root / "history" / last["revision"] / "receipt.json"
+    receipt.write_text("{}")
+    with pytest.raises(ValueError, match="Changed motion receipt"):
+        still_input(project, load_plan(project))
+    (root / "scenes/lever.json").write_text("local changes")
+    advance(project, "layout", drafts["layout"])
+    assert not (root / "scenes/lever.json").exists()
+    assert (receipt.parent / "modified/artifacts/scenes/lever.json").read_text() == "local changes"
+
+
+def test_old_journal_retires_compiled_scenes_without_archiving_inputs_or_media(tmp_path):
+    scene = "artifacts/scenes/rain.json"
+    timeline = "artifacts/visual/timeline.json"
+    audio, video = "assets/audio/mix.wav", "renders/master.mp4"
+    entries = []
+    for phase, paths in [
+        ("motion", [scene]),
+        ("inspect", [timeline]),
+        ("sources", [timeline, audio]),
+        ("preview", [video]),
+    ]:
+        files = {}
+        for rel in paths:
+            path = tmp_path / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(rel)
+            files[rel] = fingerprint(path)
+        entries.append({"phase": phase, "revision": phase, "files": files})
+    with ExitStack() as undo:
+        _publish(tmp_path, tmp_path / "staged", entries, undo)
+        undo.pop_all()
+    for phase, rel in [("motion", scene), ("inspect", timeline)]:
+        assert not (tmp_path / rel).exists()
+        assert (tmp_path / "artifacts/history" / phase / rel).read_text() == rel
+    for rel in [audio, video]:
+        assert (tmp_path / rel).read_text() == rel
+
+
 def test_camera_policy_and_materials_reach_render_inputs(tmp_path):
     p, drafts = start(tmp_path, capture)
+    treatment = drafts["direction"]["treatments"]["capture"]
+    treatment["required_angles"] = ["low", "high", "level"]
     result = submit_fixture(p, drafts)
     assert any(s["pitch"] for s in result["boards"]["capture"]["shot_list"])
-    treatment = drafts["direction"]["treatments"]["capture"]
     treatment["camera"] = drafts["layout"]["capture"]["camera"] = "level"
+    with pytest.raises(ValueError, match="Level camera"):
+        advance(p, "direction", drafts["direction"])
+    treatment["required_angles"] = ["level"]
     treatment["style"]["materials"]["brass"]["fill"] = "#975634"
     with pytest.raises(ValueError, match="palette"):
         advance(p, "direction", drafts["direction"])
@@ -112,6 +195,21 @@ def test_camera_policy_and_materials_reach_render_inputs(tmp_path):
     assert all(s["pitch"] == 0 for s in result["boards"]["capture"]["shot_list"])
     scene = json.loads((p / "artifacts/scenes/capture.json").read_text())
     assert any(part["fill"] == "#975634" for n in scene["revideo"]["nodes"].values() for part in n["parts"])
+
+
+def test_director_angle_requires_spatial_art_and_effective_pitch(tmp_path):
+    project, drafts = start(tmp_path / "flat", water)
+    drafts["direction"]["treatments"]["water"]["required_angles"] = ["high"]
+    with pytest.raises(ValueError, match="required angles need spatial art"):
+        submit_fixture(project, drafts)
+    project, drafts = start(tmp_path / "spatial", capture)
+    drafts["direction"]["treatments"]["capture"].update(camera="manual", required_angles=["high"])
+    shots = [shot(), shot(2, zoom=1.05)]
+    shots[1]["framing"] = "High angle"
+    drafts["layout"]["capture"].update(camera="manual", shots=shots)
+    with pytest.raises(ValueError, match="missing required angles"):
+        submit_fixture(project, drafts)
+    assert not (project / "artifacts/05_layout_staging/capture/scene.json").exists()
 
 
 def test_two_scenes_need_separate_decisions_and_geometry(tmp_path):
