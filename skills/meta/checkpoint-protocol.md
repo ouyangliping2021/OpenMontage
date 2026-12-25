@@ -1,6 +1,11 @@
 # Auto checkpoint protocol
 
+## When to Use
+
+Use this protocol when starting, saving or resuming any step of an Auto project.
 Follow [adaptive production](adaptive-production.md). Keep the approved plan and stage identity intact. Only the coordinator writes checkpoints.
+
+## Protocol
 
 1. Inspect `python -m lib.production status ID`. Use `start ID` before work. Read the returned inputs, outputs, gate, review policy, available tools and limits. Resolve a pause with the user before retrying.
 2. Save declared outputs under their exact names. Preserve a decision log for important approvals, cost and provider decisions. Use `approval_policy` for explicit preauthorization. A heartbeat can record partial progress without claiming success.
