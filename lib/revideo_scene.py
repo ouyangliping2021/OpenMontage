@@ -787,7 +787,9 @@ def compile_scene(key, scene, data, canvas, previous):
                 raise ValueError(f"{n}: exhaust must be a fixed top-center child of its driver")
     lens.bind_catches(compiled, world_at)
     if not rig["shots"]:
-        rig["shots"] = [Shot.model_validate(s).model_dump() for s in lens.direct(compiled, world_at)]
+        rig["shots"] = [
+            Shot.model_validate(s).model_dump() for s in lens.direct(compiled, world_at, _world_point)
+        ]
     shots = rig["shots"]
     for index, s in enumerate(shots):
         if (

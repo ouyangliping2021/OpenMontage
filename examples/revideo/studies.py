@@ -437,7 +437,7 @@ def apple():
         3,
         "Head dips under the impact",
         dict(delta=[0, 30], squash=0.1),
-        [(0.5, 0.26, "ink")],
+        [(0.5, 0.26, "ink"), (94 / 118, 93 / 134, "clay")],
         ["drop"],
     )
     s.step(

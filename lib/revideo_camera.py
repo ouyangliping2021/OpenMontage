@@ -49,7 +49,7 @@ VIEWS = {
 }
 
 
-def direct(scene, world_at):
+def direct(scene, world_at, world_point):
     """Cut on a change of visual question. Leave room before and after impact."""
     rig = scene["revideo"]
     beats = scene["board"]["beats"]
@@ -103,7 +103,9 @@ def direct(scene, world_at):
     for i, (view, name) in sorted(cuts.items()):
         at = beats[i]["at"] if i else start
         if i and (
-            any(abs(t - at) < 0.25 for t in protected_times) or end - at < 0.6 or at - shots[-1]["at"] < 0.7
+            any(-0.25 < at - t < 0.45 for t in protected_times)
+            or end - at < 0.6
+            or at - shots[-1]["at"] < 0.7
         ):
             continue
         pitch, zoom, framing, reason = VIEWS[view]
@@ -125,7 +127,11 @@ def direct(scene, world_at):
         aim = {"center": [w / 2, h / 2]}
         if view not in {"establish", "settle"}:
             state = world_at(scene, at)[name]
-            if view in {"follow", "detail", "approach", "absorb"}:
+            # A tight track can cancel the screen travel of a falling or sliding object.
+            if view == "follow" and depth is None and not rig["nodes"][name]["dynamic"] and i not in pairs:
+                framing, reason = "action", "Show the path against a fixed background"
+                aim = {"center": [state["x"], state["y"]]}
+            elif view in {"follow", "detail", "approach", "absorb"}:
                 aim = {"target": name, "lag": 0.12}
                 if view == "approach":
                     aim["offset"] = [0, h * 0.085]
@@ -142,7 +148,54 @@ def direct(scene, world_at):
             reason = "Keep both released bodies in frame until the handoff"
         last_subject = name
         shots.append(dict(start=i, at=at, framing=framing, purpose=reason, pitch=pitch, zoom=zoom, **aim))
+    for j, shot in enumerate(shots):
+        if shot["framing"] not in {"insert", "alignment", "action"}:
+            continue
+        until = shots[j + 1]["at"] if j + 1 < len(shots) else end
+        _fit_action(scene, shot, until, world_at, world_point)
     return [{k: v for k, v in shot.items() if k != "at"} for shot in shots]
+
+
+def _fit_action(scene, shot, until, world_at, world_point):
+    """Frame flat inserts over the whole trajectory, including both sides of a handoff."""
+    rig = scene["revideo"]
+    beats = scene["board"]["beats"]
+    points = []
+    samples = {}
+    for action in rig["actions"]:
+        if not action["start"] < action["end"] < len(beats):
+            raise ValueError("Invalid action window for camera framing")
+        start = max(shot["at"], beats[action["start"]]["at"])
+        end = min(until, beats[action["end"]]["at"])
+        if start > end or start >= until:
+            continue
+        subject = action["subject"]
+        relation = action["relation"]
+        names = [subject]
+        if relation and relation["kind"] == "contact":
+            names.append(relation["target"])
+        if any(n not in rig["nodes"] for n in names):
+            raise ValueError("Unknown action subject or contact surface")
+        if any(rig["nodes"][n]["depth"] is not None or rig["nodes"][n]["layer"] != "middle" for n in names):
+            return
+        for j in range(17 if end > start else 1):
+            at = start + (end - start) * j / 16
+            if at not in samples:
+                samples[at] = world_at(scene, at)
+            for name in names:
+                state = samples[at][name]
+                for uv in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                    points.append(world_point(state, uv))
+    if not points:
+        return
+    center = []
+    for axis, extent in zip(zip(*points), scene["board"]["canvas"]):
+        lo, hi = min(axis), max(axis)
+        center.append((lo + hi) / 2)
+        shot["zoom"] = min(shot["zoom"], extent * (1 - 2 * rig["margin"]) / max(1, hi - lo))
+    shot.pop("target", None)
+    shot.pop("lag", None)
+    shot["center"] = center
 
 
 def coverage(scene):

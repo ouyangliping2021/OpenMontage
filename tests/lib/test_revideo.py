@@ -177,7 +177,7 @@ def test_stages_and_stale_receipts(tmp_path):
     assert next_action(p)["visual"]["next"] == "keyframes"
 
 
-@pytest.mark.skipif(
+requires_browser = pytest.mark.skipif(
     not (
         browser()
         and shutil.which("ffmpeg")
@@ -186,6 +186,26 @@ def test_stages_and_stale_receipts(tmp_path):
     ),
     reason="Run make install-revideo with Chromium",
 )
+
+
+@requires_browser
+@pytest.mark.parametrize("factory", [lever, apple, water, descent])
+def test_auto_flat_preview(tmp_path, factory):
+    study = factory()
+    del study.motion["shots"]
+    project = prepare(tmp_path, lambda: study)
+    stills = run_stage(project, "stills")
+    assert all(i["visible"] for i in stills["inspection"])
+    advance(
+        project,
+        "inspect",
+        {study.name: "Fixture assertion: focus and action landmarks survived the auto cuts."},
+    )
+    run_stage(project, "bind")
+    assert run_stage(project, "preview", fps=20)["next"] == "ready"
+
+
+@requires_browser
 @pytest.mark.parametrize(
     "factory,reference",
     [
@@ -613,3 +633,24 @@ def test_camera_review_catches_repeated_angles_across_short_scenes():
     _review_camera_sequence(boards)
     assert "0–10s" in boards["closer"]["inspect"][0]
     assert all(not boards[key]["inspect"] for key in ("wide", "overhead", "level"))
+
+
+@pytest.mark.parametrize("factory", [lever, apple, water, descent])
+def test_auto_framing_preserves_flat_landmarks_and_contact(factory):
+    study = factory()
+    del study.motion["shots"]
+    scene = build(study)
+    beats = scene["board"]["beats"]
+    width, height = scene["board"]["canvas"]
+    for action in scene["actions"]:
+        start, end = (beats[action[k]]["at"] for k in ("start", "end"))
+        marks = [(action["subject"], m["uv"]) for m in action["landmarks"]]
+        for j in range(17):
+            poses = sample(scene, start + (end - start) * j / 16 if j < 16 else end)
+            if j == 16 and (relation := action["relation"]):
+                marks.extend(
+                    [(action["subject"], relation["anchor"]), (relation["target"], relation["target_anchor"])]
+                )
+            for name, uv in marks:
+                x, y = point(poses[name], uv)
+                assert 0 <= x < width and 0 <= y < height
