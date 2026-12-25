@@ -1,0 +1,153 @@
+# 用 Revideo 制作事件驱动的二维动画
+
+这是 OpenMontage Auto 1.5 的本地制作路径。Python 负责事件和空间计算，Revideo 负责将同一份逐帧状态绘制为矢量画面，FFmpeg 编码 H.264 MP4。安装后渲染不需要外网、API 密钥或 GPU。创作者或宿主 Agent 负责把叙事意图转成事件、设计造型并检查成片。命令行不会自动调用模型，也不会替作者签署美术意见。
+
+| 6 秒静音样片 | 观察重点 |
+| --- | --- |
+| [杠杆](../examples/revideo/lever.mp4) | 两脚交替落地，小鸟走远后横梁才转动，梨随横梁升起 |
+| [落果](../examples/revideo/apple.mp4) | 树枝弯曲、果实脱离、撞到发顶、头部下沉和果实弹开 |
+| [水循环](../examples/revideo/water.mp4) | 水汽上升、云团移动、凝结、降雨和涟漪扩散 |
+
+## 安装与验证
+
+在仓库根目录使用 Bash。已验证的系统是 Linux，Python 3.11、Node 24、Chromium、FFmpeg 和 ffprobe。使用仓库的 Node 版本文件或受支持的较新 LTS。需要 FFmpeg 支持 libx264。可用 `export CHROMIUM=/path/to/chrome` 指定本地浏览器。如果主目录只读，给 npm 和 Python 缓存指定可写目录。
+
+```bash
+test -x .venv/bin/python || python3.11 -m venv .venv
+source .venv/bin/activate
+make install-dev install-revideo
+make test-revideo
+```
+
+`make install-revideo` 用锁文件安装 npm 依赖。测试包括 TypeScript 检查、真实浏览器渲染、遮挡、重复采样一致性、三个样片和交付。部署时保留 `revideo-composer/src`、`render.mjs`、锁文件与安装的依赖，使用相同的字体、浏览器与 FFmpeg 版本。在隔离的非特权环境中运行。计划文件只向浏览器传入数据，浏览器会拒绝网络请求。不要把本地 CLI 直接暴露为公共网络服务。
+
+## 从一条样片开始
+
+以下命令面向新项目。示例默认 Standard 本地验收，每一步都保留实际的静帧和动态自查。使用 `apple` 或 `water` 替换 `lever` 时，为项目选择新的 ID，检查记录也使用对应场景名。
+
+```bash
+python -m examples.revideo.prepare lever orchard
+python -m lib.production status orchard --brief
+```
+
+打开返回的布局图、关键帧和主体蒙版。审看放大后的轮廓、接触面、遮挡和缩小后的视线交接。下列命令读取你的实际观察。对每个场景提交一条具体判断。
+
+```bash
+read -r -p '关键帧中观察到什么？保留还是修改？ ' observation
+python -c 'import json,sys;print(json.dumps({"lever":sys.argv[1]}))' "$observation" |
+  python -m lib.production visual orchard inspect -
+python -m lib.production revideo orchard bind
+python -m lib.production revideo orchard master --fps 30
+```
+
+`master` 输出实际全分辨率影片，并验证关键帧和拍间动作。播放返回的 `video`，检查静音下是否先看到原因再看到结果，逐帧检查最难的接触动作。需要返工时从最早受影响的阶段重新提交，所有后续验收自动失效。
+
+```bash
+read -r -p '动作先后和接触是否可信？指出观察和决定 ' observation
+python -c 'import json,sys;print(json.dumps({"lever":sys.argv[1]}))' "$observation" |
+  python -m lib.production visual orchard ready -
+P="${OPENMONTAGE_PROJECTS_DIR:-projects}/orchard"
+VIDEO=$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["video"])' "$P/artifacts/visual/preview.json")
+python -m lib.production visual orchard proof "$VIDEO"
+```
+
+逐张查看 proof 输出中的取帧和拼图。按[本地交付格式](auto-visual-review.zh-CN.md#复现果园示例)填写自己的 `save.yaml`，使用当前样片的真实文件名、分辨率、时长、proof ID 和每拍观察。下面是杠杆样片的结构。尖括号内容均须替换。
+
+```yaml
+stage: compose
+status: completed
+artifacts:
+  render_report:
+    version: '1.0'
+    outputs:
+      - {path: 'renders/<实际文件>.mp4', format: mp4, resolution: 960x540, duration_seconds: 6}
+    metadata:
+      artwork:
+        'renders/<实际文件>.mp4':
+          lever:
+            proof: '<本次 proof 返回的摘要>'
+            observations: ['<第 0 拍>', '<第 1 拍>', '<第 2 拍>', '<第 3 拍>', '<第 4 拍>']
+            weakest: 3
+            decision: '<最弱一拍的观察和处理决定>'
+```
+
+```bash
+python -m lib.production save orchard save.yaml
+python -m lib.production status orchard --brief
+```
+
+交付后检查 `finished`、输出文件路径和 SHA-256。Pro、盲审、终审和人工确认仍遵循原项目的[评审协议](visual-workflow.md#render-and-inspect)。使用独立 build 时，在 build 中完成 ready，提交的 composition.entry 使用 bind 返回值，在 compose 中导出或复用已验收母版。
+
+### 草稿与正式导出
+
+- 先看低分辨率样片时用 `revideo ID preview --fps 20` 替换 master。完成 ready 后执行 `python -m lib.production revideo ID final --fps 30`，对 final 返回的新路径执行 proof。
+- 使用 master 时直接对原文件执行 proof。普通预览改名或用其它文件冒充 Revideo 成片会被拒绝。
+- 若有已获授权的最终混音，放入项目的 assets 目录，在 bind 时使用 `--audio assets/audio/mix.wav`。音轨随源码一起绑定，编码时补静音或截至影片时长。不要把未获批准的参考素材用作交付音轨。没有音轨默认静音。
+- 可用帧率为 12 至 60 的整数。画布尺寸须为偶数，总像素不超过 3840×2160，单次渲染不超过 216000 帧。实际可制作长度取决于磁盘、内存、对象数量和执行预算。以上是输入上限，并非吞吐量承诺。
+
+## 创作自己的世界
+
+从[示例源代码](../examples/revideo/studies.py)生成可编辑的分步输入，或直接编写自己的 YAML。每条影片应独立设计美术、事件和镜头。用下面的命令检查结构。
+
+```bash
+python examples/revideo/studies.py apple /tmp/my-design
+python -m lib.production revideo-schema events
+python -m lib.production revideo-schema motion
+python -m lib.production check /tmp/my-design/plan.yaml
+```
+
+计划需采用 `mode: auto`、`runtime: revideo` 和 `method: code_only`、`code_with_assets` 或 `auto`。在制作阶段和 compose 的 tools 中声明 `revideo_compose`，允许代码动画。新建 compose-only 工程后按以下顺序提交。先完成上游脚本、实测配音和风格确认。不要改动已批准的分镜。
+
+```bash
+set -e
+D=/tmp/my-design
+python -m lib.production init myfilm --plan "$D/plan.yaml"
+python -m lib.production start myfilm
+for phase in scenes direction events sets layout staging motion
+do
+  python -m lib.production visual myfilm "$phase" "$D/$phase.yaml"
+done
+python -m lib.production revideo myfilm stills
+```
+
+按上文完成 inspect、bind、preview 或 master、ready、proof 和交付。改动布局、造型或动作后需要重新出图并审看。运行时或锁文件变更后请重新从 motion 生成，不要复用先前的来源记录。多场景使用全片绝对秒数。时间窗从零连续覆盖影片。
+
+### 事件和动作设计
+
+先说明观众应该从画面推断出的因果关系。每个事件包含 initial、trigger、result、invariants 和有顺序的 steps。过程和反应必须可见。保留静止和停顿作为铺垫或结果。全静态章节可使用原有路径。这里的步骤索引指向 staging 中从零开始的节拍。
+
+```yaml
+apple:
+  initial: 苹果挂在树枝上，读者低头看书
+  trigger: 树枝弯曲，果梗脱离
+  result: 苹果撞到发顶后弹开，读者抬头
+  invariants: [脱离后树枝回弹不再带动苹果]
+  cues: {release: 1.2, contact: 2.2}
+  steps:
+    - {id: drop, subject: apple, phase: process, start: 1, end: 2, action: 苹果加速落到发顶}
+    - {id: recoil, subject: head, phase: reaction, start: 2, end: 3, after: [drop], action: 头部受力下沉}
+```
+
+- 每个 step 在 motion.moves 中有同名动作。依赖必须在前面声明且先结束。可同时编排 anticipation、secondary 和 settle。每个 reaction 必须能追溯到 process。
+- process 和 reaction 都要在 motion.actions 登记相同主体和节拍区间，提供真实色块和因果说明。旋转要求相隔足够远的两个色块。接触和分离使用[锚点关系](visual-workflow.md#plan-and-test-visible-actions)。镜头移动、透明度变化不能代替世界中的主体运动。
+- staging 的 at 可使用绝对秒数或命名 cue。要跟随批准的脚本，使用 `narration: {release: {section: line_03, edge: end, offset: -0.15}}`，从 cues 移除同名项。项目会在上游 script 或 narration_script 的 sections 中查找唯一的 id 和 start_seconds/end_seconds。允许把词级实测时间直接写入 cues。系统不会从音频自动识别词义。
+- invariants 是导演审查说明。需强制执行的部分要编为父子关系、锚点、运动约束或检查点。系统不解释任意自然语言物理定律。
+
+### 场景、运动、摄影机和风格
+
+| 数据 | 作用 |
+| --- | --- |
+| layout.placements | 世界坐标下未旋转的初始矩形，左上为原点，向右和向下为正，单位为像素 |
+| motion.world、nodes | 世界尺寸与对象表。远、中、近使用 far、middle、near，层内按 z 和对象 ID 排序。跨镜头使用同一对象 |
+| parent、pivot、release | 归一化轴心。子位移按父对象局部轴计算。release 指定脱离节拍，保留脱离瞬间的变换，随后沿世界轴移动 |
+| pin、ground、limits、look_at | 移动锚点、固定半径、轴心地面下限、角度范围与朝向。arm 支持两段 IK，局部正 X 为骨段方向，超出可达范围时伸向目标 |
+| moves | 位移 delta、相对控制点 via、旋转 turn、比例 scale、透明度增量 fade。并行动作叠加，缩放相乘 |
+| behavior | move、walk、run、jump、fall、bounce、roll、land、recoil、settle、reveal。步态用 foot 与 stride 控制支撑期。fall 使用指定距离和时间的二次曲线 |
+| shots | 从第零拍开始。center 或 target 二选一，支持 offset、zoom、angle、blend、lag、look_ahead 和衰减 shake。blend 为零时切镜，正值为过渡秒数 |
+| match_world 与 staging.carry | 前者跨场景校验世界姿态与原画，允许摄影机切换。后者要求前后节拍投影姿态相同 |
+| style | 背景、命名材质、描边、渐变、光照向量、阴影、圆角、固定种子的纸纹，以及默认缓动、回弹和阻尼 |
+| nodes.*.parts | 椭圆、圆角矩形、SVG 路径和文本。部件坐标相对未旋转对象左上角，椭圆、文字与矩形用自身中心定位，路径使用原生路径坐标 |
+
+设计阶段返回布局图、越界留白和遮挡提示。stills 还会用完整画面、隐藏主体的画面与主体单层计算可辨像素占比、蒙版和可辨区域重心。该指标同时受对比度和遮挡影响。它不能证明观众看懂因果。需要作者检查完整播放、最弱一拍和最难的接触动作。
+
+Revideo 的 Scene2D、Node、Path、Rect、Circle 和 Txt 在本地 Chromium 中绘制。Python 按全片时间求值，避免逐帧积分漂移。导出器直接将无损 PNG 帧传给 FFmpeg，避免另一套渲染进度与验收采样不一致。物理表现使用运动学约束和程序化动作，复杂刚体堆叠、三维透视与自动审美判断不在这条二维路径内。

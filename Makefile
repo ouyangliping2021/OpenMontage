@@ -135,3 +135,11 @@ lint: ensure-venv
 
 clean:
 	$(BASE_PYTHON) -c "import pathlib, shutil; excluded=[pathlib.Path('$(VENV_DIR)'), pathlib.Path('venv')]; skip=lambda p: any(p == root or root in p.parents for root in excluded); roots=[p for p in pathlib.Path('.').rglob('__pycache__') if not skip(p)]; [shutil.rmtree(p) for p in roots]; files=[p for p in pathlib.Path('.').rglob('*.pyc') if not skip(p)]; [p.unlink() for p in files]"
+
+.PHONY: install-revideo test-revideo
+install-revideo:
+	cd revideo-composer && npm ci --no-audit --no-fund
+
+test-revideo: ensure-venv
+	cd revideo-composer && npm test
+	"$(RUN_PYTHON)" -m pytest tests/lib/test_revideo.py -v

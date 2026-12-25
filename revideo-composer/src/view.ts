@@ -1,0 +1,220 @@
+/** Offline Revideo stage. Poses are absolute samples, never accumulated deltas. */
+import {
+  makeScene2D,
+  Node,
+  Rect,
+  Circle,
+  Path,
+  Txt,
+  Gradient,
+} from "@revideo/2d";
+import {
+  Logger,
+  PlaybackManager,
+  PlaybackStatus,
+  Vector2,
+  SharedWebGLContext,
+} from "@revideo/core";
+
+type Pair = [number, number];
+type Part = {
+  kind: "path" | "rect" | "ellipse" | "text";
+  position: Pair;
+  size: Pair;
+  angle: number;
+  opacity: number;
+  fill: string;
+  shade?: string;
+  stroke: string;
+  width: number;
+  light: Pair;
+  radius: number;
+  data: string;
+  shadow: number;
+};
+type ObjectArt = { size: Pair; parts: Part[] };
+type Pose = {
+  box: [number, number, number, number];
+  pivot: Pair;
+  angle: number;
+  opacity: number;
+  z: number;
+  reveal: number;
+};
+type Setup = {
+  canvas: Pair;
+  background: string;
+  grain: number;
+  objects: Record<string, ObjectArt>;
+};
+type Sample = { poses: Record<string, Pose>; focus?: string };
+
+function shape(part: Part) {
+  const h = part.size[1] / 2;
+  const [dx, dy] = part.light;
+  const fill = part.shade
+    ? new Gradient({
+        type: "linear",
+        from: [dx * h, dy * h],
+        to: [-dx * h, -dy * h],
+        stops: [
+          { offset: 0, color: part.fill },
+          { offset: 1, color: part.shade },
+        ],
+      })
+    : part.fill;
+  const paint = {
+    position: part.position,
+    rotation: part.angle,
+    opacity: part.opacity,
+    fill,
+    stroke: part.stroke,
+    lineWidth: part.width,
+    lineJoin: "round" as const,
+    shadowOffsetX: -dx * part.shadow,
+    shadowOffsetY: -dy * part.shadow,
+    shadowBlur: part.shadow * 1.5,
+    shadowColor: "#10203644",
+  };
+  switch (part.kind) {
+    case "ellipse":
+      return new Circle({ ...paint, size: part.size });
+    case "rect":
+      return new Rect({ ...paint, size: part.size, radius: part.radius });
+    case "path":
+      return new Path({ ...paint, data: part.data });
+    case "text":
+      return new Txt({
+        ...paint,
+        text: part.data,
+        fontSize: h * 2,
+        fontFamily: "sans-serif",
+      });
+  }
+}
+
+// A fixed paper texture makes paused frames, seeks and exports reproducible.
+function paper(ctx: CanvasRenderingContext2D, strength: number) {
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = 256;
+  const brush = tile.getContext("2d")!;
+  const ink = brush.createImageData(256, 256);
+  let seed = 73;
+  for (let i = 0; i < ink.data.length; i += 4) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+    ink.data[i] = ink.data[i + 1] = ink.data[i + 2] = seed < 0 ? 255 : 0;
+    ink.data[i + 3] = strength * (seed & 255);
+  }
+  brush.putImageData(ink, 0, 0);
+  return ctx.createPattern(tile, "repeat")!;
+}
+
+async function stage(setup: Setup) {
+  const [w, h] = setup.canvas;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const grain = setup.grain && paper(ctx, setup.grain);
+  const groups = new Map<string, Node>();
+  const paths = new Map<string, Path[]>();
+  const description = makeScene2D("OpenMontage", function* (view) {
+    for (const [id, art] of Object.entries(setup.objects)) {
+      const layers = art.parts.map(shape);
+      paths.set(
+        id,
+        layers.filter((p): p is Path => p instanceof Path),
+      );
+      const group = new Node({ children: layers });
+      groups.set(id, group);
+      view.add(group);
+    }
+    yield;
+  });
+  const logger = new Logger();
+  const scene = new description.klass({
+    ...description,
+    logger,
+    playback: new PlaybackStatus(new PlaybackManager()),
+    size: new Vector2(w, h),
+    resolutionScale: 1,
+    sharedWebGLContext: new SharedWebGLContext(logger),
+  });
+  await scene.reset();
+
+  return async ({ poses, focus }: Sample) => {
+    function apply(only?: string, omit?: string) {
+      for (const [id, group] of groups) {
+        const p = poses[id];
+        const [x, y, width, height] = p.box;
+        const [u, v] = p.pivot;
+        const [a, b] = setup.objects[id].size;
+        // The group origin is the pivot. Art coordinates start at the top left.
+        group.position([x + width * u - w / 2, y + height * v - h / 2]);
+        group.rotation(p.angle);
+        group.scale([width / a, height / b]);
+        group.zIndex(p.z);
+        group.opacity((only && only !== id) || omit === id ? 0 : p.opacity);
+        for (const path of paths.get(id)!) path.end(p.reveal);
+      }
+    }
+    const backdrop = () => {
+      ctx.save();
+      ctx.globalCompositeOperation = "destination-over";
+      ctx.fillStyle = setup.background;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    };
+    apply();
+    await scene.render(ctx);
+    backdrop();
+    const rgb = focus && ctx.getImageData(0, 0, w, h).data;
+    if (grain) {
+      ctx.fillStyle = grain;
+      ctx.fillRect(0, 0, w, h);
+    }
+    const encode = () => canvas.toDataURL("image/png").split(",")[1];
+    const image = encode();
+    if (!focus || !rgb) return { image };
+    // Compare the real composite with/without focus. This measures lost contrast
+    // as well as occlusion, which geometric intersections alone cannot detect.
+    apply(undefined, focus);
+    await scene.render(ctx);
+    backdrop();
+    const under = ctx.getImageData(0, 0, w, h).data;
+    apply(focus);
+    await scene.render(ctx);
+    const solo = ctx.getImageData(0, 0, w, h);
+    let area = 0,
+      visible = 0,
+      sx = 0,
+      sy = 0;
+    for (let i = 0; i < rgb.length; i += 4) {
+      if (solo.data[i + 3] < 80) continue;
+      area++;
+      const contrast =
+        Math.abs(rgb[i] - under[i]) +
+        Math.abs(rgb[i + 1] - under[i + 1]) +
+        Math.abs(rgb[i + 2] - under[i + 2]);
+      if (contrast < 48) {
+        solo.data[i + 3] = 0;
+        continue;
+      }
+      visible++;
+      sx += (i / 4) % w;
+      sy += Math.floor(i / 4 / w);
+    }
+    ctx.putImageData(solo, 0, 0);
+    return {
+      image,
+      mask: encode(),
+      focus,
+      area,
+      visible,
+      fraction: visible / Math.max(1, area),
+      centroid: visible ? [sx / visible, sy / visible] : null,
+    };
+  };
+}
+
+Object.assign(globalThis, { stage });

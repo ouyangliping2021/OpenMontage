@@ -1,0 +1,600 @@
+"""Write editable Auto phase inputs for three original silent paper studies."""
+
+import argparse
+from pathlib import Path
+
+import yaml
+
+COLORS = dict(
+    ink="#112F42",
+    pine="#125254",
+    jade="#218879",
+    mint="#8FCDAB",
+    haze="#BEDDC4",
+    gold="#F5B33D",
+    sun="#FFCC63",
+    cream="#FFF3CF",
+    coral="#E05035",
+    clay="#AC3426",
+    blue="#1D66BA",
+    sea="#3499C7",
+    sky="#83D1D9",
+    paper="#FBEACA",
+    white="#FFFEED",
+)
+
+
+def oval(m, x, y, w, h, angle=0):
+    return dict(kind="ellipse", material=m, position=[x, y], size=[w, h], angle=angle)
+
+
+def rect(m, x, y, w, h, r=0):
+    return dict(kind="rect", material=m, position=[x, y], size=[w, h], radius=r)
+
+
+def path(m, d):
+    return dict(kind="path", material=m, data=d)
+
+
+def shot(start=0, **kw):
+    if "target" not in kw:
+        kw.setdefault("center", [480, 270])
+    return dict(
+        start=start,
+        framing="Keep cause and consequence in the same frame",
+        purpose="Trace attention through the change",
+        **kw,
+    )
+
+
+class Study:
+    def __init__(self, name, premise, trigger, result, invariant, beats):
+        self.name = name
+        self.plan = dict(
+            mode="auto",
+            method="code_only",
+            runtime="revideo",
+            request=premise,
+            intent=result,
+            audience="Curious young readers",
+            core_strength=trigger,
+            success_test="Cover words and identify the change and its cause. " + invariant,
+            resolution="960x540",
+            duration_seconds=6,
+            research="none",
+            steps=[dict(name="compose", goal=result, skills=["code", "compose"], tools=["revideo_compose"])],
+        )
+        self.events = dict(
+            initial=premise,
+            trigger=trigger,
+            result=result,
+            invariants=[invariant],
+            cues={f"cue{i}": t for i, (t, _, _) in enumerate(beats)},
+            steps=[],
+        )
+        self.staging = dict(
+            continuity=invariant,
+            beats=[
+                dict(at=f"cue{i}", focus=n, action=a, cue=f"Follow the silhouette of {n}", state=a)
+                for i, (_, n, a) in enumerate(beats)
+            ],
+        )
+        self.sets = dict(
+            subjects=[],
+            world="A warm valley, with hills set behind the stage and leaves in front",
+            objects={},
+        )
+        self.layout = dict(
+            camera="Wide cut-paper landscape",
+            clearances="Keep the action between the corner leaves",
+            placements={},
+        )
+        materials = {k: dict(fill=v) for k, v in COLORS.items()}
+        materials["sun"].update(shade=COLORS["gold"])
+        self.motion = dict(
+            world=[1320, 740],
+            nodes={},
+            moves={},
+            actions=[],
+            shots=[shot()],
+            style=dict(background=COLORS["paper"], grain=0.045, materials=materials),
+        )
+        self.add("sun", [665, 46, 150, 150], -5, "Sun disc", [oval("sun", 75, 75, 150, 150)], layer="far")
+        self.add(
+            "hills",
+            [-190, 188, 1350, 450],
+            -3,
+            "Receding mountain ridges",
+            [
+                path("haze", "M0 160 Q270 -65 570 125 T1350 55 L1350 450 H0 Z"),
+                path("mint", "M0 200 Q300 370 660 145 T1350 190 V450 H0 Z"),
+                path("jade", "M0 170 Q320 70 620 245 T1350 165 V450 H0 Z"),
+            ],
+            layer="far",
+        )
+        self.add(
+            "leaves",
+            [-60, 400, 1080, 200],
+            20,
+            "Foreground leaves",
+            [
+                path("ink", "M0 20 Q120 50 140 170 Q70 160 0 20 M1080 38 Q960 60 910 170 Q1010 160 1080 38"),
+                oval("pine", 175, 160, 205, 54, 24),
+                oval("pine", 930, 148, 185, 54, -21),
+                oval("jade", 80, 128, 130, 26, 47),
+                oval("jade", 999, 150, 120, 24, -38),
+            ],
+            layer="near",
+        )
+
+    def add(self, name, box, z, design, parts, **rig):
+        self.sets["objects"][name] = dict(job=design, design=design, support=rig.get("parent", "World plane"))
+        self.layout["placements"][name] = dict(box=box, z=z)
+        self.motion["nodes"][name] = dict(parts=parts, **rig)
+
+    def step(self, key, subject, phase, start, end, action, move, marks=(), after=(), relation=None):
+        self.events["steps"].append(
+            dict(id=key, subject=subject, phase=phase, start=start, end=end, action=action, after=list(after))
+        )
+        self.motion["moves"][key] = move
+        if marks:
+            if subject not in self.sets["subjects"]:
+                self.sets["subjects"].append(subject)
+            self.motion["actions"].append(
+                dict(
+                    subject=subject,
+                    start=start,
+                    end=end,
+                    cause=self.events["trigger"],
+                    effect=action,
+                    relation=relation,
+                    landmarks=[dict(uv=[x, y], color=COLORS[m]) for x, y, m in marks],
+                )
+            )
+
+    def inputs(self):
+        return dict(
+            plan=self.plan,
+            scenes=dict(
+                version="1.0",
+                scenes=[
+                    dict(
+                        id=self.name,
+                        type="animation",
+                        start_seconds=0,
+                        end_seconds=6,
+                        description=self.plan["request"],
+                        shot_intent=self.plan["intent"],
+                    )
+                ],
+            ),
+            direction=dict(
+                palette=list(COLORS.values()),
+                shape_language="Round organic forms with cut edges",
+                materials="Grained paper, enamel and brass",
+                lighting="Honey sunlight from the upper right",
+            ),
+            **{k: {self.name: getattr(self, k)} for k in ("events", "sets", "layout", "staging", "motion")},
+        )
+
+
+def lever():
+    s = Study(
+        "lever",
+        "A small bird shares a beam with a heavy pear.",
+        "The bird walks away from the fixed pin.",
+        "The longer arm raises the pear.",
+        "The pin stays put and the pear rides the same beam.",
+        [
+            (0.4, "pear", "Pear low"),
+            (1, "bird", "Bird gathers its feet"),
+            (3.4, "bird", "Bird reaches the end"),
+            (4.6, "beam", "Right side drops"),
+            (5.6, "pear", "Pear stays high"),
+        ],
+    )
+    s.add(
+        "stand",
+        [388, 332, 184, 143],
+        1,
+        "Brass triangular fulcrum",
+        [
+            oval("pine", 92, 139, 310, 20),
+            path("gold", "M0 140 L81 1 H103 L184 140 Z"),
+            path("sun", "M0 140 L81 1 H97 L64 140 Z"),
+        ],
+    )
+    s.add(
+        "beam",
+        [102, 318, 756, 36],
+        3,
+        "Long dark enamel plank with brass graduations",
+        [rect("ink", 378, 18, 756, 36, 8), rect("pine", 378, 4, 750, 6, 3)]
+        + [rect("sun", i * 27, 6, 2, 12 if i % 2 else 7) for i in range(1, 28)],
+        angle=-8,
+    )
+    s.add(
+        "pivot",
+        [456, 312, 48, 48],
+        7,
+        "Fixed bearing",
+        [oval("sun", 24, 24, 48, 48), oval("ink", 24, 24, 24, 24), oval("gold", 24, 24, 10, 10)],
+    )
+    s.add(
+        "pear",
+        [246, 144, 120, 174],
+        4,
+        "Wide vermilion fruit on the beam",
+        [
+            path("ink", "M60 45 Q68 25 53 1 L60 0 Q75 25 65 45 Z"),
+            oval("pine", 85, 14, 55, 19, -21),
+            path(
+                "coral",
+                "M60 31 C25 31 41 64 13 93 C-19 146 12 174 60 174 C115 174 139 137 106 94 C80 65 97 31 60 31 Z",
+            ),
+            oval("gold", 41, 75, 10, 31, 22),
+            oval("clay", 94, 131, 17, 30, 21),
+        ],
+        pivot=[0.5, 1],
+        parent="beam",
+    )
+    s.add(
+        "bird",
+        [504, 207, 126, 111],
+        5,
+        "Cobalt songbird with bright cheek",
+        [
+            path("blue", "M0 34 L50 49 L45 79 Z"),
+            oval("blue", 68, 55, 86, 78),
+            oval("blue", 90, 33, 63, 63),
+            oval("cream", 90, 40, 48, 47),
+            oval("ink", 99, 31, 13, 13),
+            oval("white", 101, 29, 4, 4),
+            path("gold", "M116 31 L132 36 L116 42 Z"),
+        ],
+        parent="beam",
+        pivot=[0.5, 1],
+    )
+    s.add(
+        "wing",
+        [530, 255, 52, 29],
+        6,
+        "Wing opens to balance",
+        [oval("ink", 26, 14, 52, 29, -18)],
+        parent="bird",
+        pivot=[0.9, 0.5],
+    )
+    for side, x in (("left", 555), ("right", 579)):
+        s.add(
+            side,
+            [x, 286, 22, 32],
+            4,
+            "Alternating foot on the plank",
+            [rect("ink", 10, 16, 5, 32), rect("ink", 14, 30, 16, 4)],
+            parent="beam",
+        )
+        s.step(
+            "plant_" + side,
+            side,
+            "secondary",
+            1,
+            2,
+            "Swing and plant",
+            dict(foot=side, delta=[212, 0], stride=3, hop=9),
+        )
+    s.step(
+        "walk",
+        "bird",
+        "process",
+        1,
+        2,
+        "Six rising steps lengthen the arm",
+        dict(behavior="walk", delta=[212, 0], stride=6, hop=4, ease="linear"),
+        [(0.51, 0.73, "blue")],
+    )
+    s.step(
+        "tip",
+        "beam",
+        "reaction",
+        2,
+        3,
+        "Beam rolls clockwise",
+        dict(turn=16),
+        [(0.12, 0.65, "ink"), (0.88, 0.65, "ink")],
+        ["walk"],
+    )
+    s.step("balance", "wing", "secondary", 2, 3, "Wing lifts", dict(turn=45))
+    s.step("rest", "wing", "settle", 3, 4, "Wing folds", dict(turn=-45, behavior="settle"), after=["balance"])
+    return s
+
+
+def apple():
+    s = Study(
+        "apple",
+        "A reader sits under a loaded branch.",
+        "A gust bends the stem until it lets go.",
+        "The released apple hits the reader and bounces away.",
+        "The impact precedes the recoil.",
+        [
+            (0.25, "branch", "Branch bent"),
+            (1.2, "apple", "Stem lets go"),
+            (2.2, "apple", "Apple meets crown"),
+            (2.5, "head", "Reader recoils"),
+            (3.6, "apple", "Apple hits grass"),
+            (5.5, "head", "Reader looks up"),
+        ],
+    )
+    s.add(
+        "tree",
+        [36, 0, 280, 540],
+        0,
+        "Forked trunk",
+        [
+            path("ink", "M10 540 Q140 290 63 0 H145 L190 90 L280 20 Q258 100 168 155 Q142 381 245 540 Z"),
+            path("pine", "M55 540 Q160 338 101 0 H136 Q180 360 98 540 Z"),
+        ],
+    )
+    s.add(
+        "branch",
+        [184, 59, 350, 48],
+        2,
+        "Flexible bough",
+        [
+            path("ink", "M0 0 Q170 31 350 0 L350 8 Q177 47 0 38 Z"),
+            oval("jade", 145, 5, 102, 36, -24),
+            oval("pine", 223, 10, 110, 42, 23),
+            oval("jade", 334, -6, 94, 28, -33),
+        ],
+        pivot=[0, 0.5],
+        angle=-3,
+    )
+    s.add(
+        "apple",
+        [448, 75, 64, 64],
+        3,
+        "Heavy red apple with bent stem",
+        [
+            rect("ink", 32, 6, 5, 18),
+            oval("jade", 46, 1, 28, 12, -24),
+            oval("coral", 23, 36, 46, 55, -11),
+            oval("coral", 41, 36, 46, 55, 11),
+            oval("cream", 15, 25, 8, 13, 20),
+        ],
+        parent="branch",
+        release=1,
+        upright=True,
+    )
+    s.add(
+        "body",
+        [390, 352, 182, 165],
+        3,
+        "Reader in a blue coat",
+        [path("blue", "M0 165 Q0 0 84 0 Q174 0 182 165 Z"), rect("ink", 91, 156, 260, 18, 9)],
+    )
+    s.add(
+        "head",
+        [421, 241, 118, 134],
+        4,
+        "Cropped hair framing a round face",
+        [
+            oval("gold", 59, 69, 116, 126),
+            oval("ink", 59, 35, 118, 70),
+            oval("ink", 20, 60, 32, 66),
+            oval("clay", 94, 93, 21, 11),
+            oval("ink", 84, 77, 9, 15),
+            oval("gold", 21, 85, 25, 29),
+        ],
+    )
+    s.add(
+        "book",
+        [470, 410, 156, 93],
+        6,
+        "Open book",
+        [
+            path("cream", "M0 0 L74 16 L156 0 L144 70 L74 89 L9 67 Z"),
+            path("coral", "M0 10 L74 24 L156 10 L144 73 L74 93 L9 72 Z"),
+            rect("clay", 74, 57, 5, 68),
+        ],
+    )
+    s.step("bend", "branch", "anticipation", 0, 1, "Branch bends", dict(turn=3))
+    s.step(
+        "drop",
+        "apple",
+        "process",
+        1,
+        2,
+        "Vertical free fall",
+        dict(delta=[0, 102], behavior="fall"),
+        [(0.5, 0.63, "coral")],
+        relation=dict(
+            kind="contact", target="head", anchor=[0.5, 1], target_anchor=[0.5, 0], target_color=COLORS["ink"]
+        ),
+    )
+    s.step(
+        "recoil",
+        "head",
+        "reaction",
+        2,
+        3,
+        "Head dips under the impact",
+        dict(delta=[0, 30], squash=0.1),
+        [(0.5, 0.26, "ink")],
+        ["drop"],
+    )
+    s.step(
+        "bounce",
+        "apple",
+        "secondary",
+        2,
+        4,
+        "Fruit springs away",
+        dict(delta=[247, 203], via=[166, -300], turn=290, ease="linear"),
+        after=["drop"],
+    )
+    s.step("release", "branch", "secondary", 1, 2, "Branch springs back", dict(turn=-6, behavior="settle"))
+    s.step("jolt", "book", "secondary", 2, 3, "Pages tilt", dict(turn=14))
+    s.step(
+        "look",
+        "head",
+        "settle",
+        3,
+        5,
+        "Turn towards the branch",
+        dict(delta=[-5, -34], turn=-24, ease="back"),
+    )
+    s.step(
+        "roll",
+        "apple",
+        "settle",
+        4,
+        5,
+        "Small rolling bounce",
+        dict(delta=[77, 0], turn=128, hop=15, stride=2, ease="out"),
+    )
+    s.motion["shots"] = [
+        shot(),
+        shot(1, target="apple", offset=[0, 110], zoom=1.12, blend=0.65, lag=0.16),
+        shot(2, center=[490, 268], blend=0.65, shake=4),
+    ]
+    return s
+
+
+def water():
+    s = Study(
+        "water",
+        "A sunny lake feeds a drifting cloud.",
+        "Moisture rises and condenses in the cooler air.",
+        "Rain returns water to the lake.",
+        "The lake remains beneath the cloud.",
+        [
+            (0.4, "vapor", "Warm mist leaves the lake"),
+            (2.4, "cloud", "Mist gathers"),
+            (3.2, "drop", "Cloud releases rain"),
+            (4.6, "drop", "Rain meets lake"),
+            (5.7, "ripples", "Waves spread"),
+        ],
+    )
+    s.motion["style"]["background"] = "#F1C88D"
+    s.add(
+        "lake",
+        [-90, 378, 1140, 220],
+        0,
+        "Layered reflective water",
+        [
+            rect("sea", 570, 110, 1140, 220),
+            oval("blue", 370, 195, 1370, 228),
+            rect("sky", 321, 43, 283, 5, 3),
+            rect("sky", 760, 70, 216, 5, 3),
+        ],
+    )
+    s.add(
+        "vapor",
+        [285, 314, 40, 51],
+        2,
+        "Pale rising vapor",
+        [oval("white", 20, 28, 38, 44), oval("white", 5, 2, 12, 12)],
+    )
+    s.add(
+        "cloud",
+        [376, 82, 216, 93],
+        3,
+        "Gathering cloud",
+        [
+            oval("white", 58, 61, 111, 68),
+            oval("white", 109, 45, 100, 90),
+            oval("white", 170, 60, 95, 70),
+            rect("white", 113, 75, 140, 39, 15),
+        ],
+    )
+    s.add(
+        "drop",
+        [570, 146, 36, 46],
+        4,
+        "Blue raindrop",
+        [path("blue", "M18 0 Q36 19 36 28 A18 18 0 1 1 0 28 Q0 18 18 0 Z")],
+        opacity=0,
+    )
+    s.add("ripples", [571, 389, 34, 9], 6, "Bright water rings", [oval("sky", 17, 4, 34, 8)])
+    s.step(
+        "evaporate",
+        "vapor",
+        "process",
+        0,
+        1,
+        "Arc upward",
+        dict(delta=[126, -204], via=[-52, -139]),
+        [(0.5, 0.56, "white")],
+    )
+    s.step(
+        "drift",
+        "cloud",
+        "reaction",
+        1,
+        2,
+        "Cloud grows and drifts",
+        dict(delta=[94, 0], scale=1.22),
+        [(0.89, 0.58, "white")],
+        ["evaporate"],
+    )
+    s.step("condense", "drop", "secondary", 1, 2, "Droplet forms", dict(fade=1))
+    s.step("dissolve", "vapor", "secondary", 1, 2, "Mist blends into cloud", dict(fade=-1))
+    s.step(
+        "rain",
+        "drop",
+        "process",
+        2,
+        3,
+        "Water falls",
+        dict(delta=[0, 209], behavior="fall"),
+        [(0.5, 0.6, "blue")],
+        ["drift"],
+    )
+    s.step(
+        "spread",
+        "ripples",
+        "reaction",
+        3,
+        4,
+        "Wave expands",
+        dict(scale=5.2, ease="out"),
+        [(0.9, 0.5, "sky")],
+        ["rain"],
+    )
+    s.step("merge", "drop", "secondary", 3, 4, "Merge into lake", dict(fade=-1))
+    for i in range(8):
+        name = f"mist{i}"
+        s.add(name, [218 + i * 19, 344 - i % 3 * 24, 11, 11], 1, "Spray", [oval("cream", 5, 5, 10, 10)])
+        s.step(
+            name,
+            name,
+            "secondary",
+            0,
+            1,
+            "Rise",
+            dict(delta=[186 - i * 12, -214], via=[-32, -156], scale=1.6),
+        )
+        name = f"rain{i}"
+        s.add(
+            name,
+            [454 + i * 29, 142 + i % 2 * 8, 9, 19],
+            1,
+            "Fine rain",
+            [oval("sea", 4, 9, 8, 18)],
+            opacity=0,
+        )
+        s.step(f"form{i}", name, "secondary", 1, 2, "Condense", dict(fade=1))
+        s.step(f"absorb{i}", name, "secondary", 3, 4, "Return", dict(fade=-1))
+        s.step(f"clear{i}", f"mist{i}", "secondary", 1, 2, "Dissolve", dict(fade=-1))
+        s.step(name, name, "secondary", 2, 3, "Fall", dict(delta=[0, 252 + i % 3 * 18], behavior="fall"))
+    s.motion["shots"] = [shot(), shot(1, center=[539, 246], zoom=1.06, blend=0.7), shot(3, blend=0.8)]
+    return s
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("study", choices=["lever", "apple", "water"])
+    parser.add_argument("folder", type=Path)
+    args = parser.parse_args()
+    args.folder.mkdir(parents=True, exist_ok=False)
+    for stage, payload in {"lever": lever, "apple": apple, "water": water}[args.study]().inputs().items():
+        (args.folder / f"{stage}.yaml").write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf8")

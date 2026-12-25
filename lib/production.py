@@ -123,6 +123,9 @@ def run(args):
         if args.skill:
             return {**catalog()[args.skill], "techniques": available(args.skill)}
         return {key: entry["use"] for key, entry in catalog().items()}
+    if args.command == "revideo-schema":
+        from lib.revideo_scene import Animation, EventDesign
+        return (Animation if args.phase == "motion" else EventDesign).model_json_schema()
     if args.command == "schema":
         return Plan.model_json_schema()
     if args.command == "probe":
@@ -134,6 +137,9 @@ def run(args):
     if Path(args.project).name != args.project or args.project in {"", ".", ".."}:
         raise ValueError("Expected a project ID")
     project = PROJECTS_DIR / args.project
+    if args.command == "revideo":
+        from lib.revideo_render import run_stage
+        return run_stage(project, args.mode, audio=args.audio, fps=args.fps)
     if args.command == "visual":
         from lib.visual_workflow import advance, capture
         if args.phase == "proof":
@@ -220,6 +226,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("catalog").add_argument("--skill")
     sub.add_parser("schema")
+    sub.add_parser("revideo-schema").add_argument("phase", choices=("events", "motion"))
     op = sub.add_parser("contract", help="List tool operations or inspect one complete contract")
     op.add_argument("tool")
     op.add_argument("operation", nargs="?")
@@ -232,9 +239,14 @@ def main():
     for name in ("check", "probe", "intake"):
         sub.add_parser(name).add_argument("path")
     from lib.visual_workflow import PHASES
+    revideo = sub.add_parser("revideo", help="Render approved local Revideo studies or exports")
+    revideo.add_argument("project")
+    revideo.add_argument("mode", choices=("stills", "bind", "preview", "master", "final"))
+    revideo.add_argument("--audio", help="Existing project-relative final mix (bind only)")
+    revideo.add_argument("--fps", type=int, default=30)
     visual = sub.add_parser("visual", help="Advance an authored Auto film or capture its final frames")
     visual.add_argument("project")
-    visual.add_argument("phase", choices=(*PHASES, "proof"))
+    visual.add_argument("phase", choices=(*PHASES, "events", "proof"))
     visual.add_argument("path", help="YAML or JSON input, or a project-relative video for proof")
     for action in ("block", "proof"):
         cmd = sub.add_parser(action, help="Preview composition or examine exported frames against layout")

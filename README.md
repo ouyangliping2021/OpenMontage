@@ -173,6 +173,8 @@ And when a run is done, hit **▶ REPLAY RUN** — the whole production replays 
 
 ## Quick Start
 
+For original 2D animation with linked subjects and visible cause and effect, see the [local Revideo workflow and three rendered studies](docs/revideo.md).
+
 ### Prerequisites
 
 - **Python 3.10+** — [python.org](https://www.python.org/downloads/)

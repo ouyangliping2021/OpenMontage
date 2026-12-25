@@ -46,6 +46,9 @@ class Action(Contract):
 
 def pose_at(scene, at):
     """Sample a compiled scene at film seconds. Angles are unwrapped degrees."""
+    if "revideo" in scene:
+        from lib.revideo_scene import sample
+        return sample(scene, at)
     board = scene["board"]
     times = [b["at"] for b in board["beats"]]
     i = max(0, sum(t <= at for t in times) - 1)

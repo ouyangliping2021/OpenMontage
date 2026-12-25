@@ -123,7 +123,7 @@ code:
   fields: [source, render]
   revise: Patch the affected scene and render its boundaries before export
   skill: meta/bespoke-composition
-  use: Author React or HTML motion
+  use: Author Revideo, React or HTML motion
   tools:
   - video_compose
   - hyperframes_compose

@@ -1,5 +1,11 @@
 # Bespoke Composition (Atelier Mode)
 
+> For Auto 1.5 with `runtime: revideo`, follow the [Revideo workflow](../../docs/revideo.md).
+> Use it for original vector scenes driven by world-space actions and reactions.
+> Select `revideo_compose` explicitly. Its events, source binding and render commands
+> replace the browser and React entry instructions below.
+
+
 > When `artwork.per_scene` is set, follow [the visual workflow](../../docs/visual-workflow.md)
 > even for a compose-only assignment. The director works in artwork.stage.
 > Only still studies are allowed during preparation. Build the timeline after

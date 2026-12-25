@@ -1,5 +1,11 @@
 # Auto animation from an empty canvas
 
+> For Auto 1.5 with `runtime: revideo`, follow the [Revideo workflow](../docs/revideo.md).
+> Use it for original vector scenes driven by world-space actions and reactions.
+> Select `revideo_compose` explicitly. Its events, source binding and render commands
+> replace the browser and React entry instructions below.
+
+
 When the assignment has `artwork.per_scene`, follow this sequence in both Standard and Pro. For plan 1.5 the first stage that constructs the animation owns the visual workflow.
 Read `artwork.stage` and `artwork.role`. The owner can be build, a custom stage or compose.
 Finish narration, measured audio timing and any style gate first. Limit preparation

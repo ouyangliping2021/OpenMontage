@@ -115,6 +115,8 @@ OpenMontage 可以从 **YouTube 视频、Short、Reel、TikTok 或本地片段**
 
 ## 快速开始
 
+制作原创二维 MG 动画，请参阅 [Revideo 事件设计、安装步骤与三条渲染样片](docs/revideo.md)。
+
 ### 必备条件
 
 - **Python 3.10+** — [python.org](https://www.python.org/downloads/)

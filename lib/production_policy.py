@@ -80,7 +80,10 @@ def _check_composition(plan, name, inputs):
     if name == "video_compose" and operation in {"encode", "overlay", "burn_subtitles"}:
         # These operate on a finished file, even one authored in a different engine.
         return
-    if name == "hyperframes_compose":
+    if name == "revideo_compose":
+        _deny(plan.runtime != "revideo", "select runtime revideo explicitly")
+        runtime = "revideo"
+    elif name == "hyperframes_compose":
         runtime = "hyperframes"
     elif operation == "compose":
         runtime = "ffmpeg"
@@ -97,7 +100,7 @@ def _check_composition(plan, name, inputs):
         _deny(declared and runtime and declared != runtime, "conflicting runtime declaration")
     _deny(runtime == "hyperframes" and not plan.permissions.allow_network, "network-dependent runtime")
     _deny(not plan.permissions.allow_code_animation and (
-        runtime in {"remotion", "hyperframes"} or decisions.get("composition_mode") == "atelier"
+        runtime in {"remotion", "hyperframes", "revideo"} or decisions.get("composition_mode") == "atelier"
     ), name)
 
 
@@ -198,7 +201,7 @@ def check_tool(plan, tool, inputs, *, allowed=None, project=None):
         engine = "ffmpeg" if inputs.get("force_ffmpeg") else "remotion"
         _deny(plan.runtime and plan.runtime != engine, "changing the selected caption runtime")
         _deny(engine == "remotion" and not p.allow_code_animation, name)
-    if name in {"video_compose", "hyperframes_compose"}:
+    if name in {"video_compose", "hyperframes_compose", "revideo_compose"}:
         _check_composition(plan, name, inputs)
     _deny(not p.allow_existing_assets and any(inputs.get(k) for k in (
         "reference_image_path", "reference_image_url", "reference_image_urls", "image_path", "image_url",
@@ -274,11 +277,20 @@ def guarded(fn):
                 from lib.visual_workflow import require_render
                 inputs = dict(inputs)
                 purpose = inputs.pop("visual_purpose", "final")
+                studies = tool.name == "revideo_compose" and inputs.get("mode") == "stills"
                 _deny(purpose not in ("preview", "final"), "unknown visual render purpose")
-                _deny(stage != (plan.visual_stage if purpose == "preview" else "compose"),
+                preview = purpose == "preview"
+                if tool.name == "revideo_compose":
+                    _deny(preview != (inputs.get("mode") in {"preview", "master"}),
+                          "mismatched Revideo render purpose")
+                _deny(stage != (plan.visual_stage if preview or studies else "compose"),
                       "render outside the designated visual stage")
                 try:
-                    require_render(project, plan, preview=purpose == "preview")
+                    if studies:
+                        from lib.revideo_render import still_input
+                        still_input(project, plan)
+                    else:
+                        require_render(project, plan, preview=preview)
                 except (ValueError, OSError) as exc:
                     raise PolicyDenied(str(exc)) from exc
             allowed = step.operations.get(tool.name)

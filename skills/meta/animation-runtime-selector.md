@@ -1,5 +1,11 @@
 # Animation Runtime Selector
 
+> For Auto 1.5 with `runtime: revideo`, follow the [Revideo workflow](../../docs/revideo.md).
+> Use it for original vector scenes driven by world-space actions and reactions.
+> Select `revideo_compose` explicitly. Its events, source binding and render commands
+> replace the browser and React entry instructions below.
+
+
 > Auto / Direct. Use the locked plan runtime. If choosing before initialization, compare eligible runtimes and store the choice in the plan. Omit fixed proposal artifacts and director lookups.
 
 Meta-skill that answers two questions:

@@ -28,6 +28,8 @@ PHASES = (*LEGACY_PHASES[:-2], "sources", "preview", "ready")
 
 
 def phases(plan):
+    if plan.runtime == "revideo":
+        return (*PHASES[:2], "events", *PHASES[2:])
     return PHASES if plan.directed else LEGACY_PHASES
 
 
@@ -202,11 +204,14 @@ def director_task(project, plan):
         "project": project.name, "stage": stage, "goal": step.goal,
         "plan": _read(project / "project.json")["plan_id"],
         "brief": plan.brief(), "success_test": plan.success_test, "runtime": plan.runtime,
-        "canvas": _canvas(plan), "guide": "docs/visual-workflow.md",
+        "canvas": _canvas(plan), "guide": "docs/revideo.md" if plan.runtime == "revideo" else "docs/visual-workflow.md",
         "inputs": [{"checkpoint": f"checkpoint_{name}.json", "packet": _read(
             project / f"checkpoint_{name}.json")["review"]["packet_id"]} for name in plan.parents(stage)],
-        "steps": list(PHASES), "submit": f"python -m lib.production visual {project.name} PHASE FILE",
-        "instructions": [
+        "steps": list(phases(plan)), "submit": f"python -m lib.production visual {project.name} PHASE FILE",
+        "instructions": ([
+            "Design a visible process and its reaction before drawing. Bind steps to world objects, not camera motion.",
+            "Use python -m lib.production revideo ID stills, bind, preview or master, then final as documented.",
+        ] if plan.runtime == "revideo" else []) + [
             "Read approved inputs and measured timing. Save each phase immediately. No full timeline before inspect.",
             "Stage a cause, turning point and visible result in every scene. State what changes without labels.",
             "Design original silhouettes, environment, depth, contact surfaces, camera and focus handoffs.",
@@ -316,6 +321,9 @@ def status(project, plan):
     command = f"python -m lib.production visual {project.name}"
     result.update(next=phase, command=f"{command} {phase} FILE" if phase != "render" else
                   f"Render a new export, then {command} proof VIDEO")
+    if plan.runtime == "revideo" and phase in {"keyframes", "sources", "preview", "render"}:
+        mode = {"keyframes": "stills", "sources": "bind", "preview": "preview", "render": "final"}[phase]
+        result.update(command=f"python -m lib.production revideo {project.name} {mode}")
     if phase == "render" and plan.directed:
         if plan.visual_stage != "compose" and _read(project / f"checkpoint_{plan.visual_stage}.json")["status"] != "completed":
             result.update(next="submit", command=f"Submit {plan.visual_stage} before compose")
@@ -445,11 +453,27 @@ def advance(project, phase, payload):
                    "visual_design": {k: f"artifacts/scenes/{k}.json" for k in roster}}}
     else:
         scenes = timeline(data["scenes"], plan)
-        if phase in PER_SCENE:
-            payload = TypeAdapter(dict[Name, PER_SCENE[phase]]).validate_python(payload, strict=True)
+        contracts = PER_SCENE
+        if plan.runtime == "revideo":
+            from lib.revideo_scene import Animation, EventDesign, compile_scene, framing_notes
+            contracts = {**PER_SCENE, "events": EventDesign, "motion": Animation}
+            if phase == "staging":
+                from lib.revideo_scene import resolve_cues
+                scripts = []
+                for parent_stage in plan.parents(plan.visual_stage):
+                    upstream = _read(project / f"checkpoint_{parent_stage}.json")["artifacts"]
+                    scripts.extend(upstream[k] for k in ("script","narration_script") if k in upstream)
+                payload = resolve_cues(payload, data["events"], scripts)
+        if phase in contracts:
+            payload = TypeAdapter(dict[Name, contracts[phase]]).validate_python(payload, strict=True)
             _same(payload, scenes, phase)
             payload = {k: v.model_dump() if isinstance(v, Contract) else v for k, v in payload.items()}
-        if phase == "direction":
+        if phase == "events":
+            for name, event in payload.items():
+                bounds = scenes[name]
+                _require(all(bounds["start_seconds"] <= t < bounds["end_seconds"]
+                             for t in event["cues"].values()), f"{name}: event cue outside scene")
+        elif phase == "direction":
             payload = Direction.model_validate(payload).model_dump()
         elif phase == "sets" and plan.directed:
             for key, setting in payload.items():
@@ -473,8 +497,12 @@ def advance(project, phase, payload):
             data["motion"] = payload
             previous = None
             for key, scene in scenes.items():
-                compiled = _scene(key, scene, data, canvas)
-                if plan.directed:
+                if plan.runtime == "revideo":
+                    compiled = compile_scene(key, scene, data, canvas, previous)
+                    previous = compiled
+                else:
+                    compiled = _scene(key, scene, data, canvas)
+                if plan.directed and plan.runtime != "revideo":
                     compiled.update(actions=payload[key]["actions"], carry=data["staging"][key]["carry"],
                                     subjects=data["sets"][key]["subjects"])
                     validate_actions(compiled, previous)
@@ -483,7 +511,12 @@ def advance(project, phase, payload):
                 compiled["blocking"] = block["blocking"]
                 generated[f"artifacts/scenes/{key}.json"] = compiled
                 result[key] = {"layout": block["sheet"], "inspect": block["inspect"]}
+                if plan.runtime == "revideo":
+                    result[key]["inspect"].extend(framing_notes(compiled))
         elif phase == "keyframes":
+            if plan.runtime == "revideo":
+                from lib.revideo_render import verify_receipt
+                verify_receipt(project, parent, "stills", [p for k in scenes for p in payload[k]])
             for key, paths in payload.items():
                 compiled = _read(_local(project, f"artifacts/scenes/{key}.json"))
                 read_study(project, compiled["blocking"])
@@ -503,18 +536,24 @@ def advance(project, phase, payload):
             # Only release the animation bundle after the actual beat artwork was inspected.
             bundle = {k: _read(_local(project, f"artifacts/scenes/{k}.json")) for k in scenes}
             generated["artifacts/visual/timeline.json"] = bundle
-            runtime = Path(__file__).with_name("visual_timeline.js").read_text(encoding="utf-8")
-            generated["artifacts/visual/timeline.js"] = (
-                runtime + "\nglobalThis.OMTimeline = createOMTimeline(" + json.dumps(bundle) + ")\n")
+            if plan.runtime != "revideo":
+                runtime = Path(__file__).with_name("visual_timeline.js").read_text(encoding="utf-8")
+                generated["artifacts/visual/timeline.js"] = (
+                    runtime + "\nglobalThis.OMTimeline = createOMTimeline(" + json.dumps(bundle) + ")\n")
         elif phase == "sources":
             payload = Sources.model_validate(payload).model_dump()
             entry = payload["entry"]
             _require(entry in payload["sources"], "Register entry among sources")
             payload["sources"] = sorted(set(payload["sources"]).union(_production_files(project)))
-            code = _media(project, entry, history[-1]["at"]).read_text(encoding="utf-8")
-            _require(("timeline.js" in code and "OMTimeline" in code) or
-                     ("timeline.json" in code and "pose_at" in code),
-                     "Use the generated timeline.js with OMTimeline or timeline.json with pose_at in entry")
+            source = _media(project, entry, history[-1]["at"])
+            if plan.runtime == "revideo":
+                from lib.revideo_render import verify_entry
+                verify_entry(project, plan, payload)
+            else:
+                code = source.read_text(encoding="utf-8")
+                _require(("timeline.js" in code and "OMTimeline" in code) or
+                         ("timeline.json" in code and "pose_at" in code),
+                         "Use the generated timeline.js with OMTimeline or timeline.json with pose_at in entry")
             for rel in payload["sources"]:
                 files[rel] = fingerprint(_media(project, rel, 0))
                 if Path(rel).name in ("timeline.js", "timeline.json"):
@@ -531,6 +570,9 @@ def advance(project, phase, payload):
                     files[rel] = fingerprint(_media(project, rel, 0))
             path = _media(project, payload["video"], history[-1]["at"])
             files[payload["video"]] = fingerprint(path)
+            if plan.runtime == "revideo":
+                from lib.revideo_render import verify_receipt
+                verify_receipt(project, parent, "master" if payload["master"] else "preview", [payload["video"]])
             _video(path, scenes, canvas, exact=payload["master"])
             clock = frame_clock(path) if plan.directed else None
             for key in scenes:
@@ -617,6 +659,9 @@ def capture(project, video):
         if plan.visual_stage != "compose":
             after = max(after, (project / "checkpoint_compose.json").stat().st_mtime_ns)
     path = _final(project, plan, video, data, after)
+    if plan.runtime == "revideo" and not data["preview"]["master"]:
+        from lib.revideo_render import verify_receipt
+        verify_receipt(project, token, "final", [video])
     media = fingerprint(path)
     results = {}
     clock = frame_clock(path) if plan.directed else None

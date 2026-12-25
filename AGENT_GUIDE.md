@@ -72,6 +72,12 @@ Exclude disallowed sources and do not upload local material without permission.
 
 ### Present Both Composition Runtimes (HARD RULE)
 
+For an original 2D MG film with moving subjects, spatial relationships or
+cause and response, offer Revideo on Auto 1.5. For an explicit Revideo request
+use [the Revideo guide](docs/revideo.md) and revideo_compose. Plan a visible
+process and reaction, then use the ordered Revideo phases, including events.
+Never pass this runtime through video_compose.
+
 Honor an existing runtime choice. For a new composition decision when
 Remotion and HyperFrames are both available and allowed,
 explain each tradeoff, recommend one for this piece and get approval before locking
