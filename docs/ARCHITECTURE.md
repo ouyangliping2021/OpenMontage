@@ -54,7 +54,7 @@ OpenMontage/
 │   ├── subtitle/           # SRT/VTT generation from timestamps
 │   └── video/              # 33 video gen providers + video_selector, composition (Remotion / HyperFrames / FFmpeg), stitching, trimming, clip retrieval, stock_sources/ (17 free archives)
 │
-├── revideo-composer/       # Local Revideo browser renderer
+├── revideo-composer/       # Local Revideo and PixiJS browser renderers
 ├── schemas/                # JSON Schema definitions for validation
 │   ├── artifacts/          # 20 artifact schemas (brief → publish_log, plus review, decision, character and 3D artifacts)
 │   ├── checkpoints/        # Checkpoint state schema
@@ -169,7 +169,7 @@ Module counts per package as of 2026-10-25 (private helpers and `__init__.py` ex
 
 The host calls `python -m lib.production check PLAN`, then `init ID --plan PLAN`. In `projects/ID`, `project.json` binds the identity and digest of `production_plan.json`. Each step declares its skill IDs, tools, named inputs and outputs, optional techniques, human gate and criticality. The final step is always `compose`.
 
-A reference step may save a [video analysis brief](reference.md). The director receives the approved shot timings, motion evidence and colors through a declared input. An authored code film follows [the visual workflow](visual-workflow.md). The [Revideo path](revideo.md) adds event design and spatially constrained motion.
+A reference step may save a [video analysis brief](reference.md). The director receives the approved shot timings, motion evidence and colors through a declared input. An authored code film follows [the visual workflow](visual-workflow.md). The [animation path](revideo.md) adds event design and spatially constrained motion.
 
 ## Checkpoint system
 
@@ -362,7 +362,14 @@ Each profile specifies codec, audio codec, CRF, pixel format, max file size, max
 
 ## Composition Runtimes
 
-OpenMontage has a multi-runtime composition layer. The Auto plan selects the runtime. Revideo uses `revideo_compose` for frame studies, preview and export. The other engines are available through `video_compose`.
+OpenMontage has a multi-runtime composition layer. The Auto plan selects the runtime. Use `revideo_compose` or `pixijs_compose` for animation studies, preview and export. Other engines are available through `video_compose`.
+
+### Shared Auto animation pipeline
+
+1. The approved reference, direction, event design, art, staging and choreography feed the same compiler in `lib/preproduction.py` and `lib/revideo_scene.py`. Review the animatic before sealing `artifacts/visual/timeline.json`. The historical `revideo` field holds renderer-independent rig data.
+2. `lib/animation_render.py` chooses the backend from the plan. `lib/revideo_stream.py` sends tracks, geometry, constraints and camera cuts to the offline browser. Both bundles use `src/evaluation.ts` for absolute time, physics and framing. At selected times Python supplies independent reference samples.
+3. Revideo uses its signal clock, Scene2D and projected vector faces. PixiJS uses a manually stepped WebGL scene with sprites and native `@pixi/3d` meshes. It shares the projection checks and uses the depth buffer for solid intersections. Only the selected browser entry point is bundled.
+4. `src/output.ts` handles shutter samples, grading, transitions, transparency and focus passes. The host streams the resulting frames to FFmpeg and checks motion and visibility against the decoded video. Cache keys, render receipts and source bindings include backend identity. A changed runtime requires its own project and review evidence.
 
 ### Remotion (React-based)
 

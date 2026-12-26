@@ -209,12 +209,12 @@ def _prune(project, protected=()):
 def _read_frame(source, cache):
     header = source.readline(65536)
     if not header.endswith(b"\n"):
-        raise ValueError("Incomplete Revideo frame stream")
+        raise ValueError("Incomplete animation frame stream")
     info = json.loads(header)
     length = info["bytes"] + info["mask"]
     data = source.read(length)
     if len(data) != length:
-        raise ValueError("Truncated Revideo frame")
+        raise ValueError("Truncated animation frame")
     if cache and cache.tell() <= BUDGET:
         cache.write(header)
         cache.write(data)
@@ -263,7 +263,7 @@ def paint_shots(folder, node, jobs, fps, still, probes, project, consume):
                 else:
                     temp.unlink()
         if missing and (process.stdout.read(1) or process.wait()):
-            raise ValueError("Unexpected Revideo output or failed render")
+            raise ValueError("Unexpected animation output or failed render")
         if not still:
             for name, changed in moving.items():
                 if not changed:

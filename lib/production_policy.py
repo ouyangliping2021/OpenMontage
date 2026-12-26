@@ -8,7 +8,7 @@ import json
 import os
 from pathlib import Path
 
-from lib.production_plan import PLAN, RENDER_TOOLS, load_plan
+from lib.production_plan import ANIMATION_TOOLS, PLAN, RENDER_TOOLS, load_plan
 from lib.operation_contracts import (
     SELECTORS, contract, local_only, operation, operation_map, validate, validate_result,
 )
@@ -79,9 +79,9 @@ def _check_composition(plan, name, inputs):
     if name == "video_compose" and operation in {"encode", "overlay", "burn_subtitles"}:
         # These operate on a finished file, even one authored in a different engine.
         return
-    if name == "revideo_compose":
-        _deny(plan.runtime != "revideo", "select runtime revideo explicitly")
-        runtime = "revideo"
+    if name in ANIMATION_TOOLS.values():
+        _deny(plan.animation_tool != name, f"select runtime {name.removesuffix('_compose')} explicitly")
+        runtime = plan.runtime
     elif name == "hyperframes_compose":
         runtime = "hyperframes"
     elif operation == "compose":
@@ -99,7 +99,7 @@ def _check_composition(plan, name, inputs):
         _deny(declared and runtime and declared != runtime, "conflicting runtime declaration")
     _deny(runtime == "hyperframes" and not plan.permissions.allow_network, "network-dependent runtime")
     _deny(not plan.permissions.allow_code_animation and (
-        runtime in {"remotion", "hyperframes", "revideo"} or decisions.get("composition_mode") == "atelier"
+        runtime in {"remotion", "hyperframes", *ANIMATION_TOOLS} or decisions.get("composition_mode") == "atelier"
     ), name)
 
 
@@ -200,7 +200,7 @@ def check_tool(plan, tool, inputs, *, allowed=None, project=None):
         engine = "ffmpeg" if inputs.get("force_ffmpeg") else "remotion"
         _deny(plan.runtime and plan.runtime != engine, "changing the selected caption runtime")
         _deny(engine == "remotion" and not p.allow_code_animation, name)
-    if name in {"video_compose", "hyperframes_compose", "revideo_compose"}:
+    if name in {"video_compose", "hyperframes_compose", *ANIMATION_TOOLS.values()}:
         _check_composition(plan, name, inputs)
     _deny(not p.allow_existing_assets and any(inputs.get(k) for k in (
         "reference_image_path", "reference_image_url", "reference_image_urls", "image_path", "image_url",
@@ -215,8 +215,8 @@ def preflight_plan(plan):
     guard rechecks the actual runtime, provider, inputs and estimated price.
     """
     from tools.tool_registry import registry
-    if plan.runtime == "revideo" and plan.version != "1.7":
-        raise ValueError("New Revideo projects require Auto 1.7. Omit version for new work.")
+    if plan.animation_tool and plan.version != "1.7":
+        raise ValueError("New animation projects require Auto 1.7. Omit version for new work.")
     if plan.code_film and not plan.directed:
         raise ValueError("New authored Auto films require plan version 1.5. Omit version for new work.")
     if not any(s.tools for s in plan.steps):
@@ -275,17 +275,17 @@ def guarded(fn):
             from lib.visual_workflow import require_render
             inputs = dict(inputs)
             purpose = inputs.pop("visual_purpose", "final")
-            studies = tool.name == "revideo_compose" and inputs.get("mode") == "stills"
+            studies = tool.name in ANIMATION_TOOLS.values() and inputs.get("mode") == "stills"
             _deny(purpose not in ("preview", "final"), "unknown visual render purpose")
             preview = purpose == "preview"
-            if tool.name == "revideo_compose":
+            if tool.name in ANIMATION_TOOLS.values():
                 _deny(preview != (inputs.get("mode") in {"preview", "master"}),
-                      "mismatched Revideo render purpose")
+                      "mismatched animation render purpose")
             _deny(stage != (plan.visual_stage if preview or studies else "compose"),
                   "render outside the designated visual stage")
             try:
                 if studies:
-                    from lib.revideo_render import still_input
+                    from lib.animation_render import still_input
                     still_input(project, plan)
                 else:
                     require_render(project, plan, preview=preview)

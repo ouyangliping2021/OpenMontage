@@ -1,8 +1,9 @@
 # Animation Runtime Selector
 
-> For Auto with `runtime: revideo`, follow the [Revideo workflow](../../docs/revideo.md).
-> Use it for original vector scenes driven by world-space actions and reactions.
-> Select `revideo_compose` explicitly. Its events, source binding and render commands
+> For original event-driven Auto animation, follow the [animation workflow](../../docs/revideo.md).
+> Use `revideo_compose` for `runtime: revideo` or `pixijs_compose` for `runtime: pixijs`.
+> PixiJS combines 2D layers with native 3D meshes for objects with depth.
+> Both share events, source binding and render commands that
 > replace the browser and React entry instructions below.
 
 

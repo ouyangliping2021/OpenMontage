@@ -72,12 +72,15 @@ Exclude disallowed sources and do not upload local material without permission.
 ### Present Both Composition Runtimes (HARD RULE)
 
 For an original 2D MG film with moving subjects, spatial relationships or
-cause and response, offer Revideo on Auto 1.7. For an explicit Revideo request
-use [the Revideo guide](docs/revideo.md) and revideo_compose. Plan a visible
-process and reaction, then use the ordered Revideo phases, including events.
-Never pass this runtime through video_compose.
+cause and response, use the [Auto 1.7 animation guide](docs/revideo.md).
+Match the user's backend choice. Declare `revideo_compose` for `runtime: revideo`
+or `pixijs_compose` for `runtime: pixijs` on the visual and compose steps.
+The latter uses PixiJS 2D and native @pixi/3d meshes for spatial objects.
+Use `python -m lib.production animation ID MODE` for either. Do not route these
+plans through video_compose. Plan the visible process and reaction before rendering.
+For stills, read the returned state.json together with its frame and focus mask.
 
-For new Revideo work omit the plan version. Read visual.next and its current
+For new projects with either backend omit the plan version. Read visual.next and its current
 inputs before authoring each phase. Inspect the direction brief, object sheets,
 joint event plan and shot boards in separate passes. For scenes with depth travel,
 design the interacting solids in one depth_range. Use choreography to specify

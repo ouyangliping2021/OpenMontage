@@ -1,6 +1,6 @@
-# 用 Revideo 制作事件驱动的动画
+# 用 Revideo 或 PixiJS 制作事件驱动的动画
 
-这是 OpenMontage Auto 1.7 的本地制作路径。Python 编译事件、动作和场景数据，Revideo 按同一时间轴求解物体、约束与镜头并合成画面，FFmpeg 可导出 H.264 MP4 和 ProRes MOV。安装后渲染不需要外网或 API 密钥。可选的辉光效果需要 Chromium 支持 WebGL2。创作者或宿主 Agent 负责把叙事意图转成事件、设计造型并检查成片。命令行不会自动调用模型，也不会替作者签署美术意见。
+这是 OpenMontage Auto 1.7 的本地制作路径。Python 编译事件、动作和场景数据，两个后端共用时间轴、物体约束和相机取景，分别合成画面，FFmpeg 可导出 H.264 MP4 和 ProRes MOV。安装后渲染不需要外网或 API 密钥。PixiJS 后端和 Revideo 的辉光效果需要 Chromium 支持 WebGL2。创作者或宿主 Agent 负责把叙事意图转成事件、设计造型并检查成片。命令行不会自动调用模型，也不会替作者签署美术意见。
 
 | 静音样片 | 观察重点 |
 | --- | --- |
@@ -18,15 +18,37 @@
 ```bash
 test -x .venv/bin/python || python3.11 -m venv .venv
 source .venv/bin/activate
-make install-dev install-revideo
-make test-revideo
+make install-dev install-animation
+make test-animation
 ```
 
-`make install-revideo` 用锁文件安装 npm 依赖。测试包括 TypeScript 检查、真实浏览器渲染、遮挡、重复采样一致性、四组自动取景预览、七组样片导出和交付。部署时保留 `revideo-composer/src`、`render.mjs`、锁文件与安装的依赖，使用相同的字体、浏览器与 FFmpeg 版本。在隔离的非特权环境中运行。计划文件只向浏览器传入数据，浏览器会拒绝网络请求。不要把本地 CLI 直接暴露为公共网络服务。
+`make install-animation` 用锁文件安装两个后端。`make install-revideo` 和 `make test-revideo` 仍可用。测试包括 TypeScript 检查、真实浏览器渲染、遮挡、重复采样一致性、四组自动取景预览、两个后端各七组样片导出和交付，以及带音效的透明母版。部署时保留 `revideo-composer/src`、`render.mjs`、锁文件与安装的依赖，使用相同的字体、浏览器与 FFmpeg 版本。在隔离的非特权环境中运行。计划文件只向浏览器传入数据，浏览器会拒绝网络请求。不要把本地 CLI 直接暴露为公共网络服务。
+
+## 选择后端
+
+| 计划中的 runtime | 视觉制作和 compose 步骤的工具 | 成像方式 |
+| --- | --- | --- |
+| `revideo` | `revideo_compose` | Revideo 场景、信号、矢量路径与投影面片 |
+| `pixijs` | `pixijs_compose` | PixiJS 8.24.0 精灵、滤镜和遮罩，官方 `@pixi/3d` 0.2.1 网格、透视相机和深度缓冲 |
+
+用不同项目名比较同一份创作输入。首条命令停在导演审看，按 `status` 的指引审看后再用原项目名加 `--resume` 继续。省略 `--runtime` 新建示例时默认使用 Revideo，恢复时读取已有计划。
+
+```bash
+python -m examples.revideo.prepare transfer line-r --runtime revideo
+python -m examples.revideo.prepare transfer line-p --runtime pixijs
+python -m lib.production status line-p --brief
+python -m examples.revideo.prepare lever grove --runtime pixijs --reference examples/revideo/water.mp4
+```
+
+后文中的 `animation` 和 `animation-schema` 命令对两者通用。显式命令 `revideo` 和 `pixijs` 会检查项目后端。不要在已审看的项目里手改后端。两边共用 `artifacts/visual/timeline.json` 的格式，保留历史字段名 `revideo`。切换后端需要独立的渲染、签收与验收记录。
+
+在 PixiJS 中，省略物件的 `depth` 会使用二维图层。设置 `depth` 后，长方体、柱体和缆索使用原生三维网格。需要多个物件穿插或纵深运动时，给场景声明 `depth_range`，所有中景实体共用深度缓冲。未声明时，独立空间物件仍按设计的图层顺序合成。保留场景已设计的面光与颜色，暂不导入任意 glTF 模型。路径和文字先绘制到局部纹理，放大镜头请审看边缘或使用超采样。两个后端的抗锯齿、阴影和滤镜会有像素差异。
+
+`stills` 返回的 `state` 指向 `artifacts/<runtime>/<批次>/state.json`。逐拍检查 `at`、`focus`、世界姿态 `world`、相机 `camera`、投影框 `subject` 和实际像素可见率 `fraction`。相机数组依次为中心 X、中心 Y、缩放、滚转、俯仰、距离、偏航、目标深度。用 `image` 和 `mask` 复核焦点遮挡，运动流畅度要看导出的连续画面。
 
 ## 前期设计与审看
 
-新建 Revideo 项目时省略版本即可选择 Auto 1.7。冻结的 1.6 项目沿用原有流程，按 `revideo-schema legacy-blocking` 提交动作。冻结的 1.5 项目保留原阶段顺序，原版的 motion 输入结构可用 `revideo-schema legacy-motion` 查询。引擎文件变动后，旧的渲染凭据可能失效，需要重新渲染。
+新建 Revideo 或 PixiJS 项目时省略版本即可选择 Auto 1.7。冻结的 1.6 项目沿用原有流程，按 `revideo-schema legacy-blocking` 提交动作。冻结的 1.5 项目保留原阶段顺序，原版的 motion 输入结构可用 `revideo-schema legacy-motion` 查询。引擎文件变动后，旧的渲染凭据可能失效，需要重新渲染。
 
 生产时每次只编写当前阶段的输入。用 `python -m lib.production status ID --brief` 读取 `visual.next`、提交命令、输入结构和审看清单。先看上一步输出，发现问题就从最早受影响的阶段返工。Agent 在本地完成审看，原计划要求的人工确认或独立评审仍然保留。
 
@@ -92,7 +114,7 @@ python -m lib.artifact_audit /path/to/artifacts.zip
 
 ## 局部返工
 
-Auto 1.7 的 Revideo 工程可在当前视觉制作阶段用 `--patch` 修改已提交的 direction、sets、art、layout、staging、choreography、blocking。普通提交保留原有整阶段替换行为。先检查 `status` 和现有设计，选择最早受影响的阶段。下例把 apple 场景第三个手动机位的中心改到画布上的指定位置。
+这两种后端的 Auto 1.7 工程可在当前视觉制作阶段用 `--patch` 修改已提交的 direction、sets、art、layout、staging、choreography、blocking。普通提交保留原有整阶段替换行为。先检查 `status` 和现有设计，选择最早受影响的阶段。下例把 apple 场景第三个手动机位的中心改到画布上的指定位置。
 
 ```bash
 python -m lib.production visual orchard layout - --patch <<'YAML'
@@ -141,8 +163,8 @@ python -m examples.revideo.prepare lever orchard --resume
 read -r -p '关键帧中观察到什么？保留还是修改？ ' observation
 python -c 'import json,sys;print(json.dumps({"lever":sys.argv[1]}))' "$observation" |
   python -m lib.production visual orchard inspect -
-python -m lib.production revideo orchard bind
-python -m lib.production revideo orchard master --fps 30
+python -m lib.production animation orchard bind
+python -m lib.production animation orchard master --fps 30
 ```
 
 `master` 输出实际全分辨率影片，并验证关键帧和拍间动作。播放返回的 `video`，检查静音下是否先看到原因再看到结果，逐帧检查最难的接触动作。需要返工时从最早受影响的阶段重新提交，所有后续验收自动失效。
@@ -185,7 +207,7 @@ python -m lib.production status orchard --brief
 
 ### 草稿与正式导出
 
-- 先看低分辨率样片时用 `revideo ID preview --fps 20` 替换 master。完成 ready 后执行 `python -m lib.production revideo ID final --fps 30`，对 final 返回的新路径执行 proof。
+- 先看低分辨率样片时用 `revideo ID preview --fps 20` 替换 master。完成 ready 后执行 `python -m lib.production animation ID final --fps 30`，对 final 返回的新路径执行 proof。
 - 使用 master 时直接对原文件执行 proof。普通预览改名或用其它文件冒充 Revideo 成片会被拒绝。
 - 若有已获授权的最终混音，放入项目的 assets 目录，在 bind 时使用 `--audio assets/audio/mix.wav`。音轨随源码一起绑定，编码时补静音或截至影片时长。不要把未获批准的参考素材用作交付音轨。没有音轨默认静音。
 - 可用帧率为 12 至 60 的整数。画布尺寸须为偶数，总像素不超过 3840×2160，单次渲染不超过 216000 帧。实际可制作长度取决于磁盘、内存、对象数量和执行预算。以上是输入上限，并非吞吐量承诺。
@@ -227,14 +249,14 @@ python -m examples.revideo.studies capture /tmp/offshore-design
 
 ```bash
 python -m examples.revideo.studies apple /tmp/my-design
-python -m lib.production revideo-schema events
-python -m lib.production revideo-schema art
-python -m lib.production revideo-schema choreography
-python -m lib.production revideo-schema blocking
+python -m lib.production animation-schema events
+python -m lib.production animation-schema art
+python -m lib.production animation-schema choreography
+python -m lib.production animation-schema blocking
 python -m lib.production check /tmp/my-design/plan.yaml
 ```
 
-计划需采用 `mode: auto`、`runtime: revideo` 和 `method: code_only`、`code_with_assets` 或 `auto`。在制作阶段和 compose 的 tools 中声明 `revideo_compose`，允许代码动画。新建 compose-only 工程后按以下顺序提交。先完成上游脚本、实测配音和风格确认。不要改动已批准的分镜。
+计划需采用 `mode: auto` 和 `method: code_only`、`code_with_assets` 或 `auto`。在视觉制作阶段和 compose 的 tools 中声明所选后端对应的工具，并允许代码动画。新建 compose-only 工程后按以下顺序提交。先完成上游脚本、实测配音和风格确认。不要改动已批准的分镜。
 
 ```bash
 set -e
@@ -259,7 +281,7 @@ python -m lib.production visual myfilm blocking "$D/blocking.yaml"
 # 播放 animatic.mp4，并查看 timing.json、分镜、镜头表及遮挡提示
 python -m lib.production visual myfilm storyboard_review "$D/storyboard_review.yaml"
 python -m lib.production visual myfilm motion
-python -m lib.production revideo myfilm stills
+python -m lib.production animation myfilm stills
 ```
 
 motion 命令不接受第二套造型或动作数据，只发布已审分镜。按上文完成 inspect、bind、preview 或 master、ready、proof 和交付。改动布局、造型或动作后需要重新出图并审看。运行时或锁文件变更后请重新从 blocking 生成，不要复用先前的来源记录。多场景使用全片绝对秒数。时间窗从零连续覆盖影片。
@@ -367,7 +389,7 @@ YAML
 
 Python 在镜头开始前传入动作轨道、约束顺序、边界条件、局部网格和镜头参数。Revideo 的 `tween` 推进绝对时间信号。每个采样时刻依次计算世界姿态与约束链、相机取景、投影和可见面。二维物件使用 Scene2D、Node、Path、Rect、Circle 和 Txt。空间实体使用自定义节点绘制投影面片。静帧跳转和连续播放共用同一套求解逻辑。
 
-Python 在镜头首尾、关键帧和验收采样点提供独立参考值，核对世界姿态、相机参数和屏幕投影。被核对的分量绝对误差达到 `0.0001` 时停止渲染。逐帧绘制由 Revideo 时间轴驱动。可见性和编码检查另行比较合成、遮罩与解码画面。系统支持运动学约束、程序化动作与有限空间几何，尚未实现复杂刚体堆叠、逐像素光学景深或自动审美判断。
+Python 在镜头首尾、关键帧和验收采样点提供独立参考值，核对世界姿态、相机参数和屏幕投影。被核对的分量绝对误差达到 `0.0001` 时停止渲染。Revideo 用信号时钟推进，PixiJS 直接按绝对帧时间采样并手动渲染。可见性和编码检查另行比较合成、遮罩与解码画面。系统支持运动学约束、程序化动作与有限空间几何，尚未实现复杂刚体堆叠、逐像素光学景深或自动审美判断。
 
 ## 先看动作节奏，再做正式渲染
 
@@ -416,7 +438,7 @@ sounds:
 `staging` 按名称引用节拍。上例的 cue1 位于全片 1.2 秒，不能与 cues 或 narration 重名。音效按实际动作时间与可选的外部混音叠加，48 kHz 混音后限幅。需要音量驱动时，给二维节点加 `reactive: {asset: assets/hit.wav, offset: 2.2, channel: scale, gain: 0.5, smoothing: 0.05}`。offset 为素材开始的全片秒数，包络每秒计算 60 次，也可驱动 opacity。该设置只驱动画面，声音需单独加入 sounds 或混音。音频和 LUT 须为项目允许使用的 assets 本地素材，修改素材后重新提交 blocking。
 
 ```bash
-python -m lib.production revideo myfilm master --fps 30 --profile prores4444 --supersample 2
+python -m lib.production animation myfilm master --fps 30 --profile prores4444 --supersample 2
 ```
 
 `master` 与 `final` 支持 h264（默认）、prores422（HQ）和 prores4444。需要透明底时，同时设置 `style.transparent: true` 并移除铺满画面的不透明背景物件。ProRes 有声输出使用 24 位 PCM。超采样支持 1、2、3 倍，内部画布最多约 3355 万像素。浏览器合成源仍是 8 位，封装为 ProRes 不会增加源画面的色深。

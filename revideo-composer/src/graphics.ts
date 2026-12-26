@@ -1,42 +1,6 @@
 import { Node, Path, type Shape } from "@revideo/2d";
-import {
-  clamp,
-  ease,
-  moveTime,
-  type Pair,
-  type Move,
-  type Timeline,
-  type Track,
-} from "./world";
-
-export type Drawing = {
-  part: number;
-  trim_start?: Pair;
-  trim_end?: Pair;
-  dash_offset?: Pair;
-  stroke_width?: Pair;
-  morph?: string;
-};
-
-export function surface(w: number, h: number) {
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  return canvas.getContext("2d", { willReadFrequently: true })!;
-}
-
-const numbers = /[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/g;
-function morph(from: string, to: string, t: number) {
-  if (t === 0) return from;
-  if (t === 1) return to;
-  const next = to.match(numbers)!.map(Number);
-  let i = 0;
-  return from.replace(
-    numbers,
-    (s) => " " + (Number(s) + (next[i++] - Number(s)) * t) + " ",
-  );
-}
-
+import type { Timeline, Track } from "./world";
+import { drawing, surface } from "./drawing";
 // Assemble property tracks once. Evaluating a still never depends on the
 // previous seek, including the hold between two changes to the same path.
 export function drawTracks(
@@ -45,45 +9,18 @@ export function drawTracks(
   parts: Shape[],
   time: () => number,
 ) {
-  const ordered = [...track.moves].sort((a, b) => a.from - b.from);
-  for (const [i, shape] of parts.entries()) {
-    const keys: { m: Move; d: Drawing }[] = [];
-    for (const m of ordered)
-      for (const d of m.drawing ?? []) if (d.part === i) keys.push({ m, d });
-    const progress = (m: Move) =>
-      clamp(ease(moveTime(time(), m), m.ease || spec.ease, spec, m));
-    for (const property of [
-      "trim_start",
-      "trim_end",
-      "dash_offset",
-      "stroke_width",
-    ] as const) {
-      const curve = keys.filter(({ d }) => d[property]);
-      if (!curve.length) continue;
-      const value = () => {
-        let key = curve[0];
-        for (const k of curve) if (k.m.from <= time()) key = k;
-        const [a, b] = key.d[property]!;
-        return a + (b - a) * progress(key.m);
-      };
-      if (property === "dash_offset") shape.lineDashOffset(value);
-      if (property === "stroke_width") shape.lineWidth(value);
-      if (shape instanceof Path) {
-        if (property === "trim_start") shape.start(value);
-        if (property === "trim_end") shape.end(value);
+  for (const [index, shape] of parts.entries()) {
+    const d = drawing(spec, track, index, time);
+    if (d.width) shape.lineWidth(d.width);
+    if (d.offset) shape.lineDashOffset(d.offset);
+    if (shape instanceof Path) {
+      if (d.start) shape.start(d.start);
+      if (d.end) shape.end(d.end);
+      if (d.shape) {
+        const path = shape.data(),
+          morph = d.shape;
+        shape.data(() => morph(path));
       }
-    }
-    if (shape instanceof Path && keys.some(({ d }) => d.morph)) {
-      const initial = shape.data();
-      shape.data(() => {
-        let path = initial;
-        for (const { m, d } of keys) {
-          if (!d.morph) continue;
-          if (time() < m.from) break;
-          path = morph(path, d.morph, progress(m));
-        }
-        return path;
-      });
     }
   }
 }

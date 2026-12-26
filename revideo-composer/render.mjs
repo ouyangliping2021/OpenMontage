@@ -7,9 +7,12 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 
-export async function openStage(executablePath) {
+export async function openStage(executablePath, runtime = "revideo") {
+  if (runtime !== "revideo" && runtime !== "pixijs")
+    throw Error("Unknown animation backend");
+  const entry = runtime === "pixijs" ? "./src/pixi.ts" : "./src/view.ts";
   const bundle = await build({
-    entryPoints: [fileURLToPath(new URL("./src/view.ts", import.meta.url))],
+    entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
     write: false,
     bundle: true,
     format: "iife",
@@ -17,11 +20,24 @@ export async function openStage(executablePath) {
   });
   const browser = await chromium.launch({
     executablePath,
-    args: ["--disable-gpu"],
+    args:
+      runtime === "pixijs"
+        ? ["--enable-unsafe-swiftshader"]
+        : ["--disable-gpu"],
   });
   try {
     const page = await browser.newPage({ serviceWorkers: "block" });
-    page.on("pageerror", (e) => console.error(e));
+    let fault;
+    page.on("pageerror", (e) => {
+      fault = e;
+    });
+    page.on("console", (message) => {
+      if (
+        message.type() === "error" ||
+        message.text().includes("PixiJS Error:")
+      )
+        fault = Error(message.text());
+    });
     await page.route("**/*", (route) => route.abort());
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
     return {
@@ -31,8 +47,13 @@ export async function openStage(executablePath) {
           window.paint = await window.stage(config);
         }, data);
       },
-      sample(data) {
-        return page.evaluate((frame) => window.paint(frame), data);
+      async sample(data) {
+        const result = await page.evaluate(
+          (frame) => window.paint(frame),
+          data,
+        );
+        if (fault) throw fault;
+        return result;
       },
       close() {
         return browser.close();
@@ -44,8 +65,8 @@ export async function openStage(executablePath) {
   }
 }
 
-async function main([chrome, input, mode]) {
-  const stage = await openStage(chrome);
+async function main([chrome, input, mode, runtime]) {
+  const stage = await openStage(chrome, runtime);
   let index = 0;
   try {
     for await (const line of createInterface({

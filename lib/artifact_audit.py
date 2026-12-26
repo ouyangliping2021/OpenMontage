@@ -68,7 +68,7 @@ def check(files, read):
             absent.add(source)
         elif source.startswith("visual/entry-"):
             entry = load(source)
-            if entry.get("runtime") == "revideo":
+            if entry.get("runtime") in {"revideo", "pixijs"}:
                 timeline = entry["timeline"].removeprefix("artifacts/")
                 if timeline not in files:
                     absent.add(timeline)
@@ -106,6 +106,7 @@ def check(files, read):
         "problems": problems,
         "missing_count": len(absent),
         "missing_revideo_files": sum(name.startswith("revideo/") for name in absent),
+        "missing_pixijs_files": sum(name.startswith("pixijs/") for name in absent),
         "missing_examples": sorted(absent)[:8],
     }
 

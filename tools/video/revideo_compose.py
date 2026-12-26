@@ -1,4 +1,4 @@
-"""Local Revideo rendering on sealed OpenMontage projects."""
+"""Local animation rendering on sealed OpenMontage projects."""
 
 from pathlib import Path
 import subprocess
@@ -11,7 +11,7 @@ class RevideoCompose(BaseTool):
     capability = "video_post"
     provider = "revideo"
     dependencies = ["cmd:node", "cmd:ffmpeg", "cmd:ffprobe"]
-    install_instructions = "Install Chromium and run make install-revideo"
+    install_instructions = "Install Chromium and run make install-animation"
     input_schema = {
         "type": "object",
         "required": ["project_dir", "mode"],
@@ -26,6 +26,8 @@ class RevideoCompose(BaseTool):
     output_schema = {
         "type": "object",
         "properties": {
+            "runtime": {"type": "string"},
+            "state": {"type": "string"},
             "video": {"type": "string"},
             "master": {"type": "boolean"},
             "keyframes": {"type": "object"},
@@ -39,20 +41,25 @@ class RevideoCompose(BaseTool):
     }
 
     def check_dependencies(self):
-        from lib.revideo_render import ENGINE, browser
+        from lib.animation_render import installed, browser
 
         super().check_dependencies()
-        if not browser() or not (ENGINE / "node_modules/@revideo/2d").is_dir():
+        if not browser() or not installed(self.provider):
             raise DependencyError(self.install_instructions)
 
     def execute(self, inputs):
-        from lib.revideo_render import render
+        from lib.animation_render import render
 
         try:
             if not isinstance(inputs.get("fps", 30), int):
                 raise ValueError("Use integer fps")
+            from lib.production_plan import load_plan
+
+            project = Path(inputs["project_dir"]).resolve()
+            if load_plan(project).runtime != self.provider:
+                raise ValueError(f"Expected runtime {self.provider}")
             data = render(
-                Path(inputs["project_dir"]).resolve(),
+                project,
                 inputs["mode"],
                 inputs.get("fps", 30),
                 inputs.get("profile", "h264"),
@@ -61,3 +68,10 @@ class RevideoCompose(BaseTool):
             return ToolResult(success=True, data=data)
         except (OSError, KeyError, ValueError, subprocess.SubprocessError) as exc:
             return ToolResult(success=False, error=str(exc))
+
+
+class PixiJSCompose(RevideoCompose):
+    """Render the same approved animation tracks through PixiJS and @pixi/3d."""
+
+    name = "pixijs_compose"
+    provider = "pixijs"

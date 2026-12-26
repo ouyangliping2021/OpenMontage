@@ -1,5 +1,5 @@
 import { clamp, smooth, type Pair } from "./world";
-import { surface } from "./graphics";
+import { surface } from "./drawing";
 import type { Pose } from "./camera";
 
 export type Transition = {

@@ -64,7 +64,7 @@ export function lens(
   };
 }
 
-function cable(
+export function cable(
   track: Track,
   world: World,
   at: number,
@@ -301,6 +301,7 @@ export function projectWorld(
   view: Camera,
   at: number,
   canvas: Pair,
+  vectorFaces = true,
 ) {
   const [w, h] = canvas,
     [cx, cy, zoom, roll] = view;
@@ -346,7 +347,7 @@ export function projectWorld(
       reveal: state.reveal,
     };
   }
-  projectFaces(layers, view[5], !!spec.depthRange);
+  if (vectorFaces) projectFaces(layers, view[5], !!spec.depthRange);
   if (spec.cover) {
     const {
       box: [x, y, a, b],

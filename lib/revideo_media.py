@@ -32,7 +32,7 @@ def media_files(project, plan, scene):
             or path.suffix.lower() not in formats
         ):
             raise ValueError(f"Use an approved project-relative file in assets/: {rel}")
-        check_media_inputs(project, "revideo_compose", {"asset": str(path)})
+        check_media_inputs(project, plan.animation_tool, {"asset": str(path)})
         files[rel] = fingerprint(path)
     return files
 

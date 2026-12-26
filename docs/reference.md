@@ -30,4 +30,4 @@ python -m lib.production start study
 - 本地分析只需要核心依赖和 FFmpeg。使用链接前执行 `make install-reference`，确认有访问与下载权限，并在**初始化之前**将计划的 `permissions.allow_network` 设为 `true`。用带引号的 URL 替换第三步的文件名。平台拒绝访问时请改用获准的本地副本。可选本地语音转写还需要 faster-whisper 和已准备好的模型。
 - `--save` 用于仅产出 `video_analysis_brief` 的本地验收步骤。有人工审批时会停在 `awaiting_human`。Pro 或关键步骤请省略该参数，通过[独立评审](../skills/meta/adaptive-production.md)提交真实证据。
 - 使用 `video_analysis_brief` 的步骤会收到摘要和对应的检查点。导演任务写入 `artifacts/director.json`，摘要最多展示前 20 个镜头。逐个观察关键帧，补充主体、主体动作、环境、空间构图和镜头五方面的判断，写明哪些要保留、哪些要改变。
-- 例如，保留“蓄力、释放、反应”的节奏，把落果的接触改成小鸟走远引发横梁转动。用新主题的对象和动作填写 [Revideo 阶段输入](revideo.md)。对比实际画面、节奏与因果关系后再导出。增加镜头、调整取景、设计新事件仍需作者或宿主 Agent 做选择。
+- 例如，保留“蓄力、释放、反应”的节奏，把落果的接触改成小鸟走远引发横梁转动。用新主题的对象和动作填写 [Revideo 和 PixiJS 共用的阶段输入](revideo.md)。对比实际画面、节奏与因果关系后再导出。增加镜头、调整取景、设计新事件仍需作者或宿主 Agent 做选择。

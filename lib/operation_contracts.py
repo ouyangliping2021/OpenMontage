@@ -94,6 +94,7 @@ _LOCAL = {
 }
 _DISPATCH = {
     "revideo_compose": "mode",
+    "pixijs_compose": "mode",
     "silence_cutter": "mode", "video_understand": "mode",
     "video_analyzer": "analysis_depth", "video_downloader": "format",
 }
@@ -142,8 +143,10 @@ _INPUT_OPTIONS = {
     ("fal_3d", "reconstruct_objects"): ("image_url", "image_path"),
 }
 _RESULT = {
-    "revideo_compose": {"stills": "keyframes inspection", "preview": "video master",
-                        "master": "video master", "final": "video master"},
+    **dict.fromkeys(("revideo_compose", "pixijs_compose"), {
+        "stills": "keyframes inspection", "preview": "video master",
+        "master": "video master", "final": "video master",
+    }),
     "threejs_asset_catalog": {"list": "catalogs", "install": "models", "inspect": "models"},
     "audio_probe": {"run": "file duration_seconds stream_count"},
     "audio_energy": {"run": "energy_profile analysis"},

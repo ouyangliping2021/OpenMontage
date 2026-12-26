@@ -1,7 +1,7 @@
 /** Seekable world motion in compiler order. Displacements are evaluated from the sealed boundary data. */
 export type Pair = [number, number];
-import type { Drawing } from "./graphics";
-import type { Emitter } from "./particles";
+import type { Drawing } from "./drawing";
+import type { Emitter } from "./emitter";
 export type Move = {
   drawing?: Drawing[];
   emitter?: Emitter;

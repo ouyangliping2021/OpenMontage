@@ -84,7 +84,8 @@ class Step(Contract):
     critical: bool = False
 
 
-RENDER_TOOLS = {"revideo_compose", "video_compose", "hyperframes_compose", "remotion_render"}
+ANIMATION_TOOLS = {"revideo": "revideo_compose", "pixijs": "pixijs_compose"}
+RENDER_TOOLS = {*ANIMATION_TOOLS.values(), "video_compose", "hyperframes_compose", "remotion_render"}
 
 
 def constructs_film(step):
@@ -118,7 +119,7 @@ class Plan(Contract):
     visual_direction: VisualDirection | None = None
     method: Literal["auto", "code_only", "provided_assets", "code_with_assets",
                     "stock_footage", "generative", "hybrid"] = "auto"
-    runtime: Literal["revideo", "remotion", "hyperframes", "ffmpeg"] | None = None
+    runtime: Literal["revideo", "pixijs", "remotion", "hyperframes", "ffmpeg"] | None = None
     research: Literal["none", "local_only", "gap_fill", "deep_research"] = "gap_fill"
     permissions: Permissions = Field(default_factory=Permissions)
     limits: Limits = Field(default_factory=Limits)
@@ -154,14 +155,14 @@ class Plan(Contract):
                 raise ValueError("Method conflicts with stock media")
         if self.runtime == "hyperframes" and not p.allow_network:
             raise ValueError("HyperFrames requires network access")
-        if self.runtime in {"revideo", "remotion", "hyperframes"} and not p.allow_code_animation:
+        if self.runtime in {*ANIMATION_TOOLS, "remotion", "hyperframes"} and not p.allow_code_animation:
             raise ValueError("The selected runtime requires code animation")
-        if self.runtime == "revideo":
+        if self.animation_tool:
             if not self.directed or self.method not in {"code_only", "code_with_assets", "auto"}:
-                raise ValueError("Revideo requires an Auto code film")
+                raise ValueError(f"{self.runtime} requires an Auto code film")
             for step in self.steps:
-                if step.name in {self.visual_stage, "compose"} and "revideo_compose" not in step.tools:
-                    raise ValueError(f"Declare revideo_compose on {step.name}")
+                if step.name in {self.visual_stage, "compose"} and self.animation_tool not in step.tools:
+                    raise ValueError(f"Declare {self.animation_tool} on {step.name}")
         if self.method.startswith("code_") and not p.allow_code_animation:
             raise ValueError("Code animation is disabled")
         if self.material_needs and not self.materials:
@@ -280,20 +281,24 @@ class Plan(Contract):
     @classmethod
     def staged_default(cls, data):
         # A saved plan always has a version. Never retrofit a new phase order on resume.
-        if isinstance(data, dict) and data.get("runtime") == "revideo" and "version" not in data:
+        if isinstance(data, dict) and data.get("runtime") in tuple(ANIMATION_TOOLS) and "version" not in data:
             return {**data, "version": "1.7"}
         return data
 
     @property
+    def animation_tool(self):
+        return ANIMATION_TOOLS.get(self.runtime)
+
+    @property
     def staged(self):
-        return self.version in {"1.6", "1.7"} and self.runtime == "revideo"
+        return self.version in {"1.6", "1.7"} and bool(self.animation_tool)
 
     @property
     def code_film(self):
         skills = {k for s in self.steps for k in s.skills}
         return self.permissions.allow_code_animation and (
             self.method in {"code_only", "code_with_assets"}
-            or self.runtime in {"revideo", "remotion", "hyperframes"}
+            or self.runtime in {*ANIMATION_TOOLS, "remotion", "hyperframes"}
             or bool(skills.intersection(CREATION - {"images", "video", "render_study"}))
             or self.method == "auto" and (
                 "scenes" in skills or any(s.name == "scene_plan" for s in self.steps)
@@ -358,7 +363,7 @@ class Plan(Contract):
                     direction["artwork"] = {
                         "canvas": self.resolution or "1920x1080",
                         "process": list(phases(self)), "intent": self.intent,
-                        "guide": "docs/revideo.md" if self.runtime == "revideo" else "docs/visual-workflow.md",
+                        "guide": "docs/revideo.md" if self.animation_tool else "docs/visual-workflow.md",
                         "workflow": "Use the canonical scene_plan. Complete ordered visual steps during compose.",
                         "proof_command": "python -m lib.production visual ID proof VIDEO",
                         "proof_per_export": final, "per_scene": True,

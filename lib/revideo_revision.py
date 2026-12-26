@@ -65,12 +65,12 @@ def _direction(data, key):
     return dict(_without(direction, "treatments"), treatment=direction["treatments"][key])
 
 
-def compiler_id():
-    from lib.revideo_render import runtime_id
+def compiler_id(runtime):
+    from lib.animation_render import runtime_id
 
     return digest(
         [
-            runtime_id(),
+            runtime_id(runtime),
             *[
                 fingerprint(Path(__file__).with_name(name))
                 for name in (
@@ -261,8 +261,8 @@ def revise(project, phase, payload, *, patch=False):
     plan = load_plan(project)
     records = _index(project)
     if patch:
-        if plan.version != "1.7" or plan.runtime != "revideo" or phase not in PATCHABLE:
-            raise ValueError("Use --patch on an Auto 1.7 Revideo design phase")
+        if plan.version != "1.7" or not plan.animation_tool or phase not in PATCHABLE:
+            raise ValueError("Use --patch on an Auto 1.7 animation design phase")
         data, _ = _load(project, plan, records)
         if phase not in data or not isinstance(payload, dict):
             raise ValueError("Patch an existing design using a mapping")

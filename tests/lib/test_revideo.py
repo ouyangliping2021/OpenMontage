@@ -7,7 +7,7 @@ from math import dist
 
 import pytest
 
-from examples.revideo.studies import apple, descent, lever, shot, transfer, water
+from examples.revideo.studies import apple, backend_inputs, descent, lever, shot, transfer, water
 from examples.revideo.studies import capture as capture_study
 from lib.checkpoint import init_project, write_checkpoint
 from lib.export_probe import probe_output
@@ -51,6 +51,28 @@ def test_revideo_policy():
     plan["steps"][0]["tools"] = ["video_compose"]
     with pytest.raises(ValueError, match="revideo_compose"):
         Plan.model_validate(plan)
+
+
+def test_backend_selection_and_isolation():
+    from lib.animation_render import runtime_id
+    from lib.production_policy import _check_composition
+    from lib.revideo_stream import shots
+
+    scene = build(transfer())
+    keys = []
+    for runtime, other in [("pixijs", "revideo"), ("revideo", "pixijs")]:
+        plan = backend_inputs(transfer(), runtime)["plan"]
+        parsed = Plan.model_validate(plan)
+        assert parsed.version == "1.7" and parsed.staged
+        assert parsed.animation_tool == runtime + "_compose"
+        with pytest.raises(ValueError, match=other + "_compose"):
+            Plan.model_validate(dict(plan, runtime=other))
+        with pytest.raises(PolicyDenied, match="select runtime"):
+            _check_composition(parsed, other + "_compose", {})
+        keys.append({j[0] for j in shots([scene], 24, True, runtime_id(runtime), {})})
+    assert all(keys) and keys[0].isdisjoint(keys[1])
+    with pytest.raises(ValueError, match="Unknown animation backend"):
+        runtime_id("unrecognized")
 
 
 def test_dependency_graph_and_camera_only_motion():
@@ -173,10 +195,10 @@ def submit_fixture(project, drafts):
     return current
 
 
-def prepare(tmp_path, factory, reference=None):
+def prepare(tmp_path, factory, reference=None, runtime="revideo"):
     from examples.revideo.prepare import apply_reference, reference_inputs
 
-    data = factory().inputs()
+    data = backend_inputs(factory(), runtime)
     if reference:
         reference_inputs(data)
     p = init_project("film", title="Test", production_plan=data.pop("plan"), pipeline_dir=tmp_path)
@@ -214,7 +236,7 @@ requires_browser = pytest.mark.skipif(
         and shutil.which("ffprobe")
         and (ENGINE / "node_modules/@revideo/2d").is_dir()
     ),
-    reason="Run make install-revideo with Chromium",
+    reason="Run make install-animation with Chromium",
 )
 
 
@@ -248,6 +270,7 @@ def test_auto_flat_preview(tmp_path, factory):
 
 
 @requires_browser
+@pytest.mark.parametrize("runtime", ["revideo", "pixijs"])
 @pytest.mark.parametrize(
     "factory,reference",
     [
@@ -260,10 +283,14 @@ def test_auto_flat_preview(tmp_path, factory):
         (lever, ENGINE.parent / "examples/revideo/water.mp4"),
     ],
 )
-def test_export(tmp_path, factory, reference):
+def test_export(tmp_path, factory, reference, runtime):
     study = factory()
-    p = prepare(tmp_path, factory, reference)
+    p = prepare(tmp_path, factory, reference, runtime)
     stills = run_stage(p, "stills")
+    state = json.loads((p / stills["state"]).read_text())
+    assert state["runtime"] == runtime == stills["runtime"]
+    assert state["frames"] == stills["inspection"]
+    assert all(len(i["camera"]) == 8 and i["world"] and i["subject"] for i in state["frames"])
     assert all((p / i["mask"]).is_file() and i["visible"] for i in stills["inspection"])
     advance(p, "inspect", {study.name: "Fixture assertion: focus survives the contrast and pose checks."})
     bound = run_stage(p, "bind")
@@ -848,8 +875,32 @@ def test_follow_and_small_rotation_need_no_tracking_paint():
 
 
 @requires_browser
-def test_revideo_reuses_shots_and_rejects_changed_cache(tmp_path):
-    project = prepare(tmp_path, apple)
+def test_pixijs_and_revideo_share_projection_and_coverage(tmp_path):
+    from lib.animation_render import _paint
+
+    scene = build(transfer())
+    count = len(scene["board"]["beats"])
+    rendered = {}
+    for runtime in ("pixijs", "revideo"):
+        folder = tmp_path / runtime
+        folder.mkdir()
+        _paint(folder, [scene], 24, "stills", None, runtime=runtime)
+        rendered[runtime] = [json.loads((folder / f"{i}.json").read_text()) for i in range(count)]
+    for a, b in zip(rendered["pixijs"], rendered["revideo"], strict=True):
+        assert a["focus"] == b["focus"]
+        assert a["world"] == b["world"]
+        assert a["camera"] == b["camera"]
+        assert a["subject"] == pytest.approx(b["subject"])
+        # Compare rendered pixels as well as projected geometry. The two
+        # rasterizers differ at anti-aliased edges and subpixel seams.
+        assert dist(a["centroid"], b["centroid"]) < 2
+        assert a["fraction"] == pytest.approx(b["fraction"], abs=0.04)
+
+
+@requires_browser
+@pytest.mark.parametrize("runtime", ["revideo", "pixijs"])
+def test_reuses_shots_and_rejects_changed_cache(tmp_path, runtime):
+    project = prepare(tmp_path, apple, runtime=runtime)
     before = run_stage(project, "stills")
     assert before["cache"] == {"shots": 3, "reused": 0, "rendered_frames": 6}
     change = {"apple": {"shots": {2: {"center": [492, 268]}}}}
@@ -987,7 +1038,8 @@ def test_window_bezier_and_event_cut_are_independent_of_frame_rate():
 
 
 @requires_browser
-def test_revideo_directed_mixed_media_master(tmp_path):
+@pytest.mark.parametrize("runtime", ["revideo", "pixijs"])
+def test_directed_mixed_media_master(tmp_path, runtime):
     import subprocess
     import wave
     from examples.revideo.studies import COLORS
@@ -1033,7 +1085,7 @@ def test_revideo_directed_mixed_media_master(tmp_path):
     s.events["grid"] = dict(bpm=100, beats={"cue1": 2})
     del s.events["cues"]["cue1"]
     s.events["sounds"] = [dict(event="drop", edge="contact", asset="assets/hit.wav")]
-    drafts = s.inputs()
+    drafts = backend_inputs(s, runtime)
     p = init_project("film", title="Test", production_plan=drafts.pop("plan"), pipeline_dir=tmp_path)
     assets = p / "assets"
     assets.mkdir(exist_ok=True)

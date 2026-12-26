@@ -7,11 +7,11 @@ from pathlib import Path
 import yaml
 from PIL import ImageColor
 
-from examples.revideo.studies import STUDIES
+from examples.revideo.studies import STUDIES, backend_inputs
 from lib.checkpoint import init_project, write_checkpoint
 from lib.paths import PROJECTS_DIR
 from lib.production_plan import load_plan
-from lib.revideo_render import run_stage
+from lib.animation_render import run_stage
 from lib.visual_workflow import advance, status
 
 
@@ -45,16 +45,18 @@ def apply_reference(project, inputs, source):
     return cues
 
 
-def prepare(name, project, reference=None, *, resume=False):
+def prepare(name, project, reference=None, *, resume=False, runtime=None):
     if Path(project).name != project or project in {"", ".", ".."}:
         raise ValueError("Use a project ID")
     study = STUDIES[name]()
-    inputs = study.inputs()
+    inputs = backend_inputs(study, runtime or "revideo")
     folder = PROJECTS_DIR / project
     if resume:
         if reference:
             raise ValueError("Reference belongs to project initialization")
         plan = load_plan(folder)
+        if runtime and runtime != plan.runtime:
+            raise ValueError("Project already uses " + plan.runtime)
         current = status(folder, plan)
         if plan.version == "1.6":
             inputs["blocking"] = {name: {k: study.motion[k] for k in ("moves", "actions")}}
@@ -88,12 +90,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("study", choices=STUDIES)
     parser.add_argument("project")
+    parser.add_argument("--runtime", choices=("revideo", "pixijs"))
     parser.add_argument("--reference", help="Use a local reference video for landscape colors")
     parser.add_argument("--resume", action="store_true", help="Continue after submitting real review notes")
     args = parser.parse_args()
     print(
         json.dumps(
-            prepare(args.study, args.project, args.reference, resume=args.resume),
+            prepare(args.study, args.project, args.reference, resume=args.resume, runtime=args.runtime),
             indent=2,
             ensure_ascii=False,
         )

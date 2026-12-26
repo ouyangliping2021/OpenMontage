@@ -1,8 +1,8 @@
 # Auto animation from an empty canvas
 
-> For Auto with `runtime: revideo`, follow the [Revideo workflow](../docs/revideo.md).
-> Use it for original vector scenes driven by world-space actions and reactions.
-> Select `revideo_compose` explicitly. Its events, source binding and render commands
+> For Auto with `runtime: revideo` or `runtime: pixijs`, follow the [animation workflow](revideo.md).
+> Select `revideo_compose` or `pixijs_compose` respectively.
+> The shared events, source binding and render commands
 > replace the browser and React entry instructions below.
 
 

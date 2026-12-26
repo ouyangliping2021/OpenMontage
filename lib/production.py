@@ -123,7 +123,7 @@ def run(args):
         if args.skill:
             return {**catalog()[args.skill], "techniques": available(args.skill)}
         return {key: entry["use"] for key, entry in catalog().items()}
-    if args.command == "revideo-schema":
+    if args.command in {"revideo-schema", "pixijs-schema", "animation-schema"}:
         from lib.revideo_scene import Animation
         from lib.preproduction import contract
         from pydantic import TypeAdapter
@@ -148,8 +148,10 @@ def run(args):
     if args.command == "reference":
         from lib.reference import analyze
         return analyze(project, args.source, depth=args.depth, save=args.save)
-    if args.command == "revideo":
-        from lib.revideo_render import run_stage
+    if args.command in {"revideo", "pixijs", "animation"}:
+        if args.command != "animation" and load_plan(project).runtime != args.command:
+            raise ValueError("Use the selected project runtime or the animation command")
+        from lib.animation_render import run_stage
         return run_stage(project, args.mode, audio=args.audio, fps=args.fps,
                          profile=args.profile, supersample=args.supersample)
     if args.command == "visual":
@@ -240,7 +242,7 @@ def main():
     sub.add_parser("catalog").add_argument("--skill")
     sub.add_parser("schema")
     from lib.preproduction import DRAFTS, PHASES, REVIEWS
-    sub.add_parser("revideo-schema").add_argument(
+    sub.add_parser("animation-schema", aliases=["revideo-schema", "pixijs-schema"]).add_argument(
         "phase", choices=sorted(DRAFTS | set(REVIEWS) | {"motion", "legacy-motion", "legacy-blocking"}))
     op = sub.add_parser("contract", help="List tool operations or inspect one complete contract")
     op.add_argument("tool")
@@ -258,16 +260,16 @@ def main():
     reference.add_argument("source", help="Local video path or permitted URL")
     reference.add_argument("--depth", choices=("standard", "deep"), default="standard")
     reference.add_argument("--save", action="store_true", help="Save local analysis, respecting human gates")
-    revideo = sub.add_parser("revideo", help="Render approved local Revideo studies or exports")
-    revideo.add_argument("project")
-    revideo.add_argument("mode", choices=("stills", "bind", "preview", "master", "final"))
-    revideo.add_argument("--audio", help="Existing project-relative final mix (bind only)")
-    revideo.add_argument("--profile", choices=("h264", "prores422", "prores4444"), default="h264")
-    revideo.add_argument("--supersample", type=int, choices=(1, 2, 3), default=1)
-    revideo.add_argument("--fps", type=int, default=30)
+    animation = sub.add_parser("animation", aliases=["revideo", "pixijs"], help="Render with the selected animation backend")
+    animation.add_argument("project")
+    animation.add_argument("mode", choices=("stills", "bind", "preview", "master", "final"))
+    animation.add_argument("--audio", help="Existing project-relative final mix (bind only)")
+    animation.add_argument("--profile", choices=("h264", "prores422", "prores4444"), default="h264")
+    animation.add_argument("--supersample", type=int, choices=(1, 2, 3), default=1)
+    animation.add_argument("--fps", type=int, default=30)
     visual = sub.add_parser("visual", help="Advance an authored Auto film or capture its final frames")
     visual.add_argument("project")
-    visual.add_argument("--patch", action="store_true", help="Revise part of a sealed Revideo design and replay valid inputs")
+    visual.add_argument("--patch", action="store_true", help="Revise part of a sealed animation design and replay valid inputs")
     visual.add_argument("phase", choices=(*PHASES, "proof"))
     visual.add_argument("path", nargs="?", help="YAML or JSON input, or a project-relative video for proof")
     for action in ("block", "proof"):

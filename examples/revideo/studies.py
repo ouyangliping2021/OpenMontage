@@ -1328,6 +1328,15 @@ def transfer():
     return s
 
 
+def backend_inputs(study, runtime):
+    from lib.production_plan import ANIMATION_TOOLS
+
+    inputs = study.inputs()
+    inputs["plan"]["runtime"] = runtime
+    inputs["plan"]["steps"][-1]["tools"] = [ANIMATION_TOOLS[runtime]]
+    return inputs
+
+
 STUDIES = {study.__name__: study for study in (lever, apple, water, descent, capture, transfer)}
 
 
@@ -1335,7 +1344,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("study", choices=STUDIES)
     parser.add_argument("folder", type=Path)
+    parser.add_argument("--runtime", choices=("revideo", "pixijs"), default="revideo")
     args = parser.parse_args()
     args.folder.mkdir(parents=True, exist_ok=False)
-    for stage, payload in STUDIES[args.study]().inputs().items():
+    for stage, payload in backend_inputs(STUDIES[args.study](), args.runtime).items():
         (args.folder / f"{stage}.yaml").write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf8")
