@@ -31,6 +31,8 @@ PHASES = (*LEGACY_PHASES[:-2], "sources", "preview", "ready")
 def phases(plan):
     if plan.staged:
         from lib.preproduction import PHASES as staged_order
+        if plan.version == "1.6":
+            return tuple(p for p in staged_order if p not in {"choreography", "choreography_review"})
         return staged_order
     if plan.runtime == "revideo":
         return (*PHASES[:2], "events", *PHASES[2:])
@@ -40,6 +42,8 @@ def phases(plan):
 FILES = {"scenes": "scene_plan.json", "direction": "art_direction.json",
          "direction_review": "03_direction/review.json", "art": "04_art_design/design.json",
          "art_review": "04_art_design/review.json", "blocking": "05_layout_staging/blocking.json",
+         "choreography": "05_layout_staging/choreography.json",
+         "choreography_review": "05_layout_staging/choreography_review.json",
          "storyboard_review": "05_layout_staging/review.json"}
 
 
@@ -220,7 +224,10 @@ def director_task(project, plan):
         "instructions": ([
             "Design a visible process and its reaction before drawing. Bind steps to world objects, not camera motion.",
             "Use python -m lib.production revideo ID stills, bind, preview or master, then final as documented.",
-        ] if plan.runtime == "revideo" else []) + [
+        ] if plan.runtime == "revideo" else []) + ([
+            "Use a shared depth_range for staging in depth. Plan the route, relative motion, contact and camera "
+            "for every event in choreography. Review plan.json before submitting any blocking landmarks.",
+        ] if plan.staged and plan.version == "1.7" else []) + [
             "Read approved inputs and measured timing. Save each phase immediately. No full timeline before inspect.",
             "Stage a cause, turning point and visible result in every scene. State what changes without labels.",
             "Design original silhouettes, environment, depth, contact surfaces, camera and focus handoffs.",
@@ -457,6 +464,9 @@ def status(project, plan):
             result["guidance"] = GUIDE[phase]
         if phase in REVIEWS or phase in DRAFTS:
             result["schema"] = f"python -m lib.production revideo-schema {phase}"
+        if plan.version == "1.6" and phase == "blocking":
+            result["schema"] = "python -m lib.production revideo-schema legacy-blocking"
+            result["guidance"] = "Submit moves and actions for the approved staging."
         if phase in REVIEWS:
             result["review"] = review_request(phase, records[len(completed)-1])
             result["guidance"] = ("Inspect the listed files and record a distinct observation per evidence key "
@@ -617,7 +627,8 @@ def advance(project, phase, payload):
             if phase != "direction":
                 _require(isinstance(payload, dict), "Expected a scene map")
                 _same(payload, scenes, phase)
-            adapter = TypeAdapter(design.contract(phase))
+            schema = "legacy-blocking" if phase == "blocking" and plan.version == "1.6" else phase
+            adapter = TypeAdapter(design.contract(schema))
             payload = adapter.dump_python(adapter.validate_python(payload, strict=True))
             data[phase] = payload
         if phase in contracts:
@@ -665,9 +676,23 @@ def advance(project, phase, payload):
             previous = None
             for key, scene in scenes.items():
                 if plan.runtime == "revideo":
-                    compiled = compile_scene(key, scene, data, canvas, previous)
+                    inputs = data
+                    if "choreography" in data:
+                        routes = data["choreography"][key]
+                        event = data["events"][key]
+                        steps = [dict(s, emphasis=routes[s["id"]]["view"] or s["emphasis"]) for s in event["steps"]]
+                        inputs = dict(data, events={key: dict(event, steps=steps)})
+                    compiled = compile_scene(key, scene, inputs, canvas, previous)
                     if plan.staged:
                         design.check_angles(compiled)
+                    if "choreography" in data:
+                        report = design.verify_routes(compiled, routes)
+                        generated[f"artifacts/05_layout_staging/{key}/coverage.json"] = report
+                        if compiled["revideo"].get("depth_range"):
+                            from lib.design_sheets import space_sheet
+                            base = f"artifacts/05_layout_staging/{key}"
+                            generated[f"{base}/routes.svg"] = space_sheet(
+                                _read(_local(project, f"{base}/plan.json")), report)
                     previous = compiled
                 else:
                     compiled = _scene(key, scene, data, canvas)

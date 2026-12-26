@@ -1,9 +1,10 @@
 # 用 Revideo 制作事件驱动的二维动画
 
-这是 OpenMontage Auto 1.6 的本地制作路径。Python 负责事件和空间计算，Revideo 负责将同一份逐帧状态绘制为矢量画面，FFmpeg 编码 H.264 MP4。安装后渲染不需要外网、API 密钥或 GPU。创作者或宿主 Agent 负责把叙事意图转成事件、设计造型并检查成片。命令行不会自动调用模型，也不会替作者签署美术意见。
+这是 OpenMontage Auto 1.7 的本地制作路径。Python 负责事件和空间计算，Revideo 负责将同一份逐帧状态绘制为矢量画面，FFmpeg 编码 H.264 MP4。安装后渲染不需要外网、API 密钥或 GPU。创作者或宿主 Agent 负责把叙事意图转成事件、设计造型并检查成片。命令行不会自动调用模型，也不会替作者签署美术意见。
 
 | 静音样片 | 观察重点 |
 | --- | --- |
+| [分拣站](../examples/revideo/transfer.mp4) | 6 秒，货箱沿纵深穿过门架，转向压下开关，顶起信号旗。俯视交代路径，平视确认接触，仰视展示结果 |
 | [海上捕获](../examples/revideo/capture.mp4) | 16 秒，自动机位、仰视、俯视、挂钩接触和钢索缓冲 |
 | [回收舱](../examples/revideo/descent.mp4) | 连接点速度继承、侧向修正、制动、支腿锁定和落地扬尘 |
 | [杠杆](../examples/revideo/lever.mp4) | 两脚交替落地，小鸟走远后横梁才转动，梨随横梁升起 |
@@ -21,11 +22,11 @@ make install-dev install-revideo
 make test-revideo
 ```
 
-`make install-revideo` 用锁文件安装 npm 依赖。测试包括 TypeScript 检查、真实浏览器渲染、遮挡、重复采样一致性、四组自动取景预览、六组样片导出和交付。部署时保留 `revideo-composer/src`、`render.mjs`、锁文件与安装的依赖，使用相同的字体、浏览器与 FFmpeg 版本。在隔离的非特权环境中运行。计划文件只向浏览器传入数据，浏览器会拒绝网络请求。不要把本地 CLI 直接暴露为公共网络服务。
+`make install-revideo` 用锁文件安装 npm 依赖。测试包括 TypeScript 检查、真实浏览器渲染、遮挡、重复采样一致性、四组自动取景预览、七组样片导出和交付。部署时保留 `revideo-composer/src`、`render.mjs`、锁文件与安装的依赖，使用相同的字体、浏览器与 FFmpeg 版本。在隔离的非特权环境中运行。计划文件只向浏览器传入数据，浏览器会拒绝网络请求。不要把本地 CLI 直接暴露为公共网络服务。
 
 ## 前期设计与审看
 
-新建 Revideo 项目时省略版本即可选择 Auto 1.6。冻结的 1.5 项目保留原阶段顺序，原版的 motion 输入结构可用 `revideo-schema legacy-motion` 查询。引擎文件变动后，旧的渲染凭据可能失效，需要重新渲染。
+新建 Revideo 项目时省略版本即可选择 Auto 1.7。冻结的 1.6 项目沿用原有流程，按 `revideo-schema legacy-blocking` 提交动作。冻结的 1.5 项目保留原阶段顺序，原版的 motion 输入结构可用 `revideo-schema legacy-motion` 查询。引擎文件变动后，旧的渲染凭据可能失效，需要重新渲染。
 
 生产时每次只编写当前阶段的输入。用 `python -m lib.production status ID --brief` 读取 `visual.next`、提交命令、输入结构和审看清单。先看上一步输出，发现问题就从最早受影响的阶段返工。Agent 在本地完成审看，原计划要求的人工确认或独立评审仍然保留。
 
@@ -41,7 +42,7 @@ make test-revideo
 
 确实需要展示不同视角时，在 03 的 `treatments.<场景>.required_angles` 中填写所需角度，例如 `[low, high, level]`。仰视和俯视需要在 04 设计带纵深的主体。05 取镜头中点的实际俯仰角验收，仰视须 ≤ −5°，俯视须 ≥ 5°，其余为平视。只有焦点具有空间几何时才计入仰视和俯视。平面示意图可以用 `level`。省略此字段时由作者判断该场需要哪些视角。
 
-每次到达 `direction_review`、`art_review` 或 `storyboard_review` 时，打开 `visual.review.files`。逐场填写一份 JSON 或 YAML，对照 `visual.review.scenes` 中的键逐项写观察。导演阶段需要 narrative、art、camera、cause，原画阶段按对象 ID，分镜阶段按镜头起始秒数字符串及返回的检查项。下面是结构示意，按当前返回值填写所有键。
+每次到达 `direction_review`、`art_review`、`choreography_review` 或 `storyboard_review` 时，打开 `visual.review.files`。逐场填写一份 JSON 或 YAML，对照 `visual.review.scenes` 中的键逐项写观察。导演阶段需要 narrative、art、camera、cause，原画阶段按对象 ID，联合设计按事件 ID，分镜阶段按镜头起始秒数字符串及返回的检查项。下面是结构示意，按当前返回值填写所有键。
 
 ```yaml
 revision: "<本次 visual.review.revision>"
@@ -53,9 +54,30 @@ scenes:
     decision: "<保留这版的具体依据>"
 ```
 
-分镜按 `storyboard.svg` 中的 in、mid、out 检查入镜、镜中和出镜。相邻 out / in 可以直接对照切点两侧的画面。`shots.json` 的 `views` 记录实际镜心、倍率、滚转与俯仰，包含跟踪、混合及安全区校正。`cut_delta_px` 记录同一焦点在硬切前后的屏幕位移，横向向右、纵向向下为正。若审看清单含 `inspection_notes`，请对照 `notes.json` 说明构图和运镜判断。若含 `contact:<动作 ID>`，请结合 `scene.json` 中的 `motion_review` 检查接触后的分离或连接。
+分镜按 `storyboard.svg` 中的 in、mid、out 检查入镜、镜中和出镜。相邻 out / in 可以直接对照切点两侧的画面。`shots.json` 的 `views` 记录实际镜心、倍率、滚转、俯仰、水平转角和瞄准深度，包含跟踪、混合及安全区校正。`cut_delta_px` 记录同一焦点在硬切前后的屏幕位移，横向向右、纵向向下为正。若审看清单含 `inspection_notes`，请对照 `notes.json` 说明构图和运镜判断。若含 `contact:<动作 ID>`，请结合 `scene.json` 中的 `motion_review` 检查接触后的分离或连接。
 
-只有符合创作目标时才提交通过。返工后要重新审看。三个 `review.json` 保存在对应的编号目录下。工作流会核对当前阶段凭据、文件与 `workflow.json`。重提阶段时，手动改过的下游生成文件会保存在 `history/<旧版本>/modified/`。系统可以检查版本、证据覆盖和结构化约束，判断审美、理解叙事仍是作者的责任。
+只有符合创作目标时才提交通过。返工后要重新审看。四次审看记录 保存在对应的编号目录下。工作流会核对当前阶段凭据、文件与 `workflow.json`。重提阶段时，手动改过的下游生成文件会保存在 `history/<旧版本>/modified/`。系统可以检查版本、证据覆盖和结构化约束，判断审美、理解叙事仍是作者的责任。
+
+### 先联合设计，再求解
+
+在 `staging` 之后逐事件提交 `choreography`。用 `python -m examples.revideo.studies transfer /tmp/transfer` 导出可编辑草稿。按下文的 `myfilm` 流程逐步提交，也可用 `python -m examples.revideo.prepare transfer sorting` 开始，在每次审看后加 `--resume` 继续。首次求解前检查 `artifacts/05_layout_staging/<场景>/plan.json`。其中每条事件都关联因果、节拍、主体、参照物、位移及适用机位。
+
+```yaml
+# choreography.yaml 的一个事件片段，手动机位来自 layout.shots
+transfer:
+  feed:
+    reference: scanner
+    read: 货箱从门架后方穿过，停在横向传送带上
+    move: {depth_delta: 525}
+    expect: forward
+```
+
+- 在 `art` 为需要纵深或动态遮挡的场景设置 `depth_range: [-550, 550]`。它限制轴心深度。Z 正向指向初始观察者。实体用 `middle` 层，指定初始世界 `depth`，用带厚度的矩形或圆柱构建。平面背景和前景放在 `far` 与 `near`。镜头移动或物体交错时，实体按透视投影的面片深度遮挡。保留原平面分层的场景可省略范围。
+- `reference` 指向另一个已设计对象。发生接触时与 `relation.target` 一致。空间场景的过程与反应都要指定 `expect`。左右、上下、前后分别用 left/right、up/down、forward/back 表示相对参照物的世界轴位移。closer/farther 检查两轴心间的距离变化。turn/resize 检查主体自身的角度或尺寸变化。检查比较首尾，轨迹中间的碰撞仍需审看。
+- `depth_delta` 按动作缓动曲线改变深度。子物体继承父物体的纵深位移，脱离后保留脱离时的深度。接触检查使用两侧锚点的 XYZ，锚点在各自轴心的深度平面上。这是受约束的运动系统，没有通用刚体碰撞求解。
+- 空间场景的自动机位对过程和反应要求 `view` 或事件已有的 `emphasis`，例如 align、contact、detail。自动调度会合并过短镜头并保护接触时刻。手动机位可用 `yaw` 水平绕拍、`pitch` 俯仰，单位为度。固定镜头用 `aim_depth` 指定瞄准深度，跟拍从目标取得深度。
+- 审看 `plan.json` 和初始正视、俯视图 `space.svg`，按事件 ID 提交 `choreography_review`。此时没有编译场景。之后 `blocking` 只收 `marks`，不能重写运动。程序对每个事件采样 17 次，将求解的世界位置、镜头与实际覆盖区间写入 `coverage.json`。用 `routes.svg` 对照轴心轨迹，用分镜与实拍渲染检查遮挡。两张空间图仅在设置了 `depth_range` 时生成。
+- 如需修改动作，重新提交对应的设计阶段。审看、分镜、运动及后续凭据会随之失效。
 
 ### 核对版本
 
@@ -84,6 +106,9 @@ python -m lib.production visual orchard direction_review direction_review.yaml
 python -m examples.revideo.prepare lever orchard --resume
 # 查看对象原画后
 python -m lib.production visual orchard art_review art_review.yaml
+python -m examples.revideo.prepare lever orchard --resume
+# 核对逐事件的参照物、空间变化和机位后
+python -m lib.production visual orchard choreography_review choreography_review.yaml
 python -m examples.revideo.prepare lever orchard --resume
 # 查看分镜和镜头表后
 python -m lib.production visual orchard storyboard_review storyboard_review.yaml
@@ -171,7 +196,7 @@ python -m examples.revideo.studies capture /tmp/offshore-design
 - 可在 `events.steps[]` 写 `emphasis` 指定观众要看的内容，可选 `establish`、`approach`、`align`、`contact`、`absorb`、`settle`、`detail` 和 `follow`。将 `contact` 放在首次接触前的接近阶段。
 - 手工镜头继续使用从零开始的节拍索引。正 `pitch` 从上向下看，负值从下向上看。`distance` 是视点到瞄准点的距离，默认 1600 世界像素。`angle` 只控制画面滚转。`end_zoom` 在当前镜头内平滑推拉。`blend` 跨镜头插值，零表示直接切换。
 - 对同一焦点的平面中景硬切，默认 `match_cut: true`。横跳达到画宽 10% 或纵跳达到画高 10% 时，在主体和动作标记的可见范围内调整整镜偏移。接触后 0.45 秒内也会对齐小位移。同轴连续推拉会衔接倍率。刻意跳切时在入镜一侧写 `match_cut: false`。俯仰、滚转、震动、混合及 `keep` 镜头保留各自的调度约束。自动跟拍的镜心移动在两个轴上均不超过对应画幅 5% 时，普通跟拍会改用固定镜头展示小幅余动。
-- 普通 `contact` 和悬挂捕获前后 0.25 秒内禁止硬切。接触双方的图层与深度必须一致。通过 `blocking.actions[].relation.after` 明确后续动作。碰撞后弹开用 `release`，主体随目标运动用 `attach_subject`，目标随主体运动用 `attach_target`。持续连接时两个锚点在接触时的世界坐标误差须在 0.1 像素以内，后续保持重合至本场结束。跟随方应为没有冲突约束的运动节点。需要柔性形变的钢索用 `cable`。旧版可省略 `after`，审看时检查 `post_contact_gap_px`，它是接触后首秒内采样到的最大锚点间距。
+- 普通 `contact` 和悬挂捕获前后 0.25 秒内禁止硬切。接触双方的图层与深度必须一致。通过 `choreography.<场景>.<事件>.relation.after` 明确后续动作。碰撞后弹开用 `release`，主体随目标运动用 `attach_subject`，目标随主体运动用 `attach_target`。持续连接时两个锚点在接触时的世界坐标误差须在 0.1 像素以内，后续保持重合至本场结束。跟随方应为没有冲突约束的运动节点。需要柔性形变的钢索用 `cable`。旧版可省略 `after`，审看时检查 `post_contact_gap_px`，它是接触后首秒内采样到的最大锚点间距。
 - 纯二维插画保留平面镜头。自动调度不会从一张正面插画猜出背面。为主体、平台、支架等需要展现不同表面的节点填写 `depth`，0 为瞄准面，正向朝观众。空间节点使用 `rect` 长方体或 `cylinder` 圆柱，`thickness` 给出纵深，`offset_z` 是部件相对纵深，`taper` 为顶端相对底端的宽度比例。镜头采用透视投影，节点间遮挡仍由图层和 z 顺序控制。平面天空、云层、文字可与立体节点共存。几何体越过近裁剪面时调大距离。视角切换时核对遮挡和标记点。
 - 单个场景达到 10 秒时会检查是否始终使用同一个取景。纯标签驱动或只平移缩放独立图层的动作序列会被拦截。捕获前后 0.25 秒禁止切镜。短镜头仍可保持固定机位。若跨场景连续 10 秒的俯仰角相差不足 5°，会在 `boards.<场景>.inspect` 提醒复核。切镜本身不能充当动作证据。
 - `sway` 以秒为周期，`rise`、`drift` 为像素振幅，`roll` 为角度振幅，`phase` 为弧度。支架跟随父节点。载荷的 `suspension` 在 `contact` 节拍接管位移，以 `support` 为参照，继承接触时相对速度。`drop` 是静止下沉量，`frequency` 是阻尼振动频率（Hz），`damping` 是指数衰减率。钢索节点的 `cable` 关联左右支点和载荷，指定自然下垂量 `sag`、线宽 `width`、夹持半宽 `grip` 和纵向偏移 `offset_z`。接触前计算箭体和钢索的间隙，接触后按载荷相对支点的位置重绘曲线。
@@ -184,6 +209,7 @@ python -m examples.revideo.studies capture /tmp/offshore-design
 python -m examples.revideo.studies apple /tmp/my-design
 python -m lib.production revideo-schema events
 python -m lib.production revideo-schema art
+python -m lib.production revideo-schema choreography
 python -m lib.production revideo-schema blocking
 python -m lib.production check /tmp/my-design/plan.yaml
 ```
@@ -206,6 +232,9 @@ python -m lib.production visual myfilm art "$D/art.yaml"
 python -m lib.production visual myfilm art_review "$D/art_review.yaml"
 python -m lib.production visual myfilm layout "$D/layout.yaml"
 python -m lib.production visual myfilm staging "$D/staging.yaml"
+python -m lib.production visual myfilm choreography "$D/choreography.yaml"
+# 逐项审看本次联合设计后
+python -m lib.production visual myfilm choreography_review "$D/choreography_review.yaml"
 python -m lib.production visual myfilm blocking "$D/blocking.yaml"
 # 查看分镜、镜头表及遮挡提示
 python -m lib.production visual myfilm storyboard_review "$D/storyboard_review.yaml"
@@ -231,14 +260,14 @@ apple:
     - {id: recoil, subject: head, phase: reaction, start: 2, end: 3, after: [drop], action: 头部受力下沉}
 ```
 
-- 每个 step 在 blocking.moves 中有同名动作。after 引用的步骤必须在前面声明且先结束。可同时编排 anticipation、secondary 和 settle。每个 reaction 必须能追溯到 process。
-- process 和 reaction 都要在 blocking.actions 登记相同主体和节拍区间，提供真实色块和因果说明。旋转要求相隔足够远的两个色块。接触和分离使用[锚点关系](visual-workflow.md#plan-and-test-visible-actions)。镜头移动、透明度变化不能代替世界中的主体运动。
+- 每个 step 在 choreography 的场景下有同名条目。after 引用的步骤必须在前面声明且先结束。可同时编排 anticipation、secondary 和 settle。每个 reaction 必须能追溯到 process。
+- process 和 reaction 及有 relation 的事件都要在 blocking.<场景>.marks 下按事件 ID 提供真实色块。旋转要求相隔足够远的两个色块。接触和分离使用[锚点关系](visual-workflow.md#plan-and-test-visible-actions)。镜头移动、透明度变化不能代替世界中的主体运动。
 - staging 的 at 可使用绝对秒数或命名 cue。要跟随批准的脚本，使用 `narration: {release: {section: line_03, edge: end, offset: -0.15}}`，从 cues 移除同名项。项目会在上游 script 或 narration_script 的 sections 中查找唯一的 id 和 start_seconds/end_seconds。允许把词级实测时间直接写入 cues。系统不会从音频自动识别词义。
 - invariants 是导演审查说明。需强制执行的部分要编为父子关系、锚点、运动约束或检查点。系统不解释任意自然语言物理定律。
 
 ### 用事件规划运动
 
-先写 `events.steps`，再用 `blocking.moves` 给同名步骤提供运动参数。以[回收舱](../examples/revideo/studies.py)为例，0.8 秒解除连接，1.8 秒开始侧向修正，3.3 秒制动并展开支腿，4.05 秒锁定支腿，4.8 秒接地。最后一段保留扬尘消散的时间。可以运行 `python -m examples.revideo.prepare descent valley` 查看实际关键帧和运动报告。
+先写 `events.steps`，再用 `choreography.<场景>.<事件>.move` 给同名步骤提供运动参数。以[回收舱](../examples/revideo/studies.py)为例，0.8 秒解除连接，1.8 秒开始侧向修正，3.3 秒制动并展开支腿，4.05 秒锁定支腿，4.8 秒接地。最后一段保留扬尘消散的时间。可以运行 `python -m examples.revideo.prepare descent valley` 查看实际关键帧和运动报告。
 
 下列片段展示同一组节拍如何连接过程和反应。完整的分阶段输入可用 `python -m examples.revideo.studies descent /tmp/descent` 生成。
 
@@ -249,9 +278,9 @@ apple:
 ```
 
 ```yaml
-# blocking.descent.moves 中对应的参数
-slow: {end_velocity: [10, 50]}
-land: {end_velocity: [0, 0]}
+# 两个步骤的 move 字段，另需填写参照物、可见结果以及接触锚点
+slow: {move: {end_velocity: [10, 50]}}
+land: {move: {end_velocity: [0, 0]}}
 ```
 
 | 声明 | 执行和检查 |
@@ -273,12 +302,12 @@ land: {end_velocity: [0, 0]}
 | 数据 | 作用 |
 | --- | --- |
 | layout.placements | 世界坐标下未旋转的初始矩形，左上为原点，向右和向下为正，单位为像素 |
-| art.world、nodes | 世界尺寸与对象表。远、中、近使用 far、middle、near，层内按 z 和对象 ID 排序。跨镜头使用同一对象 |
+| art.world、nodes | 世界尺寸与对象表。远、中、近使用 far、middle、near，平面模式下层内按 z 和对象 ID 排序。跨镜头使用同一对象 |
 | parent、pivot、release | 归一化轴心。子位移按父对象局部轴计算。release 指定脱离节拍，保留脱离瞬间的变换，随后沿世界轴移动 |
 | pin、ground、limits、look_at | 移动锚点、固定半径、轴心地面下限、角度范围与朝向。arm 支持两段 IK，局部正 X 为骨段方向，超出可达范围时伸向目标 |
-| moves | 位移 delta、相对控制点 via、旋转 turn、比例 scale、透明度增量 fade。并行动作叠加，缩放相乘 |
+| move | 位移 delta、相对控制点 via、旋转 turn、比例 scale、透明度增量 fade。并行动作叠加，缩放相乘 |
 | behavior | move、walk、run、jump、fall、bounce、roll、land、recoil、settle、reveal。步态用 foot 与 stride 控制支撑期。fall 使用指定距离和时间的二次曲线 |
-| layout.shots | 省略时自动选镜。手写时从第零拍开始。center 或 target 二选一，支持 offset、zoom、end_zoom、pitch、distance、angle、blend、lag、look_ahead 和衰减 shake。blend 为零时切镜，正值为过渡秒数 |
+| layout.shots | 省略时自动选镜。手写时从第零拍开始。center 或 target 二选一，支持 offset、zoom、end_zoom、pitch、yaw、aim_depth、distance、angle、blend、lag、look_ahead 和衰减 shake。blend 为零时切镜，正值为过渡秒数 |
 | match_world 与 staging.carry | 前者跨场景校验世界姿态与原画，允许摄影机切换。后者要求前后节拍投影姿态相同 |
 | style | 背景、命名材质、描边、渐变、光照向量、阴影、圆角、固定种子的纸纹，以及默认缓动、回弹和阻尼 |
 | nodes.*.parts | 椭圆、圆角矩形、SVG 路径和文本。部件坐标相对未旋转对象左上角，椭圆、文字与矩形用自身中心定位，路径使用原生路径坐标 |

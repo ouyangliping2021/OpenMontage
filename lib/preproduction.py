@@ -1,16 +1,19 @@
 """Contracts for reviewed Revideo design. Planning never starts a browser or encodes media."""
 
+from itertools import pairwise
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
 from lib.production_plan import Contract, Name, Text
+from lib.revideo_camera import Emphasis
 from lib.revideo_scene import Animation, Hex, Movement, Pair, Rig, Shot, Style, Unit
-from lib.visual_actions import Action
+from lib.visual_actions import Action, Landmark, Relation
 
 REVIEWS = {
     "direction_review": "03_direction",
     "art_review": "04_art_design",
+    "choreography_review": "05_layout_staging",
     "storyboard_review": "05_layout_staging",
 }
 PHASES = (
@@ -23,6 +26,8 @@ PHASES = (
     "art_review",
     "layout",
     "staging",
+    "choreography",
+    "choreography_review",
     "blocking",
     "storyboard_review",
     "motion",
@@ -39,15 +44,18 @@ GUIDE = {
     "events": "Describe the cause, change, reaction and what a viewer must see at each beat. "
     "Bind event subjects to the objects you will draw. Use emphasis for motivated shot changes.",
     "sets": "Design the environment, subjects, props and supports named in the approved event plan.",
-    "art": "Draw every declared object with approved material IDs. Supply its local size and rig. "
+    "art": "Use depth_range for a shared 3D set with changing occlusion. Put solids in middle, flat art in far/near. "
+    "Draw every declared object with approved material IDs. Supply its local size and rig. "
     "Use depth and solids where the perspective must change. No camera or movement commands here.",
     "layout": "Place the approved designs at their authored sizes. Use camera from direction and "
     "supply shots here for manual coverage. Keep clear space for action. Match screen position across cuts, "
     "motivate each push and use a fixed frame for small secondary movements.",
     "staging": "Time each focus handoff and visible consequence using the approved actions and narration cues.",
-    "blocking": "Block trajectories and action landmarks using moves and actions only. "
-    "Check the in, mid and out frames, effective angles, cut displacement and post-contact gaps. "
-    "Use relation.after to distinguish a rebound from a lasting connection.",
+    "choreography": "Before rendering, bind every event ID to a move, spatial reference and visible outcome. "
+    "For depth_range, give each process and reaction an expect and a view or event emphasis for auto coverage. "
+    "Use relation.after to distinguish a rebound from a lasting connection. Check camera, cause and space together.",
+    "blocking": "Supply marks by event ID for processes, reactions and any other step with a relation. "
+    "Compare coverage and boards with the reviewed plan. Check effective angles, cut displacement and post-contact gaps.",
     "motion": "Compile the reviewed design unchanged. To revise, resubmit the earliest affected design phase.",
 }
 
@@ -90,6 +98,7 @@ class Direction(Contract):
 
 class Art(Contract):
     world: Pair
+    depth_range: Pair | None = None
     sizes: dict[Name, Pair]
     nodes: dict[Name, Rig] = Field(min_length=1, max_length=512)
     match_world: list[Name] = Field(default_factory=list)
@@ -99,12 +108,28 @@ class Art(Contract):
     margin: float = Field(default=0.05, ge=0, lt=0.5)
 
 
-class Blocking(Contract):
+class LegacyBlocking(Contract):
     moves: dict[Name, Movement]
     actions: list[Action] = Field(min_length=2)
 
 
 Note = Annotated[str, Field(min_length=4, max_length=3000)]
+
+
+class Choreography(Contract):
+    reference: Name
+    read: Note
+    move: Movement
+    expect: (
+        Literal["left", "right", "up", "down", "forward", "back", "turn", "resize", "closer", "farther"]
+        | None
+    ) = None
+    view: Emphasis | None = None
+    relation: Relation | None = None
+
+
+class Blocking(Contract):
+    marks: dict[Name, Annotated[list[Landmark], Field(min_length=1, max_length=6)]]
 
 
 class Decision(Contract):
@@ -118,7 +143,7 @@ class Review(Contract):
     scenes: dict[Name, Decision]
 
 
-DRAFTS = {"direction", "events", "sets", "art", "layout", "staging", "blocking"}
+DRAFTS = {"direction", "events", "sets", "art", "layout", "staging", "choreography", "blocking"}
 
 
 def contract(phase):
@@ -139,6 +164,8 @@ def contract(phase):
         "art": Art,
         "layout": Composition,
         "staging": Staging,
+        "choreography": dict[Name, Choreography],
+        "legacy-blocking": LegacyBlocking,
         "blocking": Blocking,
     }
     return dict[Name, models[phase]]
@@ -153,8 +180,20 @@ def review_request(phase, entry):
     dependencies = {
         "direction_review": ["artifacts/art_direction.json", "artifacts/scene_plan.json"],
         "art_review": ["artifacts/visual/sets.json"],
+        "choreography_review": [
+            "artifacts/visual/events.json",
+            "artifacts/visual/layout.json",
+            "artifacts/visual/staging.json",
+            "artifacts/04_art_design/design.json",
+        ],
         "storyboard_review": ["artifacts/visual/layout.json", "artifacts/visual/staging.json"],
     }
+    if phase == "storyboard_review":
+        dependencies[phase].extend(
+            path.removesuffix("coverage.json") + "plan.json"
+            for path in entry["generated"]
+            if path.endswith("/coverage.json")
+        )
     return {
         "revision": entry["revision"],
         "scenes": entry["review_items"],
@@ -184,6 +223,8 @@ def review_items(phase, data, results):
         return {k: ["narrative", "art", "camera", "cause"] for k in data["events"]}
     if phase == "art":
         return {k: list(art["nodes"]) for k, art in data["art"].items()}
+    if phase == "choreography":
+        return {key: list(plan) for key, plan in data[phase].items()}
     if phase == "blocking":
         items = {}
         for key, board in results.items():
@@ -202,6 +243,36 @@ def assemble(data):
     for key, blocking in data["blocking"].items():
         design = {k: v for k, v in data["art"][key].items() if k != "sizes"}
         treatment = data["direction"]["treatments"][key]
+        if "choreography" in data:
+            plan = data["choreography"][key]
+            marks = blocking["marks"]
+            steps = data["events"][key]["steps"]
+            exact(
+                marks,
+                [
+                    s["id"]
+                    for s in steps
+                    if s["phase"] in ("process", "reaction") or plan[s["id"]]["relation"]
+                ],
+                key,
+            )
+            actions = []
+            for step in steps:
+                event = step["id"]
+                route = plan[event]
+                if event in marks:
+                    actions.append(
+                        dict(
+                            subject=step["subject"],
+                            start=step["start"],
+                            end=step["end"],
+                            cause=step["action"],
+                            effect=route["read"],
+                            relation=route["relation"],
+                            landmarks=marks[event],
+                        )
+                    )
+            blocking = dict(moves={name: entry["move"] for name, entry in plan.items()}, actions=actions)
         motion[key] = Animation.model_validate(
             dict(**design, **blocking, style=treatment["style"], shots=data["layout"][key]["shots"])
         ).model_dump()
@@ -252,8 +323,8 @@ def shot_plan(scene):
 
 
 def check_design(phase, data, scenes):
-    from lib.design_sheets import art_sheet
-    from lib.revideo_scene import _order
+    from lib.design_sheets import art_sheet, space_sheet
+    from lib.revideo_scene import _order, validate_space
 
     files = {}
     if phase == "direction":
@@ -278,6 +349,7 @@ def check_design(phase, data, scenes):
             if set(angles) - {"level"} and not any(node["depth"] is not None for node in nodes.values()):
                 raise ValueError(f"{key}: required angles need spatial art. Give the focus depth")
             _order(nodes)
+            validate_space(key, art)
             style = data["direction"]["treatments"][key]["style"]
             for name, node in nodes.items():
                 if min(art["sizes"][name]) <= 0:
@@ -302,4 +374,167 @@ def check_design(phase, data, scenes):
         for key, stage in data[phase].items():
             if any(step["end"] >= len(stage["beats"]) for step in data["events"][key]["steps"]):
                 raise ValueError(f"{key}: missing event beat")
+    if phase == "choreography":
+        for key in scenes:
+            base = f"artifacts/05_layout_staging/{key}"
+            plan = joint_plan(key, data)
+            files[f"{base}/plan.json"] = plan
+            if plan["depth_range"]:
+                files[f"{base}/space.svg"] = space_sheet(plan)
     return files
+
+
+def joint_plan(key, data):
+    """Join approved inputs by stable IDs before any motion is compiled."""
+    art = data["art"][key]
+    layout = data["layout"][key]
+    beats = data["staging"][key]["beats"]
+    steps = data["events"][key]["steps"]
+    routes = data["choreography"][key]
+    exact(routes, [s["id"] for s in steps], f"{key} choreography")
+    objects = {}
+    for name, node in art["nodes"].items():
+        box = layout["placements"][name]["box"]
+        objects[name] = dict(
+            box=box,
+            pivot=node["pivot"],
+            depth=node["depth"],
+            layer=node["layer"],
+            parent=node["parent"],
+            support=data["sets"][key]["objects"][name]["support"],
+        )
+    shots = layout["shots"]
+    if shots and (
+        shots[0]["start"] != 0
+        or any(s["start"] >= len(beats) for s in shots)
+        or any(a["start"] >= b["start"] for a, b in pairwise(shots))
+    ):
+        raise ValueError(f"{key}: ordered shots must start at beat zero and fit staging")
+    for shot in shots:
+        target = shot["target"]
+        if bool(shot["center"]) == bool(target) or (target and target not in objects):
+            raise ValueError(f"{key}: choose one camera center or known target")
+        if (shot["yaw"] or shot["aim_depth"]) and not art.get("depth_range"):
+            raise ValueError(f"{key}: yaw and aim_depth require depth_range")
+        if target and shot["aim_depth"]:
+            raise ValueError(f"{key}: tracking supplies its own aim_depth")
+    events = {}
+    for step in steps:
+        name, subject = step["id"], step["subject"]
+        route = routes[name]
+        reference = route["reference"]
+        if reference not in objects or reference == subject:
+            raise ValueError(f"{key}/{name}: choose another designed object as spatial reference")
+        if route["relation"] and route["relation"]["target"] != reference:
+            raise ValueError(f"{key}/{name}: contact or separation must use its planned reference")
+        if route["view"] and (layout["shots"] or step["emphasis"] not in (None, route["view"])):
+            raise ValueError(f"{key}/{name}: view conflicts with approved camera or event emphasis")
+        if step["phase"] in ("process", "reaction"):
+            if subject not in data["sets"][key]["subjects"] or not any(
+                beat["focus"] == subject for beat in beats[step["start"] : step["end"] + 1]
+            ):
+                raise ValueError(f"{key}/{name}: stage the primary action in focus")
+            if art.get("depth_range"):
+                if not route["expect"]:
+                    raise ValueError(f"{key}/{name}: specify the expected spatial change")
+                if objects[subject]["depth"] is None or objects[reference]["depth"] is None:
+                    raise ValueError(f"{key}/{name}: use a spatial subject and reference")
+                if not (shots or route["view"] or step["emphasis"]):
+                    raise ValueError(f"{key}/{name}: specify the camera emphasis before blocking")
+        if (route["move"]["depth_delta"] or route["expect"] in ("forward", "back")) and (
+            not art.get("depth_range") or objects[subject]["depth"] is None
+        ):
+            raise ValueError(f"{key}/{name}: depth travel requires a solid and depth_range")
+        i, j = step["start"], step["end"]
+        views = [
+            s
+            for index, s in enumerate(shots)
+            if s["start"] <= j and (index + 1 == len(shots) or shots[index + 1]["start"] > i)
+        ]
+        events[name] = dict(
+            event=step,
+            route=route,
+            beats=beats[i : j + 1],
+            camera=views
+            or dict(
+                policy=layout["camera"],
+                emphasis=route["view"] or step["emphasis"],
+                intent=step["intent"],
+                focus=beats[i]["focus"],
+            ),
+        )
+    return dict(
+        world=art["world"],
+        depth_range=art.get("depth_range"),
+        objects=objects,
+        clearances=layout["clearances"],
+        continuity=data["staging"][key]["continuity"],
+        events=events,
+    )
+
+
+def verify_routes(scene, routes):
+    """Compare the solved world motion with each declared relative change."""
+    import math
+
+    from lib.revideo_scene import camera_at, world_at
+
+    beats = scene["board"]["beats"]
+
+    def xyz(pose):
+        return [pose[axis] for axis in ("x", "y", "depth")]
+
+    report = {}
+    for step in scene["events"]["steps"]:
+        name, subject = step["id"], step["subject"]
+        route = routes[name]
+        reference = route["reference"]
+        start, end = (beats[step[k]]["at"] for k in ("start", "end"))
+        samples = []
+        for i in range(17):
+            at = start + (end - start) * i / 16 if i < 16 else end
+            state = world_at(scene, at)
+
+            actor = state[subject]
+            camera = camera_at(scene, at)
+            samples.append(
+                dict(
+                    at=at,
+                    position=xyz(actor),
+                    reference=xyz(state[reference]),
+                    angle=actor["angle"],
+                    size=[actor["sx"], actor["sy"]],
+                    aim=[camera[0], camera[1], camera[7]],
+                    pitch=camera[4],
+                    yaw=camera[6],
+                    zoom=camera[2],
+                )
+            )
+        a, b = samples[0], samples[-1]
+        initial, final = [[p - q for p, q in zip(s["position"], s["reference"])] for s in (a, b)]
+        dx, dy, dz = [q - p for p, q in zip(initial, final)]
+        gap = math.hypot(*final) - math.hypot(*initial)
+        changes = dict(
+            left=-dx,
+            right=dx,
+            up=-dy,
+            down=dy,
+            forward=dz,
+            back=-dz,
+            closer=-gap,
+            farther=gap,
+            turn=abs(b["angle"] - a["angle"]),
+            resize=math.dist(a["size"], b["size"]),
+        )
+        expected = route["expect"]
+        if expected and changes[expected] <= 1e-5:
+            raise ValueError(f"{name}: expected {expected} relative to {reference}. Revise choreography")
+        report[name] = dict(
+            subject=subject,
+            reference=reference,
+            expected=expected,
+            change=changes.get(expected),
+            samples=samples,
+            shots=[s["start"] for s in scene["revideo"]["shots"] if s["at"] <= end and s["until"] > start],
+        )
+    return report

@@ -85,6 +85,18 @@ def art_sheet(art, style):
     return tostring(root, encoding="unicode")
 
 
+def _layers(rig, poses):
+    layers = []
+    for name, pose in poses.items():
+        node = rig["nodes"][name]
+        if rig.get("depth_range") and "paths" in pose:
+            for face in pose["paths"]:
+                layers.append(((1, face["order"]), node, dict(pose, paths=[face])))
+        else:
+            layers.append(((0 if node["layer"] == "far" else 2, node["z"]), node, pose))
+    return sorted(layers, key=lambda item: item[0])
+
+
 def storyboard(scene):
     from lib.revideo_scene import camera_at, sample
 
@@ -100,12 +112,11 @@ def storyboard(scene):
     for i, (at, label) in enumerate(sorted(times.items())):
         beat = next((b for b in reversed(beats) if b["at"] <= at), beats[0])
         shot = next(s for s in reversed(scene["shot_list"]) if s["at"] <= at)
-        _, _, zoom, _, pitch, _ = camera_at(scene, at)
-        title = f"{at:g}s {label}   {beat['focus']}   pitch {pitch:.1f}°   {zoom:.2f}×   {shot['framing']}"
+        _, _, zoom, _, pitch, _, yaw, _ = camera_at(scene, at)
+        title = f"{at:g}s {label}   {beat['focus']}   pitch {pitch:.1f}°   yaw {yaw:.1f}°   {zoom:.2f}×   {shot['framing']}"
         tile = cell(i, title, *scene["board"]["canvas"], rig["style"]["background"])
         poses = sample(scene, at)
-        for name, node in sorted(rig["nodes"].items(), key=lambda item: item[1]["z"]):
-            pose = poses[name]
+        for _, node, pose in _layers(rig, poses):
             obj = SubElement(tile, "g", opacity=str(pose["opacity"]))
             if "paths" in pose:
                 for path in pose["paths"]:
@@ -136,4 +147,78 @@ def storyboard(scene):
                 )
                 for part in node["parts"]:
                     draw(obj, part, node["size"], part)
+    return tostring(root, encoding="unicode")
+
+
+def space_sheet(plan, coverage=None):
+    """Orthographic staging guides. Point symbols are pivots, not collision hulls."""
+    nodes = [(k, v) for k, v in plan["objects"].items() if v["depth"] is not None]
+    w, h = plan["world"]
+    back, front = plan["depth_range"]
+    root = Element(
+        "svg",
+        xmlns="http://www.w3.org/2000/svg",
+        width="1320",
+        height=str(max(560, 90 + len(nodes) * 26)),
+        **{"font-family": "sans-serif"},
+    )
+    SubElement(root, "rect", width="100%", height="100%", fill="#122035")
+
+    def label(x, y, text, color="#E9FAFF", size=15):
+        SubElement(root, "text", x=str(x), y=str(y), fill=color, **{"font-size": str(size)}).text = text
+
+    label(
+        24,
+        34,
+        "Solved pivot paths  /  dots mark endpoints" if coverage else "Initial pivots  /  placement guides",
+        size=20,
+    )
+    actors = {item["event"]["subject"] for item in plan["events"].values()}
+    colors = ["#FFD177" if key in actors else "#86DCD6" for key, _ in nodes]
+    for i, (key, obj) in enumerate(nodes):
+        label(1050, 89 + 26 * i, f"{i + 1}   {key}   z {obj['depth']:g}", colors[i])
+    for axis, span, heading in [
+        (1, h, "Front   X / Y     ↓ down"),
+        (2, front - back, "Top   X / Z     ↓ toward viewer"),
+    ]:
+        x0 = 24 + (axis - 1) * 510
+        label(x0, 77, heading)
+        scale = min(485 / w, 425 / span)
+        y0 = 96 - (back * scale if axis == 2 else 0)
+        SubElement(
+            root, "rect", x=str(x0), y="96", width=str(w * scale), height=str(span * scale), fill="#213653"
+        )
+        for i, (_, obj) in enumerate(nodes):
+            x, y, a, b = obj["box"]
+            px = x0 + (x + a * obj["pivot"][0]) * scale
+            py = y0 + (y + b * obj["pivot"][1] if axis == 1 else obj["depth"]) * scale
+            if axis == 1:
+                SubElement(
+                    root,
+                    "rect",
+                    x=str(x0 + x * scale),
+                    y=str(y0 + y * scale),
+                    width=str(a * scale),
+                    height=str(b * scale),
+                    fill="none",
+                    stroke=colors[i],
+                    opacity=".5",
+                )
+            SubElement(root, "circle", cx=str(px), cy=str(py), r="4", fill=colors[i])
+            label(px + 7, py - 6, str(i + 1), colors[i], 13)
+        for entry in (coverage or {}).values():
+            points = [
+                (x0 + sample["position"][0] * scale, y0 + sample["position"][axis] * scale)
+                for sample in entry["samples"]
+            ]
+            SubElement(
+                root,
+                "polyline",
+                points=" ".join(f"{x},{y}" for x, y in points),
+                fill="none",
+                stroke="#FF866B",
+                **{"stroke-width": "2.5"},
+            )
+            x, y = points[-1]
+            SubElement(root, "circle", cx=str(x), cy=str(y), r="4", fill="#FF866B")
     return tostring(root, encoding="unicode")

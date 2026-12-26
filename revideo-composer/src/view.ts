@@ -33,7 +33,7 @@ type Part = {
   shadow: number;
 };
 type ObjectArt = { size: Pair; parts: Part[]; spatial?: boolean };
-type Face = { xy: Pair[]; fill: string; light: number; width: number; alpha: number };
+type Face = { xy: Pair[]; fill: string; light: number; width: number; alpha: number; order?: number };
 
 // Vector faces use the same Revideo scene, z order and focus passes as flat art.
 class Projection extends Node {
@@ -70,6 +70,7 @@ type Pose = {
   paths?: Face[];
 };
 type Setup = {
+  volume?: boolean;
   canvas: Pair;
   background: string;
   grain: number;
@@ -146,9 +147,15 @@ async function stage(setup: Setup) {
   const grain = setup.grain && paper(ctx, setup.grain);
   const groups = new Map<string, Node>();
   const paths = new Map<string, Path[]>();
+  let volume: Projection | undefined;
   const description = makeScene2D("OpenMontage", function* (view) {
+    if (setup.volume) {
+      volume = new Projection({ position: [-w / 2, -h / 2] });
+      view.add(volume);
+    }
     for (const [id, art] of Object.entries(setup.objects)) {
       if (art.spatial) {
+        if (volume) continue;
         const projection = new Projection({ position: [-w / 2, -h / 2] });
         groups.set(id, projection);
         view.add(projection);
@@ -178,6 +185,20 @@ async function stage(setup: Setup) {
 
   return async ({ poses, focus }: Sample) => {
     function apply(only?: string, omit?: string) {
+      if (volume) {
+        // All solids share one ordered face stream. Keep its ordering when
+        // omitting the focus or rendering its silhouette for inspection.
+        const faces: Face[] = [];
+        for (const [id, pose] of Object.entries(poses)) {
+          if (!pose.paths) continue;
+          volume.zIndex(pose.z);
+          if ((only && only !== id) || id === omit) continue;
+          for (const face of pose.paths) {
+            faces.push({ ...face, alpha: face.alpha * pose.opacity });
+          }
+        }
+        volume.faces = faces.sort((a, b) => a.order! - b.order!);
+      }
       for (const [id, group] of groups) {
         const p = poses[id];
         if (group instanceof Projection) {

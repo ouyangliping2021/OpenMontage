@@ -57,12 +57,16 @@ def direct(scene, world_at, world_point):
     beats = scene["board"]["beats"]
     start, end = scene["scene"]["start_seconds"], scene["scene"]["end_seconds"]
     cuts = {0: ("establish", beats[0]["focus"])}
+    depth_runs = {}
     contacts = _contacts(scene)
     approaches = set()
     pairs = {}
     for step in scene["events"]["steps"]:
         i, subject = step["start"], step["subject"]
         view = step["emphasis"]
+        if rig["moves"][step["id"]].get("depth_delta") and step["phase"] in ("process", "reaction"):
+            depth_runs[i, subject] = beats[step["end"]]["at"]
+            view = view or "align"
         node = rig["nodes"][subject]
         support = node["suspension"]
         if step["intent"] == "separate":
@@ -97,7 +101,11 @@ def direct(scene, world_at, world_point):
                 view = {"reaction": "detail", "settle": "settle"}.get(step["phase"], "follow")
         if view == "contact":
             contacts.add(step["end"])
-        if i not in cuts or view == "contact" or (step["emphasis"] and cuts[i][0] != "contact"):
+        if (
+            i not in cuts
+            or view == "contact"
+            or ((step["emphasis"] or (i, subject) in depth_runs) and cuts[i][0] != "contact")
+        ):
             cuts[i] = (view, subject)
     shots = []
     protected_times = [beats[k]["at"] for k in contacts]
@@ -123,8 +131,10 @@ def direct(scene, world_at, world_point):
         )
         if fixed_action:
             framing, reason = "action", "Show the path against a fixed background"
+        depth_end = depth_runs.get((i, name))
         if (
             shots
+            and not depth_end
             and shots[-1]["framing"] == framing
             and (last_subject == name or framing == "wide")
             and i not in pairs
@@ -146,9 +156,21 @@ def direct(scene, world_at, world_point):
             else:
                 # Maintain a fixed frame of reference during alignment and impact.
                 aim = {"center": [state["x"], state["y"] + (depth or 0) * math.tan(math.radians(pitch))]}
+                if rig.get("depth_range") and depth is not None:
+                    aim = {"center": [state["x"], state["y"]], "aim_depth": state["depth"]}
             if view == "contact":
                 aim["center"][1] += h * 0.09
                 zoom = min(zoom, 0.8 * h / max(1, state["sy"]))
+        if depth_end:
+            # A moving aim would erase depth travel. Keep the path in one fixed frame.
+            a, b = (world_at(scene, t)[name] for t in (at, depth_end))
+            aim = dict(
+                center=[(a[k] + b[k]) / 2 for k in ("x", "y")],
+                aim_depth=(a["depth"] + b["depth"]) / 2,
+                keep=[name],
+                yaw=-25 if view != "contact" else 0,
+            )
+            reason = "Keep the depth path visible against a fixed set"
         if i in pairs and all(rig["nodes"][n]["layer"] == "middle" for n in pairs[i]):
             aim["keep"] = pairs[i]
             reason = "Keep both released bodies in frame until the handoff"
@@ -292,7 +314,10 @@ def stabilize(scene, camera_at, sample):
         prior = shots[i - 1]
         if not current["match_cut"] or not _focus_at_cut(scene, current):
             continue
-        if any(s["blend"] or s["shake"] or s["keep"] or s["pitch"] or s["angle"] for s in (prior, current)):
+        if any(
+            s["blend"] or s["shake"] or s["keep"] or s["pitch"] or s["angle"] or s.get("yaw")
+            for s in (prior, current)
+        ):
             continue
         _join_zoom(prior, current)
         delta = _jump(scene, current, sample)
@@ -320,8 +345,18 @@ def coverage(scene, camera_at, sample):
         finish = cuts[i + 1]["at"] if i + 1 < len(cuts) else scene["scene"]["end_seconds"]
         views = []
         for t in (shot["at"], (shot["at"] + finish) / 2, math.nextafter(finish, -math.inf)):
-            x, y, zoom, roll, pitch, _ = camera_at(scene, t)
-            views.append({"at": t, "center": [x, y], "zoom": zoom, "roll": roll, "pitch": pitch})
+            x, y, zoom, roll, pitch, _, yaw, aim_depth = camera_at(scene, t)
+            views.append(
+                {
+                    "at": t,
+                    "center": [x, y],
+                    "zoom": zoom,
+                    "roll": roll,
+                    "pitch": pitch,
+                    "yaw": yaw,
+                    "aim_depth": aim_depth,
+                }
+            )
         delta = _jump(scene, shot, sample)
         report.append(
             dict(
@@ -341,13 +376,16 @@ def coverage(scene, camera_at, sample):
 
 def camera_model(camera, canvas):
     """Pinhole camera orbiting a fixed aim. Positive pitch looks down onto a deck."""
-    cx, cy, zoom, roll, pitch, distance = camera
+    cx, cy, zoom, roll, pitch, distance = camera[:6]
+    yaw, aim_depth = camera[6:] or (0, 0)
+    ca, sa = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
     r, p = math.radians(-roll), math.radians(pitch)
     cr, sr, cp, sp = math.cos(r), math.sin(r), math.cos(p), math.sin(p)
     w, h = canvas
 
     def project(x, y, z):
-        dx, dy = x - cx, y - cy
+        dx, dy, z = x - cx, y - cy, z - aim_depth
+        dx, z = ca * dx - sa * z, sa * dx + ca * z
         vertical = cp * dy + sp * z
         depth = cp * z - sp * dy
         if depth >= 0.97 * distance:
@@ -415,13 +453,17 @@ def _cable(node, rig, frames, at, project):
         if attached:
             slack = left["y"] + (right["y"] - left["y"]) * f + 4 * spec["sag"] * f * (1 - f)
             y += (load["y"] - slack) * min(1, t / (f - radius), (1 - t) / (1 - f - radius))
-        points.append(project(x, y, node["depth"] + spec["offset_z"]))
+        depth = left["depth"] + (right["depth"] - left["depth"]) * t
+        if attached:
+            base = left["depth"] + (right["depth"] - left["depth"]) * f
+            depth += (load["depth"] - base) * min(1, t / (f - radius), (1 - t) / (1 - f - radius))
+        points.append(project(x, y, depth + spec["offset_z"]))
     return points
 
 
 def spatial_pose(name, frames, rig, at, project):
     node, state = rig["nodes"][name], frames[name]
-    local = _local(state, project, node["depth"], node["size"])
+    local = _local(state, project, state["depth"], node["size"])
     u, v = state["pivot"]
     w, h = node["size"]
     # Homogeneous corners let landmark checks reproject the actual local UV.
@@ -435,7 +477,11 @@ def spatial_pose(name, frames, rig, at, project):
             (
                 sum(p[2] for p in points) / len(points),
                 dict(
-                    xy=[[round(x, 2), round(y, 2)] for x, y, _ in points],
+                    **(
+                        {"vertices": points}
+                        if rig.get("depth_range")
+                        else {"xy": [[round(x, 2), round(y, 2)] for x, y, _ in points]}
+                    ),
                     fill=part["fill"],
                     light=round(factor, 3),
                     width=width,
@@ -480,7 +526,10 @@ def bind_catches(scene, world_at):
             raise ValueError(f"{name}: suspension needs an in-scene contact and free load")
         at = beats[spec["contact"]]["at"]
         if any(
-            s["to"] > at and (s["intent"] or any(rig["moves"][s["id"]]["delta"]))
+            s["to"] > at
+            and (
+                s["intent"] or any(rig["moves"][s["id"]]["delta"]) or rig["moves"][s["id"]].get("depth_delta")
+            )
             for s in rig["channels"][name]
         ):
             raise ValueError(f"{name}: suspension owns travel after capture")
@@ -494,7 +543,12 @@ def bind_catches(scene, world_at):
         velocity = [(x - y) / dt for x, y in zip(offset, before)]
         if velocity[1] <= 0:
             raise ValueError(f"{name}: load must descend into the catch")
-        node["catch"] = dict(at=at, offset=offset, velocity=velocity)
+        if rig.get("depth_range"):
+            frame = world_at(scene, at)
+            depth_offset = frame[name]["depth"] - frame[spec["support"]]["depth"]
+        else:
+            depth_offset = None
+        node["catch"] = dict(at=at, offset=offset, velocity=velocity, depth_offset=depth_offset)
     for name, node in nodes.items():
         wire = node["cable"]
         if not wire:
@@ -514,6 +568,8 @@ def bind_catches(scene, world_at):
             if b["x"] <= a["x"]:
                 raise ValueError(f"{name}: inverted cable span")
             f = (c["x"] - a["x"]) / (b["x"] - a["x"])
+            if not j and abs(a["depth"] + (b["depth"] - a["depth"]) * f - c["depth"]) > 0.1:
+                raise ValueError(f"{name}: load misses cable in depth")
             gap = a["y"] + (b["y"] - a["y"]) * f + 4 * wire["sag"] * f * (1 - f) - c["y"]
             if (not j and (abs(gap) > 0.1 or not 0.01 < f < 0.99)) or (j and 0 < f < 1 and gap <= 0):
                 raise ValueError(f"{name}: load misses cable or hits before declared contact at {t:g}s")
@@ -523,6 +579,8 @@ def suspend(node, frames, state, at):
     spec, start = node["suspension"], node["catch"]
     base = frames[spec["support"]]
     t = at - start["at"]
+    if start.get("depth_offset") is not None:
+        state["depth"] = base["depth"] + start["depth_offset"]
     w = math.tau * spec["frequency"]
     d = spec["damping"]
     for k, x, v in zip(("x", "y"), start["offset"], start["velocity"]):
@@ -548,6 +606,8 @@ def validate_coverage(scene):
             {
                 (
                     round(s["pitch"]),
+                    round(s.get("yaw", 0)),
+                    round(s.get("aim_depth", 0)),
                     round(s["zoom"], 2),
                     s["target"],
                     tuple(round(x) for x in (s["center"] or [])),
@@ -579,6 +639,7 @@ def validate_coverage(scene):
             and not node["dynamic"]
             and not move["turn"]
             and not move["via"]
+            and not move.get("depth_delta")
             and not move["hop"]
             and move["behavior"] == "move"
         )

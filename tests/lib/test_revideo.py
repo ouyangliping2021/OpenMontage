@@ -7,7 +7,7 @@ from math import dist
 
 import pytest
 
-from examples.revideo.studies import apple, descent, lever, shot, water
+from examples.revideo.studies import apple, descent, lever, shot, transfer, water
 from examples.revideo.studies import capture as capture_study
 from lib.checkpoint import init_project, write_checkpoint
 from lib.export_probe import probe_output
@@ -256,6 +256,7 @@ def test_auto_flat_preview(tmp_path, factory):
         (water, None),
         (descent, None),
         (capture_study, None),
+        (transfer, None),
         (lever, ENGINE.parent / "examples/revideo/water.mp4"),
     ],
 )
@@ -759,3 +760,58 @@ def test_auto_framing_preserves_flat_landmarks_and_contact(factory):
             for name, uv in marks:
                 x, y = point(poses[name], uv)
                 assert 0 <= x < width and 0 <= y < height
+
+
+def test_depth_anchors_parent_motion_release_and_tracking():
+    study = transfer()
+    study.add(
+        "tag",
+        [285, 240, 7, 6],
+        -5,
+        "Label",
+        [dict(kind="rect", material="jade", position=[3, 3], size=[7, 6], thickness=1)],
+        depth=-302,
+        parent="parcel",
+        release=1,
+    )
+    scene = build(study)
+    assert world_at(scene, 1.1)["tag"]["depth"] == pytest.approx(-39.5)
+    assert world_at(scene, 2.6)["tag"]["depth"] == pytest.approx(223)
+    assert world_at(scene, 2.6)["tag"]["x"] == world_at(scene, 0)["tag"]["x"]
+    scene["revideo"]["shots"][0].update(target="parcel", center=None)
+    for t in (0, 0.5, 1.9):
+        camera = camera_at(scene, t)
+        state = world_at(scene, t)["parcel"]
+        assert camera[7] == state["depth"]
+        assert camera_model(camera, [960, 540])(state["x"], state["y"], state["depth"])[:2] == pytest.approx(
+            [480, 270]
+        )
+    study = transfer()
+    study.motion["nodes"]["plunger"]["depth"] += 4
+    with pytest.raises(ValueError, match="world gap"):
+        build(study)
+    study = transfer()
+    study.motion["depth_range"] = [-400, 130]
+    with pytest.raises(ValueError, match="depth_range"):
+        build(study)
+
+
+def test_visibility_splits_crossing_faces_and_ignores_authored_order():
+    from lib.revideo_space import resolve_visibility
+
+    def polygon(z, left, right):
+        vertices = [(0, 0, left), (10, 0, right), (10, 10, right), (0, 10, left)]
+        return dict(z=z, paths=[dict(vertices=vertices, width=0)])
+
+    for z in (-1, 1):
+        poses = dict(a=polygon(z, -10, 10), b=polygon(0, 0, 0))
+        resolve_visibility(poses, 100)
+        faces = sorted(
+            (part["order"], key, part["xy"]) for key, pose in poses.items() for part in pose["paths"]
+        )
+        assert len(faces) == 3
+        # Each end of a tilted face has a different visible object.
+        for x, expected in ((1, "b"), (9, "a")):
+            assert [key for _, key, xy in faces if min(p[0] for p in xy) < x < max(p[0] for p in xy)][
+                -1
+            ] == expected

@@ -215,8 +215,8 @@ def preflight_plan(plan):
     guard rechecks the actual runtime, provider, inputs and estimated price.
     """
     from tools.tool_registry import registry
-    if plan.runtime == "revideo" and not plan.staged:
-        raise ValueError("New Revideo projects require staged Auto 1.6. Omit version for new work.")
+    if plan.runtime == "revideo" and plan.version != "1.7":
+        raise ValueError("New Revideo projects require Auto 1.7. Omit version for new work.")
     if plan.code_film and not plan.directed:
         raise ValueError("New authored Auto films require plan version 1.5. Omit version for new work.")
     if not any(s.tools for s in plan.steps):

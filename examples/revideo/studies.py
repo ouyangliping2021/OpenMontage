@@ -50,6 +50,7 @@ def shot(start=0, **kw):
 class Study:
     def __init__(self, name, premise, trigger, result, invariant, beats):
         self.name = name
+        self.routes = {}
         self.plan = dict(
             mode="auto",
             method="code_only",
@@ -147,6 +148,8 @@ class Study:
         *,
         intent=None,
         during=None,
+        reference=None,
+        expect=None,
     ):
         self.events["steps"].append(
             dict(id=key, subject=subject, phase=phase, start=start, end=end, action=action, after=list(after))
@@ -155,6 +158,13 @@ class Study:
             self.events["steps"][-1]["intent"] = intent
         if during:
             self.events["steps"][-1]["during"] = during
+        self.routes[key] = dict(
+            reference=relation["target"] if relation else reference,
+            read=action,
+            move=move,
+            relation=relation,
+            expect=expect,
+        )
         self.motion["moves"][key] = move
         if marks:
             if subject not in self.sets["subjects"]:
@@ -181,6 +191,16 @@ class Study:
             palette.update(mat[k] for k in ("fill", "shade", "stroke") if mat.get(k))
         shots = self.motion.get("shots", [])
         policy = "manual" if shots else "auto"
+        routes = {
+            key: dict(route, reference=route["reference"] or self.reference)
+            for key, route in self.routes.items()
+        }
+        proofs = {(a["subject"], a["start"], a["end"]): a["landmarks"] for a in self.motion["actions"]}
+        marks = {
+            step["id"]: proofs[k]
+            for step in self.events["steps"]
+            if (k := (step["subject"], step["start"], step["end"])) in proofs
+        }
         return dict(
             plan=self.plan,
             scenes=dict(
@@ -214,7 +234,8 @@ class Study:
             art={self.name: design},
             layout={self.name: dict(self.layout, camera=policy, shots=shots)},
             staging={self.name: self.staging},
-            blocking={self.name: dict(moves=self.motion["moves"], actions=self.motion["actions"])},
+            choreography={self.name: routes},
+            blocking={self.name: dict(marks=marks)},
         )
 
 
@@ -345,6 +366,7 @@ def lever():
     )
     s.step("balance", "wing", "secondary", 2, 3, "Wing lifts", dict(turn=45))
     s.step("rest", "wing", "settle", 3, 4, "Wing folds", dict(turn=-45, behavior="settle"), after=["balance"])
+    s.reference = "pivot"
     return s
 
 
@@ -496,6 +518,7 @@ def apple():
         shot(1, target="apple", offset=[0, 110], zoom=1.12, blend=0.65, lag=0.16),
         shot(2, center=[490, 268], blend=0.65, shake=4),
     ]
+    s.reference = "tree"
     return s
 
 
@@ -627,6 +650,7 @@ def water():
         s.step(f"clear{i}", f"mist{i}", "secondary", 1, 2, "Dissolve", dict(fade=-1))
         s.step(name, name, "secondary", 2, 3, "Fall", dict(delta=[0, 252 + i % 3 * 18], behavior="fall"))
     s.motion["shots"] = [shot(), shot(1, center=[539, 246], zoom=1.06, blend=0.7), shot(3, blend=0.8)]
+    s.reference = "lake"
     return s
 
 
@@ -862,6 +886,7 @@ def descent():
         shot(center=[466, 270], keep=["carrier", "pod"]),
         shot(2, center=[504, 353], zoom=1.4, blend=2.5, keep=["pod", "deck"]),
     ]
+    s.reference = "deck"
     return s
 
 
@@ -1095,18 +1120,206 @@ def capture():
             [cause] if cause else [],
             intent=intent,
         )
+    s.reference = "ship"
     return s
+
+
+def transfer():
+    """A motorized parcel traverses two perpendicular rails and pushes a plunger."""
+    s = Study(
+        "transfer",
+        "A vermilion parcel waits behind a scanner on the sorting line.",
+        "The depth shuttle feeds the parcel onto a transverse belt that pushes the blue plunger.",
+        "The compressed switch raises the amber dispatch flag.",
+        "The parcel stays on the rails. The flag moves only once the plunger bottoms out.",
+        [
+            (0, "parcel", "Approach from behind the arch"),
+            (2.2, "parcel", "Stop at the junction"),
+            (3.6, "parcel", "Touch the switch"),
+            (4.3, "plunger", "Bottom out in the socket"),
+            (5.6, "flag", "Raise the dispatch signal"),
+        ],
+    )
+    s.sets.update(objects={}, world="A mint enamel sorting station on two perpendicular tracks")
+    s.layout.update(
+        placements={},
+        camera="Overhead route, level contact, low reveal",
+        clearances="Leave the front of the junction clear and headroom for the signal",
+    )
+    s.motion.update(
+        nodes={},
+        depth_range=[-550, 550],
+        shots=[
+            dict(
+                shot(pitch=32, yaw=-18, zoom=0.91, center=[562, 301]), purpose="Read depth and the right turn"
+            ),
+            dict(
+                shot(1, center=[562, 278], distance=5000, aim_depth=165, zoom=1.22),
+                purpose="See both surfaces through compression",
+            ),
+            dict(
+                shot(3, pitch=-14, yaw=-15, center=[568, 199], aim_depth=165, zoom=1.27),
+                purpose="Follow the flag up",
+            ),
+        ],
+    )
+    s.motion["style"].update(background="#D3EFE4", grain=0.026)
+    s.reference = "track"
+
+    def box(m, x, y, w, h, d, z=0):
+        return dict(kind="rect", material=m, position=[x, y], size=[w, h], thickness=d, offset_z=z)
+
+    s.add(
+        "track",
+        [170, 350, 650, 55],
+        0,
+        "L-shaped guide bed with yellow safety lines",
+        [
+            box("pine", 166, 25, 218, 50, 570, -212),
+            box("jade", 166, 5, 214, 8, 570, -212),
+            box("ink", 325, 28, 650, 56, 188, 165),
+            box("pine", 325, 8, 650, 16, 188, 165),
+            box("sun", 325, 21, 650, 6, 2, 260),
+            *[box("ink", x, 0, 9, 4, 566, -212) for x in (126, 206)],
+            *[box("jade", i * 31 + 15, 0, 14, 3, 166, 165) for i in range(20)],
+            *[box("pine", x, 95, 56, 84, 126, 165) for x in (59, 585)],
+        ],
+        depth=0,
+    )
+    s.add(
+        "scanner",
+        [198, 125, 276, 225],
+        1,
+        "Safety arch with three warm sensor lights",
+        [
+            *[box("pine", x, 116, 27, 218, 47) for x in (16, 260)],
+            *[box("jade", x, 111, 15, 208, 6, 25) for x in (16, 260)],
+            box("ink", 138, 18, 278, 36, 62),
+            box("jade", 138, 13, 278, 23, 62),
+            *[box("sun", x, 14, 13, 7, 3, 32) for x in (112, 138, 164)],
+        ],
+        depth=-95,
+    )
+    s.add(
+        "parcel",
+        [276, 230, 120, 120],
+        9,
+        "Red parcel with cream tape and two tracking notches",
+        [
+            box("coral", 60, 60, 120, 120, 112),
+            box("cream", 40, 60, 16, 121, 113),
+            box("clay", 60, 113, 120, 12, 113),
+            box("ink", 93, 22, 26, 12, 2, 57),
+            box("sun", 93, 22, 17, 5, 2, 59),
+        ],
+        depth=-360,
+    )
+    s.add(
+        "socket",
+        [665, 226, 105, 124],
+        3,
+        "Signal housing",
+        [
+            box("ink", 52, 62, 104, 124, 138),
+            box("pine", 52, 51, 96, 92, 140),
+            *[box("mint", 52, y, 44, 5, 2, 71) for y in (39, 54, 69)],
+        ],
+        depth=165,
+    )
+    s.add(
+        "plunger",
+        [577, 255, 34, 70],
+        4,
+        "Blue switch and retractable shaft",
+        [box("blue", 17, 35, 34, 70, 76), box("sea", 65, 35, 62, 29, 35)],
+        depth=165,
+    )
+    s.add(
+        "flag",
+        [682, 173, 70, 46],
+        5,
+        "Brass signal on a telescopic stem",
+        [
+            box("ink", 35, 115, 12, 150, 20),
+            box("gold", 35, 23, 70, 46, 35),
+            box("sun", 35, 23, 57, 30, 37),
+            box("cream", 35, 23, 36, 8, 39),
+        ],
+        depth=165,
+    )
+    mark = [(0.66, 0.5, "coral")]
+    s.step(
+        "feed",
+        "parcel",
+        "process",
+        0,
+        1,
+        "Pass under the arch onto the cross belt",
+        dict(depth_delta=525),
+        [(0.72, 0.8, "coral")],
+        reference="scanner",
+        expect="forward",
+    )
+    s.step(
+        "press",
+        "parcel",
+        "process",
+        1,
+        2,
+        "Close the gap on the blue pad",
+        dict(delta=[181, 0]),
+        mark,
+        ["feed"],
+        dict(
+            kind="contact",
+            target="plunger",
+            anchor=[1, 0.5],
+            target_anchor=[0, 0.5],
+            target_color=COLORS["blue"],
+            after="attach_target",
+        ),
+        expect="closer",
+    )
+    s.step(
+        "drive", "parcel", "secondary", 2, 3, "Advance the final stroke", dict(delta=[54, 0]), after=["press"]
+    )
+    s.step(
+        "compress",
+        "plunger",
+        "reaction",
+        2,
+        3,
+        "Slide the moving switch into the socket",
+        {},
+        [(0.72, 0.5, "blue")],
+        ["press"],
+        reference="socket",
+        expect="right",
+    )
+    s.step(
+        "signal",
+        "flag",
+        "reaction",
+        3,
+        4,
+        "Lift the amber flag clear of the socket",
+        dict(delta=[0, -103], behavior="settle"),
+        [(0.2, 0.65, "sun")],
+        ["compress"],
+        reference="socket",
+        expect="up",
+    )
+    return s
+
+
+STUDIES = {study.__name__: study for study in (lever, apple, water, descent, capture, transfer)}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("study", choices=["lever", "apple", "water", "descent", "capture"])
+    parser.add_argument("study", choices=STUDIES)
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
     args.folder.mkdir(parents=True, exist_ok=False)
-    for stage, payload in (
-        {"lever": lever, "apple": apple, "water": water, "descent": descent, "capture": capture}[args.study]()
-        .inputs()
-        .items()
-    ):
+    for stage, payload in STUDIES[args.study]().inputs().items():
         (args.folder / f"{stage}.yaml").write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf8")

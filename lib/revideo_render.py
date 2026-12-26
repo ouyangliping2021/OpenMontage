@@ -31,6 +31,7 @@ def runtime_id():
         for name in (
             "revideo_scene.py",
             "revideo_camera.py",
+            "revideo_space.py",
             "revideo_dynamics.py",
             "revideo_render.py",
             "visual_actions.py",
@@ -104,6 +105,7 @@ def _samples(file, scenes, fps, still):
         rig = scene["revideo"]
         style = rig["style"]
         setup = dict(
+            volume=bool(rig.get("depth_range")),
             canvas=scene["board"]["canvas"],
             background=style["background"],
             grain=style["grain"],

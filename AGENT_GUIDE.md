@@ -72,14 +72,19 @@ Exclude disallowed sources and do not upload local material without permission.
 ### Present Both Composition Runtimes (HARD RULE)
 
 For an original 2D MG film with moving subjects, spatial relationships or
-cause and response, offer Revideo on Auto 1.6. For an explicit Revideo request
+cause and response, offer Revideo on Auto 1.7. For an explicit Revideo request
 use [the Revideo guide](docs/revideo.md) and revideo_compose. Plan a visible
 process and reaction, then use the ordered Revideo phases, including events.
 Never pass this runtime through video_compose.
 
 For new Revideo work omit the plan version. Read visual.next and its current
-inputs before authoring each phase. Inspect the direction brief, object sheets
-and shot boards in separate passes. Write observations for the exact revision
+inputs before authoring each phase. Inspect the direction brief, object sheets,
+joint event plan and shot boards in separate passes. For scenes with depth travel,
+design the interacting solids in one depth_range. Use choreography to specify
+the reference, expected relative change, visible outcome, path, contact and
+camera emphasis for each event. Read plan.json and space.svg before blocking.
+Compare coverage.json, routes.svg and the actual shot boards with that plan.
+The two SVG maps are specific to scenes with depth_range. Write observations for the exact revision
 and every requested item. Do not prefill decisions, batch-approve phases or
 infer approval from a successful compile. On failure revise the earliest affected
 design and repeat dependent reviews. The approved storyboard supplies motion.

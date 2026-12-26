@@ -7,7 +7,7 @@ from pathlib import Path
 import yaml
 from PIL import ImageColor
 
-from examples.revideo.studies import apple, capture, descent, lever, water
+from examples.revideo.studies import STUDIES
 from lib.checkpoint import init_project, write_checkpoint
 from lib.paths import PROJECTS_DIR
 from lib.production_plan import load_plan
@@ -48,15 +48,17 @@ def apply_reference(project, inputs, source):
 def prepare(name, project, reference=None, *, resume=False):
     if Path(project).name != project or project in {"", ".", ".."}:
         raise ValueError("Use a project ID")
-    inputs = {"lever": lever, "apple": apple, "water": water, "descent": descent, "capture": capture}[
-        name
-    ]().inputs()
+    study = STUDIES[name]()
+    inputs = study.inputs()
     folder = PROJECTS_DIR / project
     if resume:
         if reference:
             raise ValueError("Reference belongs to project initialization")
-        current = status(folder, load_plan(folder))
-        if current["next"] not in {"sets", "layout", "motion"}:
+        plan = load_plan(folder)
+        current = status(folder, plan)
+        if plan.version == "1.6":
+            inputs["blocking"] = {name: {k: study.motion[k] for k in ("moves", "actions")}}
+        if current["next"] not in {"sets", "layout", "blocking", "motion"}:
             raise ValueError(f"Finish the current review first: {current['next']}")
         if json.loads((folder / "artifacts/scene_plan.json").read_text())["scenes"][0]["id"] != name:
             raise ValueError("Study does not match project")
@@ -84,7 +86,7 @@ def submit_drafts(target, inputs, current):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("study", choices=["lever", "apple", "water", "descent", "capture"])
+    parser.add_argument("study", choices=STUDIES)
     parser.add_argument("project")
     parser.add_argument("--reference", help="Use a local reference video for landscape colors")
     parser.add_argument("--resume", action="store_true", help="Continue after submitting real review notes")

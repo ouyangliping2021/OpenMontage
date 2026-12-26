@@ -52,3 +52,35 @@ test("real Revideo nodes: seek determinism, movement, occlusion and focus masks"
     await stage.close();
   }
 });
+
+test("volume masks follow face order across objects even when layer indices are fixed", async () => {
+  const stage = await openStage(process.env.CHROMIUM || "/usr/bin/chromium");
+  try {
+    const solid = { spatial: true, parts: [], size: [40, 40] };
+    await stage.setup({
+      canvas: [160, 90],
+      volume: true,
+      background: "#ddeeff",
+      grain: 0,
+      objects: { parcel: solid, panel: solid },
+    });
+    const face = (order, fill, pad = 0) => ({
+      xy: [[40-pad, 20-pad], [80+pad, 20-pad], [80+pad, 60+pad], [40-pad, 60+pad]],
+      order, fill, light: 1, width: 0, alpha: 1,
+    });
+    const frame = (front) => stage.sample({
+      focus: "parcel",
+      poses: {
+        parcel: { z: 1, opacity: 1, paths: [face(front ? 1 : 0, "#cc3311")] },
+        panel: { z: 2, opacity: 1, paths: [face(front ? 0 : 1, "#008811", 5)] },
+      },
+    });
+    const first = await frame(true);
+    assert.ok(first.fraction > 0.95);
+    const behind = await frame(false);
+    assert.equal(behind.visible, 0);
+    assert.deepEqual(await frame(true), first);
+  } finally {
+    await stage.close();
+  }
+});

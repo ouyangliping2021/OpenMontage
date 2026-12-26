@@ -105,7 +105,7 @@ class VisualDirection(Contract):
 
 
 class Plan(Contract):
-    version: Literal["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"] = "1.5"
+    version: Literal["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7"] = "1.5"
     mode: Literal["auto"] = "auto"
     level: Literal["standard", "pro"] = "standard"
     request: Text
@@ -281,12 +281,12 @@ class Plan(Contract):
     def staged_default(cls, data):
         # A saved plan always has a version. Never retrofit a new phase order on resume.
         if isinstance(data, dict) and data.get("runtime") == "revideo" and "version" not in data:
-            return {**data, "version": "1.6"}
+            return {**data, "version": "1.7"}
         return data
 
     @property
     def staged(self):
-        return self.version == "1.6" and self.runtime == "revideo"
+        return self.version in {"1.6", "1.7"} and self.runtime == "revideo"
 
     @property
     def code_film(self):
@@ -303,11 +303,11 @@ class Plan(Contract):
 
     @property
     def visual_process(self):
-        return self.version in {"1.4", "1.5", "1.6"} and self.code_film
+        return self.version in {"1.4", "1.5", "1.6", "1.7"} and self.code_film
 
     @property
     def directed(self):
-        return self.version in {"1.5", "1.6"} and self.code_film
+        return self.version in {"1.5", "1.6", "1.7"} and self.code_film
 
     @property
     def visual_stage(self):

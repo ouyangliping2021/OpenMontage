@@ -15,6 +15,7 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 
 from lib import revideo_camera as lens
+from lib.revideo_space import resolve_visibility
 from lib.artwork import Board
 from lib.production_plan import Contract, Name, Text
 from lib.revideo_dynamics import Response, compile_body, evaluate, respond
@@ -194,6 +195,7 @@ class Rig(Contract):
 class Movement(Contract):
     # Net change over this event. A quadratic control is relative to the start.
     delta: Pair = Field(default_factory=lambda: [0.0, 0.0])
+    depth_delta: float = 0
     via: Pair | None = None
     acceleration: Pair | None = None
     end_velocity: Pair | None = None
@@ -247,6 +249,8 @@ class Shot(Contract):
     start: int = Field(ge=0)
     framing: Text
     pitch: float = Field(default=0, ge=-85, le=85)
+    yaw: float = Field(default=0, ge=-180, le=180)
+    aim_depth: float = 0
     distance: float = Field(default=1600, gt=0)
     end_zoom: float | None = Field(default=None, gt=0, le=20)
     purpose: Text
@@ -265,6 +269,7 @@ class Shot(Contract):
 
 class Animation(Contract):
     world: Pair
+    depth_range: Pair | None = None
     style: Style
     nodes: dict[Name, Rig] = Field(min_length=1, max_length=512)
     moves: dict[Name, Movement]
@@ -299,12 +304,13 @@ def _ease(t, kind, style):
 def _movement(scene, name, at):
     rig = scene["revideo"]
     style = rig["style"]
-    dx = dy = angle = fade = 0
+    dx = dy = dz = angle = fade = 0
     scale = stretch = reveal = 1
     for step in rig["channels"][name]:
         move = rig["moves"][step["id"]]
         t = min(1.0, max(0.0, (at - step["from"]) / (step["to"] - step["from"])))
         u = _ease(t, move["ease"] or style["ease"], style)
+        dz += move.get("depth_delta", 0) * u
         x, y = move["delta"]
         if move["foot"]:
             # Alternate support and swing. The planted foot stays fixed on
@@ -339,7 +345,7 @@ def _movement(scene, name, at):
             reveal = t
     if scale <= 0:
         raise ValueError(f"{name}: overshoot produced a non-positive scale")
-    return dx, dy, angle, scale, stretch, fade, reveal
+    return dx, dy, angle, scale, stretch, fade, reveal, dz
 
 
 def _solve(node, state, frames, elbows, name):
@@ -384,7 +390,8 @@ def world_at(scene, at):
         node = rig["nodes"][name]
         x, y, w, h = scene["board"]["objects"][name]["box"]
         u, v = node["pivot"]
-        dx, dy, angle, scale, stretch, fade, reveal = _movement(scene, name, at)
+        dx, dy, angle, scale, stretch, fade, reveal, dz = _movement(scene, name, at)
+        depth = (node.get("depth") or 0) + dz
         if plan := node.get("dynamics"):
             dx, dy = evaluate(plan, at)[0]
         x, y = x + w * u, y + h * v
@@ -392,6 +399,8 @@ def world_at(scene, at):
         if parent:
             frozen = node.get("released")
             p = frozen if frozen and at >= frozen["at"] else frames[parent]
+            if rig.get("depth_range") and node["depth"] is not None:
+                depth += p["depth"] - (rig["nodes"][parent]["depth"] or 0)
             a, b = rig["origins"][parent]
             # Freeze the attachment transform on release; subsequent displacements
             # use world axes so gravity remains vertical.
@@ -421,6 +430,7 @@ def world_at(scene, at):
         frames[name] = dict(
             x=x + dx,
             y=y + dy,
+            depth=depth,
             angle=angle + node["angle"],
             scale=scale,
             pivot=node["pivot"],
@@ -441,6 +451,10 @@ def world_at(scene, at):
             tx, ty = _world_point(frames[link["driver"]], link["driver_anchor"])
             state["x"] += tx - x
             state["y"] += ty - y
+            state["depth"] = frames[link["driver"]]["depth"]
+        if (limits := rig.get("depth_range")) and node["depth"] is not None:
+            if not limits[0] <= frames[name]["depth"] <= limits[1]:
+                raise ValueError(f"{name}: pivot outside depth_range at {at:g}s")
     return frames
 
 
@@ -451,6 +465,7 @@ def _camera(scene, at, frames):
     shot = shots[i]
 
     def aim(s, t, states):
+        aim_depth = s.get("aim_depth", 0)
         if s["target"]:
             follow = min(
                 scene["scene"]["end_seconds"],
@@ -460,7 +475,11 @@ def _camera(scene, at, frames):
             w, h = scene["board"]["canvas"]
             node = rig["nodes"][s["target"]]
             if node.get("depth") is not None:
-                x, y = subject["x"], subject["y"] + node["depth"] * math.tan(math.radians(s["pitch"]))
+                x, y = subject["x"], subject["y"]
+                if rig.get("depth_range"):
+                    aim_depth = subject["depth"]
+                else:
+                    y += node["depth"] * math.tan(math.radians(s["pitch"]))
             else:
                 depth = {"near": rig["near"], "middle": 1, "far": rig["far"]}[node["layer"]]
                 if not depth:
@@ -481,6 +500,8 @@ def _camera(scene, at, frames):
             s["angle"],
             s.get("pitch", 0),
             s.get("distance", 1600),
+            s.get("yaw", 0),
+            aim_depth,
         )
 
     end = aim(shot, at, frames)
@@ -506,7 +527,7 @@ def _protect(scene, frames, at, camera, *, shot=None, samples=None):
         shot = next(s for s in reversed(rig["shots"]) if s["at"] <= at)
     if not shot.get("keep"):
         return camera
-    x, y, zoom, angle, pitch, distance = camera
+    x, y, zoom, angle, pitch, distance, yaw, aim_depth = camera
     corners = []
     states = samples or [(at, frames, shot["keep"])]
     for t, poses, protected in states:
@@ -527,7 +548,7 @@ def _protect(scene, frames, at, camera, *, shot=None, samples=None):
     ]
     cx, cy = _rotate(*corrected, angle)
     canvas = scene["board"]["canvas"]
-    project = lens.camera_model((cx, cy, 1, angle, pitch, distance), canvas)
+    project = lens.camera_model((cx, cy, 1, angle, pitch, distance, yaw, aim_depth), canvas)
     for t, poses, protected in states:
         for name in protected:
             if rig["nodes"][name].get("depth") is None:
@@ -537,7 +558,7 @@ def _protect(scene, frames, at, camera, *, shot=None, samples=None):
                 radius = max(abs(box[i] - size / 2), abs(box[i] + box[i + 2] - size / 2))
                 if radius:
                     zoom = min(zoom, safe[i] / radius)
-    return cx, cy, zoom, angle, pitch, distance
+    return cx, cy, zoom, angle, pitch, distance, yaw, aim_depth
 
 
 def camera_at(scene, at):
@@ -628,7 +649,7 @@ def sample(scene, at):
     frames = world_at(scene, at)
     _check_supports(rig, frames, at)
     camera = _protect(scene, frames, at, _camera(scene, at, frames))
-    cx, cy, zoom, angle, _pitch, distance = camera
+    cx, cy, zoom, angle, _pitch, distance = camera[:6]
     project = lens.camera_model(camera, scene["board"]["canvas"])
     w, h = scene["board"]["canvas"]
     result = {}
@@ -654,6 +675,8 @@ def sample(scene, at):
             z=node["z"],
             reveal=state["reveal"],
         )
+    if rig.get("depth_range"):
+        resolve_visibility(result, distance)
     shot = next(s for s in reversed(rig["shots"]) if s["at"] <= at)
     for n in shot.get("keep", []):
         if "paths" in result[n]:
@@ -676,6 +699,18 @@ def _bounds(pose, canvas):
     if not pose["opacity"] or min(xs) >= canvas[0] or min(ys) >= canvas[1] or max(xs) <= 0 or max(ys) <= 0:
         return None
     return [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
+
+
+def validate_space(key, rig):
+    nodes = rig["nodes"]
+    if limits := rig.get("depth_range"):
+        if limits[0] >= limits[1] or not any(n["depth"] is not None for n in nodes.values()):
+            raise ValueError(f"{key}: depth_range needs increasing bounds and spatial geometry")
+        for name, node in nodes.items():
+            if (node["depth"] is None) == (node["layer"] == "middle"):
+                raise ValueError(f"{name}: use middle for solids, near or far for flat overlays")
+            if node["depth"] is not None and not limits[0] <= node["depth"] <= limits[1]:
+                raise ValueError(f"{name}: initial pivot outside depth_range")
 
 
 def _order(nodes):
@@ -761,7 +796,11 @@ def _bind_contacts(rig, beats):
         if relation["kind"] != "contact":
             continue
         a, b = nodes[name], nodes[target]
-        if a["layer"] != b["layer"] or a["depth"] != b["depth"]:
+        if (
+            a["layer"] != b["layer"]
+            or (a["depth"] is None) != (b["depth"] is None)
+            or (not rig.get("depth_range") and a["depth"] != b["depth"])
+        ):
             raise ValueError(f"{name}: contact needs the same depth plane")
         if relation.get("after") not in {"attach_subject", "attach_target"}:
             continue
@@ -781,10 +820,16 @@ def _bind_contacts(rig, beats):
 
 
 def _contact_gap(scene, name, relation, at):
-    frame = world_at(scene, at)
+    return _anchor_distance(world_at(scene, at), name, relation)
+
+
+def _anchor_distance(frame, name, relation):
     return math.dist(
-        _world_point(frame[name], relation["anchor"]),
-        _world_point(frame[relation["target"]], relation["target_anchor"]),
+        (*_world_point(frame[name], relation["anchor"]), frame[name]["depth"]),
+        (
+            *_world_point(frame[relation["target"]], relation["target_anchor"]),
+            frame[relation["target"]]["depth"],
+        ),
     )
 
 
@@ -819,6 +864,7 @@ def compile_scene(key, scene, data, canvas, previous):
     ):
         raise ValueError(f"{key}: initial object center outside world")
     _bind_contacts(rig, beats)
+    validate_space(key, rig)
     rig["order"] = _order(nodes)
     _build_art(rig, layout["placements"])
     rig["channels"] = {n: [] for n in nodes}
@@ -832,6 +878,8 @@ def compile_scene(key, scene, data, canvas, previous):
         if step["phase"] in {"process", "reaction"} and (n, i, j) not in proofs:
             raise ValueError(f"{key}/{step['id']}: missing subject motion proof")
         move = rig["moves"][step["id"]]
+        if move.get("depth_delta") and (not rig.get("depth_range") or nodes[n]["depth"] is None):
+            raise ValueError(f"{n}: depth travel requires a solid and depth_range")
         if not step["intent"] and (move["acceleration"] is not None or move["end_velocity"] is not None):
             raise ValueError(f"{n}: declare the event intent before planning acceleration")
         if step["intent"] in {"separate", "touchdown"}:
@@ -920,6 +968,10 @@ def compile_scene(key, scene, data, canvas, previous):
             raise ValueError(f"{key}: ordered shots must start at beat zero")
         if bool(s["center"]) == bool(s["target"]) or s["target"] and s["target"] not in nodes:
             raise ValueError(f"{key}: choose one camera center or known target")
+        if (s.get("yaw") or s.get("aim_depth")) and not rig.get("depth_range"):
+            raise ValueError(f"{key}: yaw and aim_depth require depth_range")
+        if s["target"] and s.get("aim_depth"):
+            raise ValueError(f"{key}: tracking supplies its own aim_depth")
         if any(n not in nodes or nodes[n]["layer"] != "middle" for n in s["keep"]):
             raise ValueError(f"{key}: keep requires known middle-plane subjects")
         s["at"] = beats[s["start"]]["at"] if index else scene["start_seconds"]
@@ -935,11 +987,12 @@ def compile_scene(key, scene, data, canvas, previous):
         if automatic and shot["target"] and not shot["end_zoom"] and not shot["keep"]:
             # Let small recoil or sway play against a stable set.
             a, b = shot["at"], math.nextafter(shot["until"], -math.inf)
-            path = [camera_at(compiled, a + (b - a) * k / 16)[:2] for k in range(16)] + [
-                camera_at(compiled, b)[:2]
-            ]
-            axes = list(zip(*path))
-            if all((max(v) - min(v)) * shot["zoom"] <= size * 0.05 for v, size in zip(axes, canvas)):
+            path = [camera_at(compiled, a + (b - a) * k / 16) for k in range(16)] + [camera_at(compiled, b)]
+            axes = list(zip(*path))[:2]
+            if all(v[7] == path[0][7] for v in path) and all(
+                (max(v) - min(v)) * shot["zoom"] <= size * 0.05 for v, size in zip(axes, canvas)
+            ):
+                shot["aim_depth"] = path[0][7]
                 shot.update(target=None, lag=0, center=[(min(v) + max(v)) / 2 for v in axes], offset=[0, 0])
         _lock_composition(compiled, shot, following)
     _bind_supports(compiled)
@@ -950,7 +1003,7 @@ def compile_scene(key, scene, data, canvas, previous):
             continue
         n = step["subject"]
         a, b = (world_at(compiled, beats[step[k]]["at"])[n] for k in ("start", "end"))
-        if all(math.isclose(a[k], b[k], abs_tol=1e-5) for k in ("x", "y", "angle", "sx", "sy")):
+        if all(math.isclose(a[k], b[k], abs_tol=1e-5) for k in ("x", "y", "depth", "angle", "sx", "sy")):
             raise ValueError(f"{key}/{n}: camera or opacity alone cannot prove an action")
     for name in rig["match_world"]:
         if not previous or name not in previous["revideo"]["nodes"] or name not in nodes:
@@ -965,7 +1018,7 @@ def compile_scene(key, scene, data, canvas, previous):
                 for field, value in before.items()
             )
             or previous["revideo"]["nodes"][name]["parts"] != nodes[name]["parts"]
-            or previous["revideo"]["nodes"][name].get("depth") != nodes[name]["depth"]
+            or (previous["revideo"]["nodes"][name].get("depth") is None) != (nodes[name]["depth"] is None)
         ):
             raise ValueError(f"{name}: world pose or art changed across camera cut")
     poses = [sample(compiled, b["at"]) for b in beats]
@@ -1026,7 +1079,7 @@ def review_motion(scene):
         start, end = beats[i]["at"], beats[j]["at"]
         times = [start + (end - start) * k / 16 for k in range(16)] + [end]
         states = [world_at(scene, t) for t in times]
-        path = [(frame[name]["x"], frame[name]["y"]) for frame in states]
+        path = [(frame[name]["x"], frame[name]["y"], frame[name]["depth"]) for frame in states]
         distances = [math.dist(a, b) for a, b in itertools.pairwise(path)]
         entry = dict(
             step=step["id"],
@@ -1084,13 +1137,7 @@ def review_motion(scene):
             if rig["nodes"][target]["layer"] != rig["nodes"][name]["layer"]:
                 raise ValueError(f"{name}: contact needs the same depth plane")
 
-            def gap(frame, name=name, relation=relation, target=target):
-                return math.dist(
-                    _world_point(frame[name], relation["anchor"]),
-                    _world_point(frame[target], relation["target_anchor"]),
-                )
-
-            gaps = [gap(frame) for frame in states]
+            gaps = [_anchor_distance(frame, name, relation) for frame in states]
             if kind == "separate":
                 if gaps[0] > 2 or gaps[-1] < 4 or any(a > b + 0.1 for a, b in itertools.pairwise(gaps)):
                     raise ValueError(f"{name}: separation must open from a shared anchor")
@@ -1102,7 +1149,7 @@ def review_motion(scene):
                     t = end + (finish - end) * k / 16
                     frame = world_at(scene, t)
                     _check_supports(rig, frame, t)
-                    if gap(frame) > 0.1:
+                    if _anchor_distance(frame, name, relation) > 0.1:
                         raise ValueError(f"{name}: contact slides after touchdown at {t:g}s")
         report.append(entry)
     return report

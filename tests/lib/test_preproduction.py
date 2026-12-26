@@ -7,7 +7,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from examples.revideo.studies import apple, capture, lever, shot, water
+from examples.revideo.studies import apple, capture, lever, shot, transfer, water
 from lib.artifact_audit import audit
 from lib.checkpoint import init_project, write_checkpoint
 from lib.file_digest import fingerprint
@@ -36,13 +36,14 @@ def until(project, drafts, stop):
     return current
 
 
-def test_three_gates_bind_real_revisions(tmp_path):
+def test_four_gates_bind_real_revisions(tmp_path):
     project, inputs = start(tmp_path, water)
     root = project / "artifacts"
-    assert load_plan(project).version == "1.6"
+    assert load_plan(project).version == "1.7"
     for gate, following in [
         ("direction_review", "sets"),
         ("art_review", "layout"),
+        ("choreography_review", "blocking"),
         ("storyboard_review", "motion"),
     ]:
         current = until(project, inputs, gate)
@@ -218,7 +219,7 @@ def test_two_scenes_need_separate_decisions_and_geometry(tmp_path):
     first["scenes"]["scenes"].append(dict(second["scenes"]["scenes"][0], start_seconds=6, end_seconds=12))
     first["direction"]["treatments"].update(second["direction"]["treatments"])
     first["direction"]["palette"] += second["direction"]["palette"]
-    for phase in ("events", "sets", "art", "layout", "staging", "blocking"):
+    for phase in ("events", "sets", "art", "layout", "staging", "choreography", "blocking"):
         first[phase].update(second[phase])
     event = first["events"]["water"]
     event["cues"] = {k: t + 6 for k, t in event["cues"].items()}
@@ -253,5 +254,78 @@ def test_mixed_timeline_is_detectable_even_without_a_database(tmp_path):
 def test_old_plans_retain_their_order_but_new_films_cannot_skip_reviews():
     v15 = Plan.model_validate(dict(lever().plan, version="1.5"))
     assert "art_review" not in phases(v15)
-    with pytest.raises(ValueError, match="1.6"):
+    with pytest.raises(ValueError, match="1.7"):
         preflight_plan(v15)
+
+
+def test_joint_design_precedes_solving_and_owns_the_motion(tmp_path, monkeypatch):
+    project, drafts = start(tmp_path, transfer)
+    root = project / "artifacts/05_layout_staging/transfer"
+    with monkeypatch.context() as m:
+        m.setattr("lib.revideo_scene.compile_scene", lambda *a: pytest.fail("premature compilation"))
+        until(project, drafts, "choreography")
+        feed = drafts["choreography"]["transfer"]["feed"]
+        for field, bad, error in [
+            ("reference", "parcel", "another designed object"),
+            ("expect", None, "expected spatial change"),
+            ("view", "align", "conflicts"),
+        ]:
+            old = feed.get(field)
+            feed[field] = bad
+            with pytest.raises(ValueError, match=error):
+                advance(project, "choreography", drafts["choreography"])
+            feed[field] = old
+        assert not root.exists()
+        review = advance(project, "choreography", drafts["choreography"])
+        assert review["next"] == "choreography_review"
+        assert not (root / "scene.json").exists()
+        assert ElementTree.parse(root / "space.svg").getroot().tag.endswith("svg")
+        entry = json.loads((root / "plan.json").read_text())["events"]["feed"]
+        assert entry["camera"][0]["yaw"] and entry["route"]["reference"] == "scanner"
+        assert [b["at"] for b in entry["beats"]] == [0, 2.2]
+        advance(project, "choreography_review", review_fixture(review))
+        with pytest.raises(ValueError, match="Extra inputs"):
+            advance(project, "blocking", {"transfer": dict(drafts["blocking"]["transfer"], moves={})})
+    submit_fixture(project, drafts)
+    report = json.loads((root / "coverage.json").read_text())
+    assert report["feed"]["change"] == 525 and len(report["feed"]["samples"]) == 17
+    assert report["compress"]["change"] == 54
+    assert (root / "routes.svg").is_file()
+    feed["expect"] = "back"
+    current = advance(project, "choreography", drafts["choreography"])
+    assert not (root / "coverage.json").exists()
+    assert not (project / "artifacts/scenes/transfer.json").exists()
+    with pytest.raises(ValueError, match="stale review"):
+        advance(project, "choreography_review", review_fixture(review))
+    advance(project, "choreography_review", review_fixture(current))
+    with pytest.raises(ValueError, match="expected back relative to scanner"):
+        advance(project, "blocking", drafts["blocking"])
+    assert not (root / "scene.json").exists()
+
+
+def test_auto_joint_view_reaches_the_spatial_camera(tmp_path):
+    project, drafts = start(tmp_path, transfer)
+    drafts["layout"]["transfer"].update(camera="auto", shots=[])
+    drafts["direction"]["treatments"]["transfer"]["camera"] = "auto"
+    until(project, drafts, "choreography")
+    with pytest.raises(ValueError, match="camera emphasis"):
+        advance(project, "choreography", drafts["choreography"])
+    for key, view in {"feed": "align", "press": "contact", "compress": "detail", "signal": "settle"}.items():
+        drafts["choreography"]["transfer"][key]["view"] = view
+    submit_fixture(project, drafts)
+    scene = json.loads((project / "artifacts/scenes/transfer.json").read_text())
+    first = scene["revideo"]["shots"][0]
+    assert first["yaw"] and first["pitch"] > 5 and first["target"] is None
+    assert scene["events"]["steps"][0]["emphasis"] == "align"
+
+
+def test_frozen_16_keeps_original_blocking_contract():
+    from lib.preproduction import contract
+    from pydantic import TypeAdapter
+
+    study = apple()
+    plan = Plan.model_validate(dict(study.plan, version="1.6"))
+    assert "choreography" not in phases(plan) and "storyboard_review" in phases(plan)
+    TypeAdapter(contract("legacy-blocking")).validate_python(
+        {"apple": {k: study.motion[k] for k in ("moves", "actions")}}
+    )

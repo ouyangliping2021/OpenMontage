@@ -128,7 +128,7 @@ def run(args):
         from lib.preproduction import contract
         from pydantic import TypeAdapter
         if args.phase == "motion":
-            return {"type": "null", "description": "Auto 1.6 generates motion from reviewed design."}
+            return {"type": "null", "description": "Auto generates motion from reviewed design."}
         if args.phase == "legacy-motion":
             return Animation.model_json_schema()
         return TypeAdapter(contract(args.phase)).json_schema()
@@ -238,7 +238,7 @@ def main():
     sub.add_parser("schema")
     from lib.preproduction import DRAFTS, PHASES, REVIEWS
     sub.add_parser("revideo-schema").add_argument(
-        "phase", choices=sorted(DRAFTS | set(REVIEWS) | {"motion", "legacy-motion"}))
+        "phase", choices=sorted(DRAFTS | set(REVIEWS) | {"motion", "legacy-motion", "legacy-blocking"}))
     op = sub.add_parser("contract", help="List tool operations or inspect one complete contract")
     op.add_argument("tool")
     op.add_argument("operation", nargs="?")
