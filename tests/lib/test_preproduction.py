@@ -306,7 +306,7 @@ def test_joint_design_precedes_solving_and_owns_the_motion(tmp_path, monkeypatch
 def test_auto_joint_view_reaches_the_spatial_camera(tmp_path):
     project, drafts = start(tmp_path, transfer)
     drafts["layout"]["transfer"].update(camera="auto", shots=[])
-    drafts["direction"]["treatments"]["transfer"]["camera"] = "auto"
+    drafts["direction"]["treatments"]["transfer"].update(camera="auto", required_angles=["high", "level"])
     until(project, drafts, "choreography")
     with pytest.raises(ValueError, match="camera emphasis"):
         advance(project, "choreography", drafts["choreography"])
@@ -329,3 +329,15 @@ def test_frozen_16_keeps_original_blocking_contract():
     TypeAdapter(contract("legacy-blocking")).validate_python(
         {"apple": {k: study.motion[k] for k in ("moves", "actions")}}
     )
+
+
+def test_spatial_art_study_includes_overhanging_parts():
+    from lib.design_sheets import _solid_study
+    from lib.preproduction import Art
+
+    study = transfer()
+    art = Art.model_validate(study.inputs()["art"]["transfer"]).model_dump()
+    size = art["sizes"]["plunger"]
+    pose = _solid_study(art["nodes"]["plunger"], size, study.motion["style"]["materials"])
+    assert pose["box"][2] > size[0] * 2
+    assert {p["fill"] for p in pose["paths"]} == {"#1D66BA", "#3499C7"}

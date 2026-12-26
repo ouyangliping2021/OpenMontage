@@ -51,6 +51,8 @@ class Study:
     def __init__(self, name, premise, trigger, result, invariant, beats):
         self.name = name
         self.routes = {}
+        self.shape_language = "Round organic forms with cut edges"
+        self.required_angles = []
         self.plan = dict(
             mode="auto",
             method="code_only",
@@ -223,9 +225,10 @@ class Study:
                         narrative=self.layout["camera"] + ". " + self.events["trigger"],
                         camera=policy,
                         style=style,
+                        required_angles=self.required_angles,
                     )
                 },
-                shape_language="Round organic forms with cut edges",
+                shape_language=self.shape_language,
                 materials="Grained paper, enamel and brass",
                 lighting="Honey sunlight from the upper right",
             ),
@@ -1141,6 +1144,8 @@ def transfer():
         ],
     )
     s.sets.update(objects={}, world="A mint enamel sorting station on two perpendicular tracks")
+    s.shape_language = "Boxy silhouettes, parallel rail lines and contrasting inset panels"
+    s.required_angles = ["high", "level", "low"]
     s.layout.update(
         placements={},
         camera="Overhead route, level contact, low reveal",
@@ -1151,14 +1156,18 @@ def transfer():
         depth_range=[-550, 550],
         shots=[
             dict(
-                shot(pitch=32, yaw=-18, zoom=0.91, center=[562, 301]), purpose="Read depth and the right turn"
+                shot(pitch=32, yaw=-18, zoom=0.91, center=[562, 301]),
+                framing="High three-quarter view down both rails",
+                purpose="Read depth and the right turn",
             ),
             dict(
                 shot(1, center=[562, 278], distance=5000, aim_depth=165, zoom=1.22),
+                framing="Level side view of the cross belt",
                 purpose="See both surfaces through compression",
             ),
             dict(
                 shot(3, pitch=-14, yaw=-15, center=[568, 199], aim_depth=165, zoom=1.27),
+                framing="Low angle on the signal housing",
                 purpose="Follow the flag up",
             ),
         ],

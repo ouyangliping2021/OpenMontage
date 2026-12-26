@@ -343,6 +343,8 @@ def check_design(phase, data, scenes):
     if phase == "art":
         for key, art in data[phase].items():
             nodes = art["nodes"]
+            if min(art["world"]) <= 0:
+                raise ValueError(f"{key}: expected positive world dimensions")
             exact(nodes, data["sets"][key]["objects"], f"{key} art")
             exact(art["sizes"], nodes, f"{key} sizes")
             angles = data["direction"]["treatments"][key].get("required_angles", [])

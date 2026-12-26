@@ -1,4 +1,4 @@
-"""Visibility of projected convex solids in a shared, right-handed camera space.
+"""Visibility of projected convex solids in a shared camera space.
 
 Reciprocal eye distance is affine in screen x,y on a plane. Split polygons
 crossing a partition before painting back to front, including translucent faces.

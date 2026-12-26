@@ -75,10 +75,65 @@ def draw(group, part, size, material):
         )
 
 
+def _draw_face(obj, path):
+    line = path["width"]
+    fill = path["fill"]
+    rgb = [min(255, int(int(fill[j : j + 2], 16) * path["light"] + 0.5)) for j in (1, 3, 5)]
+    color = "#" + bytes(rgb).hex() + fill[7:]
+    SubElement(
+        obj,
+        "polyline" if line else "polygon",
+        points=" ".join(f"{x},{y}" for x, y in path["xy"]),
+        fill="none" if line else color,
+        stroke=color,
+        opacity=str(path["alpha"]),
+        **{
+            "stroke-width": str(line or 0.65),
+            "stroke-linejoin": "round",
+            "stroke-linecap": "round",
+        },
+    )
+
+
+def _solid_study(node, size, materials):
+    """Fit the actual projected art, including overhangs beyond the rig's placement box."""
+    from lib.revideo_camera import camera_model, spatial_pose
+    from lib.revideo_space import resolve_visibility
+
+    w, h = size
+    parts = [
+        dict(part, size=part["size"] or size, fill=materials[part["material"]]["fill"])
+        for part in node["parts"]
+    ]
+    extent = max(
+        sum(map(abs, p["position"]))
+        + abs(p["offset_z"])
+        + (sum(p["size"]) + p["thickness"]) * max(1, p["taper"])
+        for p in parts
+    )
+    distance = 4 * (extent + w + h)
+    project = camera_model((w / 2, h / 2, 1, 0, 24, distance, -24, 0), size)
+    # Parts are still in top-left artwork coordinates. No animation or rig is evaluated.
+    rig = dict(nodes={"art": dict(parts=parts, size=size, z=0, cable=None)}, depth_range=True)
+    state = dict(x=0, y=0, depth=0, pivot=[0, 0], sx=w, sy=h, angle=0, scale=1, opacity=1)
+    pose = spatial_pose("art", {"art": state}, rig, 0, project)
+    resolve_visibility({"art": pose}, distance)
+    return pose
+
+
 def art_sheet(art, style):
     root, cell = sheet(len(art["nodes"]), 4, 260, 144)
     for i, (name, node) in enumerate(art["nodes"].items()):
         size = art["sizes"][name]
+        if art.get("depth_range") and node["depth"] is not None and not node["cable"]:
+            pose = _solid_study(node, size, style["materials"])
+            x, y, w, h = pose["box"]
+            pad = max(w, h) * 0.045
+            tile = cell(i, f"{name}  /  z {node['depth']:g}", w + 2 * pad, h + 2 * pad, style["background"])
+            group = SubElement(tile, "g", transform=f"translate({pad - x} {pad - y})")
+            for face in pose["paths"]:
+                _draw_face(group, face)
+            continue
         tile = cell(i, f"{name}  /  {node['layer']}", *size, style["background"])
         for part in node["parts"]:
             draw(tile, part, size, style["materials"][part["material"]])
@@ -120,23 +175,7 @@ def storyboard(scene):
             obj = SubElement(tile, "g", opacity=str(pose["opacity"]))
             if "paths" in pose:
                 for path in pose["paths"]:
-                    line = path["width"]
-                    fill = path["fill"]
-                    rgb = [min(255, int(int(fill[j : j + 2], 16) * path["light"] + 0.5)) for j in (1, 3, 5)]
-                    color = "#" + bytes(rgb).hex() + fill[7:]
-                    SubElement(
-                        obj,
-                        "polyline" if line else "polygon",
-                        points=" ".join(f"{x},{y}" for x, y in path["xy"]),
-                        fill="none" if line else color,
-                        stroke=color,
-                        opacity=str(path["alpha"]),
-                        **{
-                            "stroke-width": str(line or 0.65),
-                            "stroke-linejoin": "round",
-                            "stroke-linecap": "round",
-                        },
-                    )
+                    _draw_face(obj, path)
             else:
                 x, y, w, h = pose["box"]
                 u, v = pose["pivot"]
@@ -188,6 +227,7 @@ def space_sheet(plan, coverage=None):
         SubElement(
             root, "rect", x=str(x0), y="96", width=str(w * scale), height=str(span * scale), fill="#213653"
         )
+        labels = []
         for i, (_, obj) in enumerate(nodes):
             x, y, a, b = obj["box"]
             px = x0 + (x + a * obj["pivot"][0]) * scale
@@ -205,7 +245,12 @@ def space_sheet(plan, coverage=None):
                     opacity=".5",
                 )
             SubElement(root, "circle", cx=str(px), cy=str(py), r="4", fill=colors[i])
-            label(px + 7, py - 6, str(i + 1), colors[i], 13)
+            # A vertical stack often projects onto a single point in the top view.
+            lx, ly = px + 7, py - 6
+            while any(abs(lx - a) < 28 and abs(ly - b) < 16 for a, b in labels):
+                ly += 18
+            labels.append((lx, ly))
+            label(lx, ly, str(i + 1), colors[i], 13)
         for entry in (coverage or {}).values():
             points = [
                 (x0 + sample["position"][0] * scale, y0 + sample["position"][axis] * scale)
