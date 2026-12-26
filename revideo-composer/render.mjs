@@ -27,6 +27,7 @@ export async function openStage(executablePath) {
     return {
       async setup(data) {
         await page.evaluate(async (config) => {
+          window.paint?.dispose?.();
           window.paint = await window.stage(config);
         }, data);
       },

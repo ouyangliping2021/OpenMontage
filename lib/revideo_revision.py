@@ -130,7 +130,7 @@ def _dependencies(phase, key, data, files, items):
         common = [
             _without(art, "nodes", "sizes"),
             _without(direction, "treatment"),
-            _without(style, "materials", "background", "grain", "ease", "damping", "overshoot"),
+            _without(style, "materials", "background", "grain", "ease", "damping", "overshoot", "effects"),
         ]
         # A swatch only affects the objects which actually use it.
         return {
@@ -138,6 +138,7 @@ def _dependencies(phase, key, data, files, items):
                 common,
                 art["sizes"][n],
                 art["nodes"][n],
+                style.get("effects", {}).get(art["nodes"][n]["layer"]),
                 data["sets"][key]["objects"][n],
                 [style["materials"][p["material"]] for p in art["nodes"][n]["parts"]],
             ]
@@ -148,7 +149,7 @@ def _dependencies(phase, key, data, files, items):
         plan = files[base + "plan.json"]
         shared = [
             _without(plan, "events"),
-            _without(style, "materials", "background", "grain"),
+            _without(style, "materials", "background", "grain", "effects"),
             _without(art, "nodes"),
             {n: _without(node, "parts") for n, node in art["nodes"].items()},
         ]

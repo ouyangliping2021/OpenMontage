@@ -118,7 +118,25 @@ class Material(Contract):
     shadow: float = Field(default=0, ge=0)
 
 
+Layer = Literal["far", "middle", "near"]
+Blur = Annotated[float, Field(ge=0, le=64)]
+FocusRange = Annotated[list[Blur], Field(min_length=2, max_length=2)]
+
+
+class LayerEffects(Contract):
+    """Revideo filters and an optional luminance-selective glow."""
+
+    blur: Blur = 0
+    brightness: float = Field(default=1, ge=0, le=4)
+    contrast: float = Field(default=1, ge=0, le=4)
+    saturate: float = Field(default=1, ge=0, le=4)
+    bloom: float = Field(default=0, ge=0, le=3)
+    threshold: Unit = 0.7
+    radius: float = Field(default=12, gt=0, le=64)
+
+
 class Style(Contract):
+    effects: dict[Layer, LayerEffects] = Field(default_factory=dict)
     background: Hex
     materials: dict[Name, Material] = Field(min_length=1)
     grain: float = Field(default=0, ge=0, le=0.3)
@@ -171,7 +189,7 @@ class Arm(Contract):
 class Rig(Contract):
     parts: list[Part] = Field(min_length=1, max_length=512)
     pivot: Point = Field(default_factory=lambda: [0.5, 0.5])
-    layer: Literal["far", "middle", "near"] = "middle"
+    layer: Layer = "middle"
     parent: Name | None = None
     release: int | None = Field(default=None, ge=0)
     upright: bool = False
@@ -246,6 +264,8 @@ class Movement(Contract):
 
 
 class Shot(Contract):
+    # A pair overrides the layer blur over the course of this shot.
+    focus_blur: dict[Layer, FocusRange] = Field(default_factory=dict)
     start: int = Field(ge=0)
     framing: Text
     pitch: float = Field(default=0, ge=-85, le=85)
@@ -645,6 +665,12 @@ def _bind_supports(scene):
 
 
 def sample(scene, at, *, with_camera=False):
+    poses, camera, _ = reference_frame(scene, at)
+    return (poses, camera[:4]) if with_camera else poses
+
+
+def reference_frame(scene, at):
+    """Solve all three validation spaces in a single evaluation."""
     rig = scene["revideo"]
     frames = world_at(scene, at)
     _check_supports(rig, frames, at)
@@ -685,7 +711,7 @@ def sample(scene, at, *, with_camera=False):
                 raise ValueError(f"{n}: protected geometry cropped at {at:g}s. Widen shot or adjust distance")
     if rig.get("cover"):
         _check_cover(result[rig["cover"]], (w, h), at)
-    return (result, camera[:4]) if with_camera else result
+    return result, camera, frames
 
 
 def _bounds(pose, canvas):

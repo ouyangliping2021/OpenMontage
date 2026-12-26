@@ -154,7 +154,7 @@ def respond(node, state, rig, frames, at):
     if signal == "exhaust":
         value = math.hypot(*drive)
         # Art extends from the nozzle along local +Y, opposite the applied acceleration.
-        state["angle"] = math.degrees(math.atan2(drive[0], -drive[1]))
+        state["angle"] = math.degrees(math.atan2(drive[0], -drive[1])) if value else 0.0
     elif signal == "speed":
         value = math.hypot(*velocity)
     else:

@@ -1,4 +1,6 @@
-import { timeline, type Timeline } from "./timeline";
+import { timeline, type Timeline, type Sample } from "./timeline";
+import { effectLayer, bloomShader, type Effects, type Layer } from "./effects";
+import type { Face } from "./visibility";
 import {
   makeScene2D,
   Node,
@@ -14,6 +16,11 @@ import {
   PlaybackStatus,
   Vector2,
   SharedWebGLContext,
+  createSignal,
+  startScene,
+  endScene,
+  startPlayback,
+  endPlayback,
 } from "@revideo/core";
 
 type Pair = [number, number];
@@ -32,16 +39,12 @@ type Part = {
   data: string;
   shadow: number;
 };
-type ObjectArt = { size: Pair; parts: Part[]; spatial?: boolean };
-type Face = {
-  xy: Pair[];
-  fill: string;
-  light: number;
-  width: number;
-  alpha: number;
-  order?: number;
+type ObjectArt = {
+  size: Pair;
+  parts: Part[];
+  spatial?: boolean;
+  layer?: Layer;
 };
-
 // Vector faces use the same Revideo scene, z order and focus passes as flat art.
 class Projection extends Node {
   public faces: Face[] = [];
@@ -70,16 +73,8 @@ class Projection extends Node {
     }
   }
 }
-type Pose = {
-  box: [number, number, number, number];
-  pivot: Pair;
-  angle: number;
-  opacity: number;
-  z: number;
-  reveal: number;
-  paths?: Face[];
-};
 type Setup = {
+  effects?: Partial<Record<Layer, Effects>>;
   timeline?: Timeline;
   volume?: boolean;
   canvas: Pair;
@@ -87,14 +82,6 @@ type Setup = {
   grain: number;
   objects: Record<string, ObjectArt>;
 };
-type Sample = {
-  poses: Record<string, Pose>;
-  focus?: string;
-  at?: number;
-  camera?: [number, number, number, number];
-  check?: Record<string, Pose>;
-};
-
 function shape(part: Part) {
   const h = part.size[1] / 2;
   const [dx, dy] = part.light;
@@ -165,18 +152,39 @@ async function stage(setup: Setup) {
   const groups = new Map<string, Node>();
   const paths = new Map<string, Path[]>();
   const animator = setup.timeline && timeline(setup.timeline, setup.canvas);
+  const renderPass = createSignal(0);
   let volume: Projection | undefined;
   const description = makeScene2D("OpenMontage", function* (view) {
+    const planes = new Map<Layer, Node>();
+    if (
+      Object.keys(setup.effects ?? {}).length ||
+      Object.keys(setup.timeline?.shot?.focus_blur ?? {}).length ||
+      Object.keys(setup.timeline?.previous?.focus_blur ?? {}).length
+    ) {
+      for (const name of ["far", "middle", "near"] as const) {
+        const fx = setup.effects?.[name] ?? {};
+        const group = effectLayer(
+          setup.canvas,
+          planes.size,
+          renderPass,
+          fx,
+          () => animator?.focusBlur(name, fx.blur ?? 0) ?? fx.blur ?? 0,
+        );
+        planes.set(name, group);
+        view.add(group);
+      }
+    }
     if (setup.volume) {
       volume = new Projection({ position: [-w / 2, -h / 2] });
-      view.add(volume);
+      (planes.get("middle") ?? view).add(volume);
     }
     for (const [id, art] of Object.entries(setup.objects)) {
+      const parent = planes.get(art.layer ?? "middle") ?? view;
       if (art.spatial) {
         if (volume) continue;
         const projection = new Projection({ position: [-w / 2, -h / 2] });
         groups.set(id, projection);
-        view.add(projection);
+        parent.add(projection);
         continue;
       }
       const layers = art.parts.map(shape);
@@ -186,7 +194,7 @@ async function stage(setup: Setup) {
       );
       const group = new Node({ children: layers });
       groups.set(id, group);
-      view.add(group);
+      parent.add(group);
     }
     if (animator) yield* animator.run(groups, paths);
     else yield;
@@ -194,19 +202,49 @@ async function stage(setup: Setup) {
   const playback = new PlaybackManager();
   playback.fps = setup.timeline?.fps ?? 30;
   const logger = new Logger();
+  const sharedWebGLContext = new SharedWebGLContext(logger);
+  const hasBloom = Object.values(setup.effects ?? {}).some(
+    (effect) => !!effect.bloom,
+  );
   const scene = new description.klass({
+    experimentalFeatures: hasBloom,
     ...description,
     logger,
     playback: new PlaybackStatus(playback),
     size: new Vector2(w, h),
     resolutionScale: 1,
-    sharedWebGLContext: new SharedWebGLContext(logger),
+    sharedWebGLContext,
   });
+  if (hasBloom) {
+    try {
+      scene.shaders.getGL();
+      if (!scene.shaders.getProgram(bloomShader))
+        throw Error("Bloom program did not link");
+    } catch (error) {
+      sharedWebGLContext.dispose();
+      throw Error("Bloom requires Chromium WebGL2: " + error);
+    }
+  }
   await scene.reset();
 
-  return async ({ poses, focus, at, camera, check }: Sample) => {
-    if (animator)
-      await animator.update(at!, camera!, () => scene.next(), check);
+  // Revideo 0.11's scene.execute pops the scene stack before asynchronous
+  // cached nodes call shaderCanvas. Keep it live through the whole pass.
+  async function render() {
+    renderPass(renderPass() + 1);
+    startScene(scene);
+    startPlayback(scene.playback);
+    try {
+      await scene.render(ctx);
+    } finally {
+      endPlayback(scene.playback);
+      endScene(scene);
+    }
+  }
+  const paint = async (frame: Sample) => {
+    const { focus } = frame;
+    const poses = animator
+      ? await animator.update(frame, () => scene.next())
+      : frame.poses;
     function apply(only?: string, omit?: string) {
       animator?.isolate(only, omit);
       if (volume) {
@@ -224,6 +262,7 @@ async function stage(setup: Setup) {
         volume.faces = faces.sort((a, b) => a.order! - b.order!);
       }
       for (const [id, group] of groups) {
+        if (animator && !(group instanceof Projection)) continue;
         if (!Object.hasOwn(poses, id)) continue;
         const p = poses[id];
         if (group instanceof Projection) {
@@ -252,7 +291,7 @@ async function stage(setup: Setup) {
       ctx.restore();
     };
     apply();
-    await scene.render(ctx);
+    await render();
     backdrop();
     const rgb = focus && ctx.getImageData(0, 0, w, h).data;
     if (grain) {
@@ -265,11 +304,11 @@ async function stage(setup: Setup) {
     // Compare the real composite with/without focus. This measures lost contrast
     // as well as occlusion, which geometric intersections alone cannot detect.
     apply(undefined, focus);
-    await scene.render(ctx);
+    await render();
     backdrop();
     const under = ctx.getImageData(0, 0, w, h).data;
     apply(focus);
-    await scene.render(ctx);
+    await render();
     const solo = ctx.getImageData(0, 0, w, h);
     let area = 0,
       visible = 0,
@@ -301,6 +340,7 @@ async function stage(setup: Setup) {
       centroid: visible ? [sx / visible, sy / visible] : null,
     };
   };
+  return Object.assign(paint, { dispose: () => sharedWebGLContext.dispose() });
 }
 
 Object.assign(globalThis, { stage });

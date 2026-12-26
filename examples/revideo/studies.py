@@ -887,7 +887,14 @@ def descent():
     )
     s.motion["shots"] = [
         shot(center=[466, 270], keep=["carrier", "pod"]),
-        shot(2, center=[504, 353], zoom=1.4, blend=2.5, keep=["pod", "deck"]),
+        shot(
+            2,
+            center=[504, 353],
+            zoom=1.4,
+            blend=2.5,
+            keep=["pod", "deck"],
+            focus_blur={"far": [0, 4]},
+        ),
     ]
     s.reference = "deck"
     return s

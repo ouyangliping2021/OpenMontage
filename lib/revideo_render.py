@@ -26,7 +26,7 @@ TIMELINE = "artifacts/visual/timeline.json"
 
 
 def runtime_id():
-    paths = [ENGINE / name for name in ("package-lock.json", "src/view.ts", "src/timeline.ts", "render.mjs")]
+    paths = [ENGINE / "package-lock.json", ENGINE / "render.mjs", *sorted((ENGINE / "src").rglob("*.ts"))]
     paths.extend(
         Path(__file__).with_name(name)
         for name in (

@@ -13,49 +13,42 @@ from lib.artwork import _local
 from lib.execution_limits import _event, _journal
 from lib.file_digest import fingerprint
 from lib.production_plan import digest
-from lib.revideo_scene import _camera, sample
+from lib.revideo_camera import _faces
+from lib.revideo_scene import reference_frame
 
 BUDGET = 512 * 1024**2
 
 
+def _mesh(node):
+    """Build immutable local faces once. Projection and clipping follow the native camera."""
+    if node.get("depth") is None:
+        return []
+    if node.get("cable"):
+        part = node["parts"][0]
+        return [dict(vertices=[], light=1, fill=part["fill"], alpha=part["opacity"])]
+    return [
+        dict(vertices=vertices, light=round(light, 3), fill=part["fill"], alpha=part["opacity"])
+        for part in node["parts"]
+        for vertices, light in _faces(part, lambda x, y, z: (x, y, z))
+    ]
+
+
 def native_tracks(rig):
-    """Hand off a whole parent chain only when the native transform is sufficient."""
-    nodes = rig["nodes"]
-    elbows = {node["arm"]["lower"] for node in nodes.values() if node["arm"]}
-    constraints = (
-        "pin",
-        "arm",
-        "look_at",
-        "released",
-        "sway",
-        "limits",
-        "dynamic",
-        "dynamics",
-        "response",
-        "attachment",
-        "catch",
-    )
+    """Preserve the compiler's topological order and solved boundary conditions."""
     tracks = {}
     for name in rig["order"]:
-        node = nodes[name]
-        if (
-            name in elbows
-            or node.get("depth") is not None
-            or node["ground"] is not None
-            or any(node.get(k) for k in constraints)
-            or node["parent"]
-            and node["parent"] not in tracks
-        ):
-            continue
+        node = rig["nodes"][name]
         moves = [
             dict(rig["moves"][c["id"]], **{"from": c["from"], "to": c["to"]}) for c in rig["channels"][name]
         ]
         tracks[name] = dict(
-            {k: node[k] for k in ("pivot", "size", "angle", "z", "opacity", "parent", "upright")},
+            {k: v for k, v in node.items() if k not in {"parts", "depth"} and v is not None},
             id=name,
             origin=rig["origins"][name],
             moves=moves,
             depth={"near": rig["near"], "far": rig["far"], "middle": 1}[node["layer"]],
+            worldDepth=node.get("depth"),
+            mesh=_mesh(node),
         )
     return tracks
 
@@ -98,16 +91,31 @@ def _samples(file, scene, shot, frames, fps, still, probes):
     rig = scene["revideo"]
     style = rig["style"]
     native = native_tracks(rig)
+    index = rig["shots"].index(shot)
     setup = dict(
+        effects=style.get("effects", {}),
         volume=bool(rig.get("depth_range")),
         canvas=scene["board"]["canvas"],
         background=style["background"],
         grain=style["grain"],
         objects={
-            k: dict(size=n["size"], parts=n["parts"], spatial=n.get("depth") is not None)
+            k: dict(
+                size=n["size"],
+                parts=n["parts"] if n.get("depth") is None else [],
+                layer=n["layer"],
+                spatial=n.get("depth") is not None,
+            )
             for k, n in rig["nodes"].items()
         },
         timeline=dict(
+            start=scene["scene"]["start_seconds"],
+            end=scene["scene"]["end_seconds"],
+            shot=shot,
+            previous=rig["shots"][index - 1] if index and shot["blend"] else None,
+            depthRange=rig.get("depth_range"),
+            margin=rig["margin"],
+            cover=rig.get("cover"),
+            locks=rig.get("locks", []),
             first=frames[0][0],
             last=frames[-1][0],
             fps=fps,
@@ -121,24 +129,19 @@ def _samples(file, scene, shot, frames, fps, still, probes):
         print(json.dumps(data, allow_nan=False, separators=(",", ":")), file=file)
 
     emit(setup=setup)
-    independent = (
-        len(native) == len(rig["nodes"])
-        and not rig.get("cover")
-        and not shot["target"]
-        and not shot["keep"]
-        and not shot["blend"]
-    )
     for i, (at, focus) in enumerate(frames):
         inspect = probes.get(round(at * fps), [])
-        verify = bool(focus or inspect or i in (0, len(frames) - 1))
-        if independent and not verify:
-            emit(at=at, camera=_camera(scene, at, {})[:4], poses={})
-            continue
-        poses, camera = sample(scene, at, with_camera=True)
-        expected = {n: poses.pop(n) for n in native}
-        emit(
-            at=at, poses=poses, camera=camera, focus=focus, probes=inspect, check=expected if verify else None
-        )
+        frame = dict(at=at, poses={}, focus=focus, probes=inspect, check=None)
+        if focus or inspect or i in (0, len(frames) - 1):
+            # Independent reference samples guard the handoff, never drive playback.
+            poses, camera, world = reference_frame(scene, at)
+            frame["check"] = {
+                name: {k: v for k, v in pose.items() if k in ("box", "angle", "opacity", "reveal", "quad")}
+                for name, pose in poses.items()
+            }
+            frame["cameraCheck"] = camera
+            frame["worldCheck"] = world
+        emit(**frame)
 
 
 def _cached(project, key):

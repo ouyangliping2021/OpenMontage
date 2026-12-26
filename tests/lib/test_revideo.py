@@ -908,3 +908,41 @@ def test_decoded_check_rejects_frozen_composite_and_invisible_action(tmp_path, m
         evidence.verify_export(tmp_path, 20, 120, probes, actions, masks)
     with pytest.raises(ValueError, match="composite mismatch"):
         evidence._compare(frame, Image.new("RGB", (80, 45), "white"), {}, 5)
+
+
+def test_native_volume_stream_uses_reference_samples_only_for_checks():
+    from io import StringIO
+    from lib.revideo_stream import _samples
+
+    scene = build(transfer())
+    rig = scene["revideo"]
+    output = StringIO()
+    _samples(output, scene, rig["shots"][0], [(0, None), (1, None), (2, None)], 24, False, {})
+    setup, first, middle, last = map(json.loads, output.getvalue().splitlines())
+    timeline = setup["setup"]["timeline"]
+    assert timeline["shot"]["yaw"] == -18
+    tracks = {track["id"]: track for track in timeline["tracks"]}
+    assert tracks["parcel"]["mesh"]
+    assert any(m["depth_delta"] for m in tracks["parcel"]["moves"])
+    assert len(first["cameraCheck"]) == 8
+    assert first["worldCheck"]["parcel"]["depth"] != last["worldCheck"]["parcel"]["depth"]
+    assert not middle["poses"] and not middle["check"] and "camera" not in middle
+    assert "paths" not in first["check"]["parcel"]
+
+
+@requires_browser
+def test_native_ik_pin_and_tracking_with_real_optics(tmp_path):
+    study = lever()
+    nodes = study.motion["nodes"]
+    nodes["stand"]["arm"] = dict(target="pivot", lower="leaves", lengths=[50, 50])
+    nodes["leaves"].update(parent="stand", layer="middle")
+    nodes["sun"]["pin"] = dict(target="pivot", anchor=[0.5, 0.5], radius=110)
+    nodes["wing"]["look_at"] = "sun"
+    study.motion["shots"] = [
+        shot(target="bird", lag=0.12, look_ahead=0.035, end_zoom=1.06, focus_blur={"far": [1, 5]})
+    ]
+    study.motion["style"]["effects"] = {"middle": dict(contrast=1.04, bloom=0.35, threshold=0.9)}
+    project = prepare(tmp_path, lambda: study)
+    result = run_stage(project, "stills")
+    assert all(item["visible"] > 0 for item in result["inspection"])
+    assert result["cache"]["rendered_frames"] == len(study.staging["beats"])

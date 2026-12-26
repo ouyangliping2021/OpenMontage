@@ -40,7 +40,8 @@ PHASES = (
 GUIDE = {
     "direction": "Set the film palette and per-scene narrative, executable style and camera policy. "
     "Choose level to forbid pitch, manual for planned shots or auto for event coverage. "
-    "Declare required_angles for essential low, level or high views of the subject.",
+    "Declare required_angles for essential low, level or high views of the subject. "
+    "Use style.effects per layer for atmospheric blur, color adjustment or WebGL2 bloom.",
     "events": "Describe the cause, change, reaction and what a viewer must see at each beat. "
     "Bind event subjects to the objects you will draw. Use emphasis for motivated shot changes.",
     "sets": "Design the environment, subjects, props and supports named in the approved event plan.",
@@ -49,7 +50,8 @@ GUIDE = {
     "Use depth and solids where the perspective must change. No camera or movement commands here.",
     "layout": "Place the approved designs at their authored sizes. Use camera from direction and "
     "supply shots here for manual coverage. Keep clear space for action. Match screen position across cuts, "
-    "motivate each push and use a fixed frame for small secondary movements.",
+    "motivate each push and use a fixed frame for small secondary movements. "
+    "For a focus shift, set shots[].focus_blur per layer to [start_px, end_px].",
     "staging": "Time each focus handoff and visible consequence using the approved actions and narration cues.",
     "choreography": "Before rendering, bind every event ID to a move, spatial reference and visible outcome. "
     "For depth_range, give each process and reaction an expect and a view or event emphasis for auto coverage. "
@@ -197,6 +199,7 @@ def review_request(phase, entry):
             if path.endswith("/coverage.json")
         )
     from lib.revideo_revision import pending
+
     return {
         "revision": entry["revision"],
         "scenes": pending(entry),
