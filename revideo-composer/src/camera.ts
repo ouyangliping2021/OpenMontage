@@ -35,7 +35,7 @@ export type Pose = {
   quad?: Vertex[];
 };
 const radians = Math.PI / 180;
-function lens(
+export function lens(
   [cx, cy, zoom, roll, pitch, distance, yaw, aim]: Camera,
   [w, h]: Pair,
 ) {

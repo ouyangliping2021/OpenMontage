@@ -82,8 +82,14 @@ inputs before authoring each phase. Inspect the direction brief, object sheets,
 joint event plan and shot boards in separate passes. For scenes with depth travel,
 design the interacting solids in one depth_range. Use choreography to specify
 the reference, expected relative change, visible outcome, path, contact and
-camera emphasis for each event. Read plan.json and space.svg before blocking.
+camera emphasis for each event. Set up the anticipation, acceleration and hold
+within the available time. Bind cuts and approved sound effects to event marks
+when timing depends on the action. Read plan.json and space.svg before blocking.
 Compare coverage.json, routes.svg and the actual shot boards with that plan.
+Play animatic.mp4 at speed before motion. Compare timing.json with the intended
+spacing and the actual cut times. In the animatic observation cite the weakest
+moment and whether viewers can see both cause and response. Verify graphics,
+shutter, masking, sound and transitions separately in the rendered preview.
 The two SVG maps are specific to scenes with depth_range. Write observations for the exact revision
 and every requested item. Do not prefill decisions, batch-approve phases or
 infer approval from a successful compile. On failure revise the earliest affected

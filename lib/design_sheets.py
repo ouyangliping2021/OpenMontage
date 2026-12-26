@@ -152,12 +152,38 @@ def _layers(rig, poses):
     return sorted(layers, key=lambda item: item[0])
 
 
+def draw_pose(tile, scene, at):
+    from lib.revideo_scene import sample
+
+    rig = scene["revideo"]
+    hidden = {n.get("matte") for n in rig["nodes"].values()}
+    poses = {name: p for name, p in sample(scene, at).items() if name not in hidden}
+    for _, node, pose in _layers(rig, poses):
+        obj = SubElement(tile, "g", opacity=str(pose["opacity"]))
+        if "paths" in pose:
+            for path in pose["paths"]:
+                _draw_face(obj, path)
+        else:
+            x, y, w, h = pose["box"]
+            u, v = pose["pivot"]
+            a, b = node["size"]
+            obj.set(
+                "transform",
+                f"translate({x + w * u} {y + h * v}) rotate({pose['angle']}) scale({w / a} {h / b})",
+            )
+            for part in node["parts"]:
+                draw(obj, part, node["size"], part)
+
+
 def storyboard(scene):
-    from lib.revideo_scene import camera_at, sample
+    from lib.revideo_scene import camera_at
 
     rig = scene["revideo"]
     beats = scene["board"]["beats"]
     times = {beat["at"]: "" for beat in beats}
+    for marks in scene.get("timing", {}).get("suspensions", {}).values():
+        for edge, at in marks.items():
+            times[at] = edge
     for shot in scene["shot_list"]:
         start, mid, end = shot["views"]
         times[start["at"]] = "in"
@@ -170,22 +196,7 @@ def storyboard(scene):
         _, _, zoom, _, pitch, _, yaw, _ = camera_at(scene, at)
         title = f"{at:g}s {label}   {beat['focus']}   pitch {pitch:.1f}°   yaw {yaw:.1f}°   {zoom:.2f}×   {shot['framing']}"
         tile = cell(i, title, *scene["board"]["canvas"], rig["style"]["background"])
-        poses = sample(scene, at)
-        for _, node, pose in _layers(rig, poses):
-            obj = SubElement(tile, "g", opacity=str(pose["opacity"]))
-            if "paths" in pose:
-                for path in pose["paths"]:
-                    _draw_face(obj, path)
-            else:
-                x, y, w, h = pose["box"]
-                u, v = pose["pivot"]
-                a, b = node["size"]
-                obj.set(
-                    "transform",
-                    f"translate({x + w * u} {y + h * v}) rotate({pose['angle']}) scale({w / a} {h / b})",
-                )
-                for part in node["parts"]:
-                    draw(obj, part, node["size"], part)
+        draw_pose(tile, scene, at)
     return tostring(root, encoding="unicode")
 
 

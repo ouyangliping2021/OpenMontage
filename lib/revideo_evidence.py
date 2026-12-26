@@ -30,6 +30,19 @@ def inspection_plan(scenes, fps):
                 if len(set(frames)) < len(frames):
                     raise ValueError(f"{name}: increase fps for motion review at {a:g}s")
                 indices.extend(frames)
+            timing = scene.get("timing", {})
+            marks = list(timing.get("suspensions", {}).get(name, {}).values())
+            for key, event in timing.get("events", {}).items():
+                move = scene["revideo"]["moves"][key]
+                if event["subject"] == name and (
+                    move.get("window") or move.get("drawing") or move.get("reveal")
+                ):
+                    start, end = (event["marks"][edge] for edge in ("start", "end"))
+                    marks.extend([start, (start + end) / 2, end])
+            for mark in marks:
+                if times[0] <= mark <= times[-1]:
+                    indices.append(max(indices[0], min(indices[-1], round(mark * fps))))
+            indices = sorted(set(indices))
             for frame in indices:
                 probes.setdefault(frame, set()).add(name)
             if relation := action["relation"]:
@@ -39,7 +52,7 @@ def inspection_plan(scenes, fps):
 
 
 def _decoded(folder, indices, fps, count):
-    path = folder / "movie.mp4"
+    path = folder / ("movie.mov" if (folder / "movie.mov").is_file() else "movie.mp4")
     info = json.loads(
         subprocess.check_output(
             [

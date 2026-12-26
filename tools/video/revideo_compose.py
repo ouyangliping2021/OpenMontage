@@ -18,6 +18,8 @@ class RevideoCompose(BaseTool):
         "properties": {
             "project_dir": {"type": "string"},
             "mode": {"enum": ["stills", "preview", "master", "final"]},
+            "profile": {"enum": ["h264", "prores422", "prores4444"]},
+            "supersample": {"enum": [1, 2, 3]},
             "fps": {"type": "integer", "minimum": 12, "maximum": 60},
         },
     }
@@ -28,6 +30,9 @@ class RevideoCompose(BaseTool):
             "master": {"type": "boolean"},
             "keyframes": {"type": "object"},
             "inspection": {"type": "array"},
+            "profile": {"type": "string"},
+            "supersample": {"type": "integer"},
+            "sound_cues": {"type": "array"},
             "cache": {"type": "object"},
             "motion_check": {"type": "object"},
         },
@@ -46,7 +51,13 @@ class RevideoCompose(BaseTool):
         try:
             if not isinstance(inputs.get("fps", 30), int):
                 raise ValueError("Use integer fps")
-            data = render(Path(inputs["project_dir"]).resolve(), inputs["mode"], inputs.get("fps", 30))
+            data = render(
+                Path(inputs["project_dir"]).resolve(),
+                inputs["mode"],
+                inputs.get("fps", 30),
+                inputs.get("profile", "h264"),
+                inputs.get("supersample", 1),
+            )
             return ToolResult(success=True, data=data)
         except (OSError, KeyError, ValueError, subprocess.SubprocessError) as exc:
             return ToolResult(success=False, error=str(exc))

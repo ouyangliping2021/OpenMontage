@@ -102,14 +102,28 @@ def test_cannot_replace_a_design_or_reuse_an_approval(tmp_path):
 
 def test_storyboard_shows_effective_camera_and_requires_contact_review(tmp_path):
     project, drafts = start(tmp_path, apple)
-    review = until(project, drafts, "storyboard_review")["review"]
+    current = until(project, drafts, "storyboard_review")
+    review = current["review"]
     assert "contact:drop" in review["scenes"]["apple"]
+    assert "animatic" in review["scenes"]["apple"]
+    assert not (project / "artifacts/scenes/apple.json").exists()
+    assert not (project / "artifacts/visual/motion.json").exists()
+    for name in ("animatic.mp4", "timing.json"):
+        rel = f"artifacts/05_layout_staging/apple/{name}"
+        assert rel in review["files"] and (project / rel).is_file()
+    decision = review_fixture(current)
+    del decision["scenes"]["apple"]["evidence"]["animatic"]
+    with pytest.raises(ValueError, match="evidence"):
+        advance(project, "storyboard_review", decision)
     folder = project / "artifacts/05_layout_staging/apple"
     shots = json.loads((folder / "shots.json").read_text())
     assert shots[1]["views"][0]["zoom"] == shots[0]["zoom"]
     assert shots[1]["views"][-1]["zoom"] == shots[1]["zoom"]
     svg = (folder / "storyboard.svg").read_text()
     assert "1.2s out" in svg and "1.2s in" in svg and "s mid" in svg
+    (folder / "animatic.mp4").write_bytes(b"changed after review")
+    with pytest.raises(ValueError, match="Changed blocking input"):
+        advance(project, "storyboard_review", review_fixture(current))
 
 
 def test_failed_revision_restores_published_artifacts_and_receipts(tmp_path, monkeypatch):

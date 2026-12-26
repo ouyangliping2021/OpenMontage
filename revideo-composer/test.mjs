@@ -323,3 +323,161 @@ test("crossing solids split at contact and an invalid seek cannot replay a cache
     await stage.close();
   }
 });
+
+test("directed graphics preserve masks, subframes, clipped cuts and deterministic emitters", async () => {
+  const stage = await openStage(process.env.CHROMIUM || "/usr/bin/chromium");
+  const size = [48, 32],
+    canvas = [200, 120];
+  const shape = {
+    kind: "rect",
+    size,
+    fill: "#f19539",
+    light: [0, -1],
+    position: [0, 0],
+    width: 0,
+    stroke: "#204050",
+    opacity: 1,
+    shadow: 0,
+    angle: 0,
+  };
+  const move = {
+    from: 0,
+    to: 1,
+    delta: [120, 0],
+    ease: "linear",
+    turn: 0,
+    scale: 1,
+    fade: 0,
+    squash: 0,
+    hop: 0,
+  };
+  const track = {
+    id: "body",
+    size,
+    angle: 0,
+    opacity: 1,
+    origin: [40, 60],
+    depth: 1,
+    pivot: [0.5, 0.5],
+    moves: [move],
+    z: 1,
+  };
+  const shot = {
+    at: 0,
+    until: 1,
+    center: [100, 60],
+    offset: [0, 0],
+    zoom: 1,
+    angle: 0,
+    pitch: 0,
+    distance: 1600,
+    shake: 0,
+    keep: [],
+  };
+  const timeline = {
+    first: 0,
+    last: 1,
+    start: 0,
+    end: 1,
+    still: true,
+    fps: 12,
+    shot,
+    tracks: [track],
+  };
+  const art = { size, parts: [shape] };
+  const base = {
+    canvas,
+    background: "#142331",
+    objects: { body: art },
+    timeline,
+  };
+  const sample = (at) => stage.sample({ at, poses: {}, focus: "body" });
+  try {
+    await stage.setup(base);
+    const normal = await sample(0.5);
+    const masked = {
+      ...base,
+      objects: { body: art, gate: art },
+      timeline: {
+        ...timeline,
+        tracks: [
+          { ...track, matte: "gate" },
+          { ...track, id: "gate", origin: [124, 60], moves: [], z: 2 },
+        ],
+      },
+    };
+    await stage.setup(masked);
+    const half = await sample(0.5);
+    assert.ok(half.area > normal.area * 0.45 && half.area < normal.area * 0.55);
+    assert.ok(half.centroid[0] > 110);
+    assert.equal((await sample(0)).area, 0);
+    assert.deepEqual(await sample(0.5), half);
+    await stage.setup({
+      ...base,
+      timeline: {
+        ...timeline,
+        tracks: [{ ...track, clip: "M-24 -16H0V16H-24Z" }],
+      },
+    });
+    assert.ok((await sample(0.5)).centroid[0] < 90);
+    await stage.setup({ ...base, shutter: { samples: 5, angle: 360 } });
+    const blurred = await sample(0.5);
+    assert.notEqual(blurred.image, normal.image);
+    assert.ok(Math.abs(blurred.centroid[0] - normal.centroid[0]) < 1);
+    await sample(0.9);
+    assert.deepEqual(await sample(0.5), blurred);
+    for (const shape of ["disc", "trail", "confetti", "spark"]) {
+      const emitter = {
+        seed: 21,
+        count: 25,
+        lifetime: 1,
+        duration: 0.4,
+        offset: 0,
+        anchor: [0.5, 0],
+        speed: [55, 80],
+        direction: -90,
+        spread: 60,
+        gravity: 20,
+        turbulence: 4,
+        size: [3, 7],
+        colors: ["#ffeeaa"],
+        shape,
+      };
+      await stage.setup({
+        ...base,
+        timeline: {
+          ...timeline,
+          tracks: [{ ...track, moves: [{ ...move, emitter }] }],
+        },
+      });
+      const burst = await sample(0.5);
+      assert.notEqual(burst.image, normal.image);
+      await sample(0.8);
+      assert.deepEqual(await sample(0.5), burst);
+    }
+    for (const kind of ["iris", "wipe", "mask", "shape_match"]) {
+      const transition = {
+        kind,
+        duration: 1,
+        center: [0.5, 0.5],
+        direction: "right",
+        path: "M-1 0L0 -1L1 0L0 1Z",
+        source: "body",
+        target: "body",
+      };
+      await stage.setup({
+        ...base,
+        previous: { ...base, background: "#bb1033" },
+        timeline: { ...timeline, shot: { ...shot, transition } },
+      });
+      const start = await sample(0),
+        during = await sample(0.2);
+      assert.notEqual(start.image, during.image);
+      assert.notEqual(during.image, (await sample(1)).image);
+      assert.deepEqual(await sample(0.2), during);
+      if (kind === "wipe") assert.equal(start.visible, 0);
+    }
+  } finally {
+    await stage.close();
+  }
+});

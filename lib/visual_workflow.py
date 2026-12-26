@@ -474,6 +474,10 @@ def status(project, plan):
             result["guidance"] = ("Inspect the listed files and record a distinct observation per evidence key "
                                   "and a decision for each scene. Only set accepted=true after checking the evidence. "
                                   "Resubmit the affected design if it fails.")
+        if phase=="storyboard_review" and plan.version=="1.7":
+            result["guidance"] += (" Watch animatic.mp4 at speed. Compare timing.json with contact, peak and recovery. "
+                                   "Cite the weakest film time and whether the view shows both cause and response. "
+                                   "Revise choreography or layout before motion.")
         if phase == "motion":
             result["command"] = f"{command} motion"
     if plan.runtime == "revideo" and phase in {"keyframes", "sources", "preview", "render"}:
@@ -708,6 +712,7 @@ def _advance(project, phase, payload, *, source=None, expected=None, original=No
                         if original and (cached := revision.reuse_scene(project, original, key, identity)):
                             artifacts, previous, result[key] = cached
                             previous["direction"] = data["direction"]
+                            files.update(previous.get("media",{}))
                             generated.update(artifacts)
                             continue
                     inputs = data
@@ -717,6 +722,12 @@ def _advance(project, phase, payload, *, source=None, expected=None, original=No
                         steps = [dict(s, emphasis=routes[s["id"]]["view"] or s["emphasis"]) for s in event["steps"]]
                         inputs = dict(data, events={key: dict(event, steps=steps)})
                     compiled = compile_scene(key, scene, inputs, canvas, previous)
+                    if previous and compiled["revideo"]["shots"][0].get("transition"):
+                        compiled["incoming_scene"] = digest(previous["revideo"])
+                    from lib.revideo_media import media_files
+                    if media := media_files(project, plan, compiled):
+                        compiled["media"] = media
+                        files.update(media)
                     if plan.staged:
                         design.check_angles(compiled)
                     if "choreography" in data:
@@ -741,6 +752,12 @@ def _advance(project, phase, payload, *, source=None, expected=None, original=No
                 if plan.staged:
                     from lib.design_sheets import storyboard
                     base = f"artifacts/05_layout_staging/{key}"
+                    if incremental:
+                        from lib.revideo_animatic import animatic
+                        generated[f"{base}/animatic.mp4"] = animatic(compiled)
+                        generated[f"{base}/timing.json"] = compiled["timing"]
+                        result[key]["animatic"] = f"{base}/animatic.mp4"
+                        result[key]["timing"] = f"{base}/timing.json"
                     generated[f"{base}/scene.json"] = compiled
                     generated[f"{base}/storyboard.svg"] = storyboard(compiled)
                     generated[f"{base}/shots.json"] = design.shot_plan(compiled)
@@ -836,7 +853,11 @@ def _advance(project, phase, payload, *, source=None, expected=None, original=No
         staged = Path(folder)
         for rel, value in generated.items():
             path = _local(staged, rel)
-            _write(path, value, script=rel.endswith((".js", ".svg")))
+            if isinstance(value, bytes):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(value)
+            else:
+                _write(path, value, script=rel.endswith((".js", ".svg")))
             files[rel] = fingerprint(path)
         history.append({"phase": phase, "parent": parent, "files": files,
                         "at": time.time_ns(), "revision": uuid4().hex})

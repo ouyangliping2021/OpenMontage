@@ -150,7 +150,8 @@ def run(args):
         return analyze(project, args.source, depth=args.depth, save=args.save)
     if args.command == "revideo":
         from lib.revideo_render import run_stage
-        return run_stage(project, args.mode, audio=args.audio, fps=args.fps)
+        return run_stage(project, args.mode, audio=args.audio, fps=args.fps,
+                         profile=args.profile, supersample=args.supersample)
     if args.command == "visual":
         from lib.visual_workflow import advance, capture
         if not args.path and args.phase != "motion":
@@ -261,6 +262,8 @@ def main():
     revideo.add_argument("project")
     revideo.add_argument("mode", choices=("stills", "bind", "preview", "master", "final"))
     revideo.add_argument("--audio", help="Existing project-relative final mix (bind only)")
+    revideo.add_argument("--profile", choices=("h264", "prores422", "prores4444"), default="h264")
+    revideo.add_argument("--supersample", type=int, choices=(1, 2, 3), default=1)
     revideo.add_argument("--fps", type=int, default=30)
     visual = sub.add_parser("visual", help="Advance an authored Auto film or capture its final frames")
     visual.add_argument("project")

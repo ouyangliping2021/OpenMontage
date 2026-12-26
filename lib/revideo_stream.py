@@ -59,6 +59,7 @@ def _ceil(at, fps):
 
 def shots(scenes, fps, still, engine, probes):
     """Keep absolute frame indices across cuts, including off-grid scene starts."""
+    outgoing = None
     for scene in scenes:
         rig, board = scene["revideo"], scene["board"]
         start, end = (scene["scene"][k] for k in ("start_seconds", "end_seconds"))
@@ -80,19 +81,31 @@ def shots(scenes, fps, still, engine, probes):
                 ]
             else:
                 frames = [(n / fps, None) for n in range(_ceil(shot["at"], fps), _ceil(stop, fps))]
+            previous = outgoing if shot.get("transition") else None
+            outgoing = (scene, shot, common)
             if not frames:
                 continue
             prior = rig["shots"][i - 1] if i and shot["blend"] else None
             key = digest([common, shot, prior, frames, [probes.get(round(t * fps)) for t, _ in frames]])
-            yield key, scene, shot, frames
+            if previous:
+                old_scene, old_shot, old_common = previous
+                key = digest([key, old_common, old_scene["revideo"]["shots"]])
+                yield key, dict(scene, outgoing=(old_scene, old_shot)), shot, frames
+            else:
+                yield key, scene, shot, frames
 
 
-def _samples(file, scene, shot, frames, fps, still, probes):
+def _setup(scene, shot, frames, fps, still):
     rig = scene["revideo"]
     style = rig["style"]
     native = native_tracks(rig)
     index = rig["shots"].index(shot)
     setup = dict(
+        vignette=style.get("vignette", 0),
+        lut=rig.get("lut"),
+        transparent=style.get("transparent", False),
+        supersample=rig.get("supersample", 1),
+        shutter=shot.get("shutter") or style.get("shutter"),
         effects=style.get("effects", {}),
         volume=bool(rig.get("depth_range")),
         canvas=scene["board"]["canvas"],
@@ -124,6 +137,16 @@ def _samples(file, scene, shot, frames, fps, still, probes):
             **{k: style[k] for k in ("ease", "overshoot", "damping")},
         ),
     )
+
+    return setup
+
+
+def _samples(file, scene, shot, frames, fps, still, probes):
+    setup = _setup(scene, shot, frames, fps, still)
+    if outgoing := scene.get("outgoing"):
+        old, prior = outgoing
+        last = math.nextafter(prior["until"], -math.inf)
+        setup["previous"] = _setup(old, prior, [(last, None)], fps, True)
 
     def emit(**data):
         print(json.dumps(data, allow_nan=False, separators=(",", ":")), file=file)

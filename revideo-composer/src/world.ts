@@ -1,6 +1,14 @@
 /** Seekable world motion in compiler order. Displacements are evaluated from the sealed boundary data. */
 export type Pair = [number, number];
-type Move = {
+import type { Drawing } from "./graphics";
+import type { Emitter } from "./particles";
+export type Move = {
+  drawing?: Drawing[];
+  emitter?: Emitter;
+  bezier?: number[];
+  window?: Pair;
+  damping?: number;
+  overshoot?: number;
   from: number;
   to: number;
   delta: Pair;
@@ -18,6 +26,15 @@ type Move = {
   ease: string;
 };
 export type Track = {
+  matte?: string;
+  invert_matte?: boolean;
+  clip?: string;
+  reactive?: {
+    gain: number;
+    channel: "scale" | "opacity";
+    offset: number;
+    envelope: number[];
+  };
   id: string;
   origin: Pair;
   pivot: Pair;
@@ -95,6 +112,7 @@ type Dynamics = {
   }[];
 };
 export type Shot = {
+  transition?: import("./composite").Transition;
   at: number;
   until: number;
   pitch: number;
@@ -147,20 +165,47 @@ export type State = {
 export const clamp = (x: number) => Math.max(0, Math.min(1, x));
 export const smooth = (x: number) => x * x * (3 - 2 * x);
 
-function ease(t: number, kind: string, style: Timeline) {
+export function moveTime(at: number, m: Move) {
+  const t = clamp((at - m.from) / (m.to - m.from));
+  return m.window ? clamp((t - m.window[0]) / (m.window[1] - m.window[0])) : t;
+}
+export function ease(t: number, kind: string, style: Timeline, m: Move) {
   if (t === 0 || t === 1) return t;
+  const damping = m.damping ?? style.damping,
+    overshoot = m.overshoot ?? style.overshoot;
+  if (kind === "cubic_bezier") {
+    const [x1, y1, x2, y2] = m.bezier!;
+    const cubic = (u: number, a: number, b: number) =>
+      u * (3 * (1 - u) ** 2 * a + 3 * u * (1 - u) * b + u * u);
+    let lo = 0,
+      hi = 1;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (cubic(mid, x1, x2) < t) lo = mid;
+      else hi = mid;
+    }
+    return cubic((lo + hi) / 2, y1, y2);
+  }
+  if (kind.includes("_")) {
+    const family = kind.split("_")[0];
+    const base = (x: number) =>
+      family === "quint"
+        ? x ** 5
+        : family === "expo"
+          ? (2 ** (10 * x) - 1) / 1023
+          : 1 - Math.sqrt(Math.max(0, 1 - x * x));
+    if (kind.endsWith("_in_out"))
+      return t < 0.5 ? base(2 * t) / 2 : 1 - base(2 - 2 * t) / 2;
+    return kind.endsWith("_in") ? base(t) : 1 - base(1 - t);
+  }
   switch (kind) {
     case "spring":
       return (
-        (1 - Math.exp(-style.damping * t) * Math.cos(4 * Math.PI * t)) /
-        -Math.expm1(-style.damping)
+        (1 - Math.exp(-damping * t) * Math.cos(4 * Math.PI * t)) /
+        -Math.expm1(-damping)
       );
     case "back":
-      return (
-        1 +
-        (style.overshoot + 1) * (t - 1) ** 3 +
-        style.overshoot * (t - 1) ** 2
-      );
+      return 1 + (overshoot + 1) * (t - 1) ** 3 + overshoot * (t - 1) ** 2;
     case "smooth":
       return smooth(t);
     case "linear":
@@ -192,10 +237,12 @@ function motion(
   let { angle, opacity } = track;
   let scale = 1,
     stretch = 1,
-    reveal = 1;
+    reveal = 1,
+    hasReveal = false;
   for (const m of track.moves) {
-    const t = clamp((at - m.from) / (m.to - m.from));
-    let u = ease(t, m.ease || style.ease, style);
+    const t = moveTime(at, m);
+    let u = ease(t, m.ease || style.ease, style, m);
+    const progress = m.ease ? clamp(u) : t;
     depth += u * (m.depth_delta ?? 0);
     const phase = t * (m.stride || 1);
     let wave = t > 0 && t < 1 ? Math.abs(Math.sin(Math.PI * phase)) : 0;
@@ -219,8 +266,11 @@ function motion(
         ? (360 * m.delta[0]) / (Math.PI * track.size[1])
         : m.turn);
     scale *= 1 + (m.scale - 1) * u;
-    opacity += m.fade * t;
-    if (m.reveal) reveal = t;
+    opacity += m.fade * progress;
+    if (m.reveal && (!hasReveal || at >= m.from)) {
+      reveal = progress;
+      hasReveal = true;
+    }
   }
   if (track.dynamics) [x, y] = body(track.dynamics, at).position;
   if (track.parent) {

@@ -41,9 +41,12 @@ GUIDE = {
     "direction": "Set the film palette and per-scene narrative, executable style and camera policy. "
     "Choose level to forbid pitch, manual for planned shots or auto for event coverage. "
     "Declare required_angles for essential low, level or high views of the subject. "
-    "Use style.effects per layer for atmospheric blur, color adjustment or WebGL2 bloom.",
+    "Use style.effects per layer for atmospheric blur, color adjustment or WebGL2 bloom. "
+    "Decide whether shutter, scene transition and grading support the story.",
     "events": "Describe the cause, change, reaction and what a viewer must see at each beat. "
-    "Bind event subjects to the objects you will draw. Use emphasis for motivated shot changes.",
+    "Bind event subjects to the objects you will draw. Use emphasis for motivated shot changes. "
+    "Plan preparation, contact, follow-through and rest as needed. Grid cues may use fractional beats. "
+    "Link approved sound effects to event edges.",
     "sets": "Design the environment, subjects, props and supports named in the approved event plan.",
     "art": "Use depth_range for a shared 3D set with changing occlusion. Put solids in middle, flat art in far/near. "
     "Draw every declared object with approved material IDs. Supply its local size and rig. "
@@ -51,13 +54,16 @@ GUIDE = {
     "layout": "Place the approved designs at their authored sizes. Use camera from direction and "
     "supply shots here for manual coverage. Keep clear space for action. Match screen position across cuts, "
     "motivate each push and use a fixed frame for small secondary movements. "
-    "For a focus shift, set shots[].focus_blur per layer to [start_px, end_px].",
+    "For a focus shift, set shots[].focus_blur per layer to [start_px, end_px]. "
+    "Use cut_on to time manual cuts to action marks. Keep the approach and impact readable together.",
     "staging": "Time each focus handoff and visible consequence using the approved actions and narration cues.",
     "choreography": "Before rendering, bind every event ID to a move, spatial reference and visible outcome. "
     "For depth_range, give each process and reaction an expect and a view or event emphasis for auto coverage. "
-    "Use relation.after to distinguish a rebound from a lasting connection. Check camera, cause and space together.",
+    "Use relation.after to distinguish a rebound from a lasting connection. Choose per-move easing and window for anticipation, acceleration and holds. "
+    "Avoid uniform spacing across the whole action. Check camera, cause and space together.",
     "blocking": "Submit {} per scene or optional diagnostic marks by action event ID. "
-    "Compare coverage and boards with the reviewed plan. Check effective angles, cut displacement and post-contact gaps.",
+    "Play animatic.mp4 and compare the timing.json spacing, peak and shot coverage with the plan. "
+    "Record a time-specific observation in storyboard_review.animatic. Check effective angles, cut displacement and contact gaps.",
     "motion": "Compile the reviewed design unchanged. To revise, resubmit the earliest affected design phase.",
 }
 
@@ -90,6 +96,10 @@ class Direction(Contract):
             colors = [style.background]
             for material in style.materials.values():
                 colors.extend([material.fill, material.shade])
+                if material.gradient:
+                    colors.extend(stop.color for stop in material.gradient.stops)
+                if material.shadow_color:
+                    colors.append(material.shadow_color)
                 if material.width:
                     colors.append(material.stroke)
             for color in colors:
@@ -236,6 +246,8 @@ def review_items(phase, data, results):
         items = {}
         for key, board in results.items():
             items[key] = [str(shot["at"]) for shot in board["shot_list"]]
+            if board.get("animatic"):
+                items[key].append("animatic")
             if board["inspect"]:
                 items[key].append("inspection_notes")
             for action in board["motion_review"]:

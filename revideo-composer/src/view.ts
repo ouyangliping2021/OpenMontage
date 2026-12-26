@@ -1,3 +1,7 @@
+import { grade, transition, type Lut } from "./composite";
+import type { Pose } from "./camera";
+import { Artwork, surface } from "./graphics";
+import { particles } from "./particles";
 import { timeline, type Timeline, type Sample } from "./timeline";
 import { effectLayer, bloomShader, type Effects, type Layer } from "./effects";
 import type { Face } from "./visibility";
@@ -38,6 +42,15 @@ type Part = {
   radius: number;
   data: string;
   shadow: number;
+  shadow_color?: string;
+  dash?: number[];
+  gradient?: {
+    kind: "linear" | "radial";
+    start: Pair;
+    end: Pair;
+    radius: number;
+    stops: { offset: number; color: string }[];
+  };
 };
 type ObjectArt = {
   size: Pair;
@@ -74,6 +87,12 @@ class Projection extends Node {
   }
 }
 type Setup = {
+  shutter?: { samples: number; angle: number };
+  previous?: Setup;
+  transparent?: boolean;
+  supersample?: number;
+  vignette?: number;
+  lut?: Lut;
   effects?: Partial<Record<Layer, Effects>>;
   timeline?: Timeline;
   volume?: boolean;
@@ -85,17 +104,27 @@ type Setup = {
 function shape(part: Part) {
   const h = part.size[1] / 2;
   const [dx, dy] = part.light;
-  const fill = part.shade
+  const gradient = part.gradient;
+  const fill = gradient
     ? new Gradient({
-        type: "linear",
-        from: [dx * h, dy * h],
-        to: [-dx * h, -dy * h],
-        stops: [
-          { offset: 0, color: part.fill },
-          { offset: 1, color: part.shade },
-        ],
+        type: gradient.kind,
+        from: gradient.start,
+        to: gradient.end,
+        fromRadius: 0,
+        toRadius: gradient.radius,
+        stops: gradient.stops,
       })
-    : part.fill;
+    : part.shade
+      ? new Gradient({
+          type: "linear",
+          from: [dx * h, dy * h],
+          to: [-dx * h, -dy * h],
+          stops: [
+            { offset: 0, color: part.fill },
+            { offset: 1, color: part.shade },
+          ],
+        })
+      : part.fill;
   const paint = {
     position: part.position,
     rotation: part.angle,
@@ -107,7 +136,8 @@ function shape(part: Part) {
     shadowOffsetX: -dx * part.shadow,
     shadowOffsetY: -dy * part.shadow,
     shadowBlur: part.shadow * 1.5,
-    shadowColor: "#10203644",
+    shadowColor: part.shadow_color ?? "#10203644",
+    lineDash: part.dash ?? [],
   };
   switch (part.kind) {
     case "ellipse":
@@ -142,12 +172,36 @@ function paper(ctx: CanvasRenderingContext2D, strength: number) {
   return ctx.createPattern(tile, "repeat")!;
 }
 
-async function stage(setup: Setup) {
+async function stage(
+  setup: Setup,
+): Promise<
+  ((frame: Sample) => Promise<unknown>) & {
+    canvas: HTMLCanvasElement;
+    pose: (id: string) => Pose | undefined;
+    dispose: () => void;
+  }
+> {
   const [w, h] = setup.canvas;
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const scale = setup.supersample ?? 1;
+  const raster = scale > 1 ? surface(w * scale, h * scale) : ctx;
+  const shutter = setup.shutter;
+  const accumulation = shutter ? surface(w, h) : null;
+  const fx = setup.timeline?.shot?.transition;
+  let previous: HTMLCanvasElement | undefined, sourceBox: number[] | undefined;
+  if (setup.previous && fx) {
+    const source = await stage(setup.previous);
+    try {
+      await source({ at: setup.previous.timeline!.first, poses: {} });
+      previous = source.canvas;
+      if (fx.source) sourceBox = source.pose(fx.source)?.box;
+    } finally {
+      source.dispose();
+    }
+  }
   const grain = setup.grain && paper(ctx, setup.grain);
   const groups = new Map<string, Node>();
   const paths = new Map<string, Path[]>();
@@ -180,6 +234,22 @@ async function stage(setup: Setup) {
     }
     for (const [id, art] of Object.entries(setup.objects)) {
       const parent = planes.get(art.layer ?? "middle") ?? view;
+      const track = setup.timeline?.tracks.find((t) => t.id === id);
+      if (track && animator)
+        for (const m of track.moves) {
+          if (m.emitter)
+            parent.add(
+              particles(
+                setup.timeline!,
+                track,
+                m,
+                setup.canvas,
+                animator.time,
+                () => animator.current().camera,
+                animator.solo,
+              ),
+            );
+        }
       if (art.spatial) {
         if (volume) continue;
         const projection = new Projection({ position: [-w / 2, -h / 2] });
@@ -192,7 +262,14 @@ async function stage(setup: Setup) {
         id,
         layers.filter((p): p is Path => p instanceof Path),
       );
-      const group = new Node({ children: layers });
+      const group =
+        track && animator
+          ? new Artwork(
+              layers,
+              track,
+              () => animator.current().poses[id].reveal,
+            )
+          : new Node({ children: layers });
       groups.set(id, group);
       parent.add(group);
     }
@@ -212,7 +289,7 @@ async function stage(setup: Setup) {
     logger,
     playback: new PlaybackStatus(playback),
     size: new Vector2(w, h),
-    resolutionScale: 1,
+    resolutionScale: scale,
     sharedWebGLContext,
   });
   if (hasBloom) {
@@ -234,7 +311,12 @@ async function stage(setup: Setup) {
     startScene(scene);
     startPlayback(scene.playback);
     try {
-      await scene.render(ctx);
+      await scene.render(raster);
+      if (scale > 1) {
+        ctx.clearRect(0, 0, w, h);
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(raster.canvas, 0, 0, w, h);
+      }
     } finally {
       endPlayback(scene.playback);
       endScene(scene);
@@ -242,7 +324,7 @@ async function stage(setup: Setup) {
   }
   const paint = async (frame: Sample) => {
     const { focus } = frame;
-    const poses = animator
+    let poses = animator
       ? await animator.update(frame, () => scene.next())
       : frame.poses;
     function apply(only?: string, omit?: string) {
@@ -290,25 +372,63 @@ async function stage(setup: Setup) {
       ctx.fillRect(0, 0, w, h);
       ctx.restore();
     };
-    apply();
-    await render();
-    backdrop();
+    async function composite(only?: string, omit?: string) {
+      if (shutter && animator && accumulation) {
+        const at = frame.at!;
+        const shot = setup.timeline!.shot!;
+        const exposure = shutter.angle / 360 / setup.timeline!.fps;
+        accumulation.clearRect(0, 0, w, h);
+        accumulation.globalCompositeOperation = "lighter";
+        accumulation.globalAlpha = 1 / shutter.samples;
+        try {
+          for (let i = 0; i < shutter.samples; i++) {
+            const t = at + ((i + 0.5) / shutter.samples - 0.5) * exposure;
+            poses = animator.seek(
+              Math.max(shot.at, Math.min(shot.until - 1e-9, t)),
+            );
+            apply(only, omit);
+            await render();
+            accumulation.drawImage(canvas, 0, 0);
+          }
+        } finally {
+          poses = animator.seek(at);
+        }
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(accumulation.canvas, 0, 0);
+      } else {
+        apply(only, omit);
+        await render();
+      }
+      if (!only && !setup.transparent) backdrop();
+      if (!only) grade(ctx, setup.vignette ?? 0, setup.lut);
+      if (fx && previous)
+        transition(
+          ctx,
+          fx,
+          frame.at! - setup.timeline!.shot!.at,
+          previous,
+          sourceBox,
+          poses,
+          !!only,
+        );
+    }
+    await composite();
     const rgb = focus && ctx.getImageData(0, 0, w, h).data;
     if (grain) {
+      ctx.save();
+      if (setup.transparent) ctx.globalCompositeOperation = "source-atop";
       ctx.fillStyle = grain;
       ctx.fillRect(0, 0, w, h);
+      ctx.restore();
     }
     const encode = () => canvas.toDataURL("image/png").split(",")[1];
     const image = encode();
     if (!focus || !rgb) return { image };
     // Compare the real composite with/without focus. This measures lost contrast
     // as well as occlusion, which geometric intersections alone cannot detect.
-    apply(undefined, focus);
-    await render();
-    backdrop();
+    await composite(undefined, focus);
     const under = ctx.getImageData(0, 0, w, h).data;
-    apply(focus);
-    await render();
+    await composite(focus);
     const solo = ctx.getImageData(0, 0, w, h);
     let area = 0,
       visible = 0,
@@ -320,7 +440,8 @@ async function stage(setup: Setup) {
       const contrast =
         Math.abs(rgb[i] - under[i]) +
         Math.abs(rgb[i + 1] - under[i + 1]) +
-        Math.abs(rgb[i + 2] - under[i + 2]);
+        Math.abs(rgb[i + 2] - under[i + 2]) +
+        Math.abs(rgb[i + 3] - under[i + 3]);
       if (contrast < 48) {
         solo.data[i + 3] = 0;
         continue;
@@ -340,7 +461,11 @@ async function stage(setup: Setup) {
       centroid: visible ? [sx / visible, sy / visible] : null,
     };
   };
-  return Object.assign(paint, { dispose: () => sharedWebGLContext.dispose() });
+  return Object.assign(paint, {
+    canvas,
+    pose: (id: string): Pose | undefined => animator?.current().poses[id],
+    dispose: () => sharedWebGLContext.dispose(),
+  });
 }
 
 Object.assign(globalThis, { stage });

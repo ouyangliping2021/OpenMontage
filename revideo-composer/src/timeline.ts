@@ -1,6 +1,7 @@
 /** One absolute film clock for movement, constraints, camera and optical effects. */
 import { createComputed, createSignal, tween } from "@revideo/core";
-import type { Node, Path } from "@revideo/2d";
+import { Artwork, drawTracks } from "./graphics";
+import type { Node, Path, Shape } from "@revideo/2d";
 import {
   checkSupports,
   clamp,
@@ -73,10 +74,21 @@ export function timeline(spec: Timeline, canvas: Pair) {
   const only = createSignal(""),
     omit = createSignal("");
   function* run(groups: Map<string, Node>, paths: Map<string, Path[]>) {
-    for (const { id, size, z, worldDepth } of spec.tracks) {
+    const sources = new Set(spec.tracks.map((t) => t.matte).filter(Boolean));
+    for (const track of spec.tracks) {
+      const { id, size, z, worldDepth } = track;
       if (worldDepth != null) continue;
       const group = groups.get(id)!;
       const pose = () => current().poses[id];
+      const reactive = track.reactive;
+      const gain = () => {
+        if (!reactive) return 1;
+        const i = (time() - reactive.offset) * 60;
+        const index = Math.floor(i);
+        const a = reactive.envelope[index] ?? 0,
+          b = reactive.envelope[index + 1] ?? 0;
+        return (a + (b - a) * (i - index)) * reactive.gain;
+      };
       group.position(() => {
         const {
           box: [x, y, a, b],
@@ -85,12 +97,23 @@ export function timeline(spec: Timeline, canvas: Pair) {
         return [x + a * u - w / 2, y + b * v - h / 2];
       });
       group.rotation(() => pose().angle);
-      group.scale(() => [pose().box[2] / size[0], pose().box[3] / size[1]]);
+      group.scale(() => {
+        const s = reactive?.channel === "scale" ? 1 + gain() : 1;
+        return [(pose().box[2] * s) / size[0], (pose().box[3] * s) / size[1]];
+      });
       group.zIndex(z);
       group.opacity(() =>
-        (only() && only() !== id) || omit() === id ? 0 : pose().opacity,
+        !sources.has(id) && ((only() && only() !== id) || omit() === id)
+          ? 0
+          : pose().opacity *
+            (reactive?.channel === "opacity" ? clamp(gain()) : 1),
       );
       for (const path of paths.get(id)!) path.end(() => pose().reveal);
+      if (group instanceof Artwork) {
+        group.sourceOnly = sources.has(id);
+        if (track.matte) group.matte = groups.get(track.matte) as Artwork;
+        drawTracks(spec, track, group.children() as Shape[], time);
+      }
     }
     if (!spec.still && spec.last > spec.first) {
       yield* tween(spec.last - spec.first, (_, elapsed) => {
@@ -158,5 +181,18 @@ export function timeline(spec: Timeline, canvas: Pair) {
       prior + (target - prior) * smooth(clamp((time() - shot.at) / shot.blend))
     );
   }
-  return { run, update, isolate, focusBlur };
+  function seek(at: number) {
+    time(at);
+    return current().poses;
+  }
+  return {
+    run,
+    update,
+    isolate,
+    focusBlur,
+    seek,
+    time,
+    current,
+    solo: () => !!only(),
+  };
 }

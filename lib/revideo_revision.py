@@ -50,6 +50,8 @@ def _old(project, entry, rel=None):
     path = archived if archived.is_file() else _local(project, rel)
     if not path.is_file() or fingerprint(path) != entry["files"][rel]:
         raise ValueError(f"Changed revision input {rel}. Resubmit {entry['phase']}")
+    if rel.endswith(".mp4"):
+        return path.read_bytes()
     text = path.read_text(encoding="utf8")
     return text if rel.endswith(".svg") else json.loads(text)
 
@@ -84,7 +86,13 @@ def compiler_id():
 
 def scene_input(data, key, compiler, previous):
     art = data["art"][key]
-    linked = data["staging"][key]["carry"] or art["match_world"]
+    shots = data["layout"][key].get("shots", [])
+    linked = (
+        data["staging"][key]["carry"]
+        or art["match_world"]
+        or data["direction"]["treatments"][key]["style"].get("transition")
+        or (shots and shots[0].get("transition"))
+    )
     return digest(
         [
             compiler,
@@ -106,12 +114,19 @@ def reuse_scene(project, original, key, identity):
     base = f"artifacts/05_layout_staging/{key}/"
     files = {rel: _old(project, prior, rel) for rel in prior["generated"] if rel.startswith(base)}
     compiled = files[base + "scene.json"]
+    if any(
+        not _local(project, p).is_file() or fingerprint(_local(project, p)) != sha
+        for p, sha in compiled.get("media", {}).items()
+    ):
+        return None
     read_study(project, compiled["blocking"])
     notes = list(prior["local_notes"][key])
     board = dict(
         layout=str(project / "artwork" / compiled["blocking"] / "sheet.png"),
         inspect=notes,
         storyboard=base + "storyboard.svg",
+        animatic=base + "animatic.mp4",
+        timing=base + "timing.json",
         motion_review=compiled["motion_review"],
         shot_list=compiled["shot_list"],
         reused=True,
@@ -171,6 +186,8 @@ def _dependencies(phase, key, data, files, items):
             scene["events"],
             data["choreography"][key],
             scene["continuity"],
+            scene.get("media"),
+            scene.get("incoming_scene"),
             data["staging"][key],
             data["sets"][key],
             direction,

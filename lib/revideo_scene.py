@@ -21,10 +21,23 @@ from lib.production_plan import Contract, Name, Text
 from lib.revideo_dynamics import Response, compile_body, evaluate, respond
 from lib.visual_actions import Action, Point, point, validate_actions
 
-Pair = Annotated[list[float], Field(min_length=2, max_length=2)]
-Unit = Annotated[float, Field(ge=0, le=1)]
-Hex = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")]
-Ease = Literal["linear", "smooth", "in", "out", "spring", "back", "gravity"]
+from lib.revideo_design import (
+    Pair,
+    Unit,
+    Hex,
+    Ease,
+    Timing,
+    Gradient,
+    Drawing,
+    Emitter,
+    Shutter,
+    Transition,
+    BeatGrid,
+    Cue,
+    Sound,
+    Reactive,
+    ease as _ease,
+)
 
 
 class EventStep(Contract):
@@ -51,6 +64,8 @@ class EventDesign(Contract):
     trigger: Text
     result: Text
     invariants: list[Text] = Field(min_length=1)
+    grid: BeatGrid | None = None
+    sounds: list[Sound] = Field(default_factory=list, max_length=128)
     cues: dict[Name, Annotated[float, Field(ge=0)]] = Field(default_factory=dict)
     narration: dict[Name, NarrationCue] = Field(default_factory=dict)
     steps: list[EventStep] = Field(min_length=2, max_length=128)
@@ -59,6 +74,8 @@ class EventDesign(Contract):
     def dependencies(self):
         if self.cues.keys() & self.narration.keys():
             raise ValueError("Use either a measured time or narration reference for each cue")
+        if self.grid and self.grid.beats.keys() & (self.cues.keys() | self.narration.keys()):
+            raise ValueError("Give each beat-grid cue its own name")
         seen = {}
         caused = set()
         for step in self.steps:
@@ -90,6 +107,10 @@ def resolve_cues(staging, events, scripts):
         if name not in events or not isinstance(entry, dict) or not isinstance(entry.get("beats"), list):
             continue
         times = dict(events[name]["cues"])
+        if grid := events[name].get("grid"):
+            times.update(
+                {key: grid["origin"] + 60 * beat / grid["bpm"] for key, beat in grid["beats"].items()}
+            )
         for cue, ref in events[name]["narration"].items():
             matches = [
                 s
@@ -112,6 +133,9 @@ def resolve_cues(staging, events, scripts):
 
 class Material(Contract):
     fill: Hex
+    gradient: Gradient | None = None
+    shadow_color: Hex | None = None
+    dash: list[Annotated[float, Field(gt=0)]] = Field(default_factory=list, max_length=32)
     shade: Hex | None = None
     stroke: Hex = "#00000000"
     width: float = Field(default=0, ge=0)
@@ -136,6 +160,18 @@ class LayerEffects(Contract):
 
 
 class Style(Contract):
+    shutter: Shutter | None = None
+    vignette: Unit = 0
+    transparent: bool = False
+    lut: Text | None = None
+    transition: Transition | None = None
+
+    @model_validator(mode="after")
+    def default_ease(self):
+        if self.ease == "cubic_bezier":
+            raise ValueError("Specify cubic_bezier on the move with its four controls")
+        return self
+
     effects: dict[Layer, LayerEffects] = Field(default_factory=dict)
     background: Hex
     materials: dict[Name, Material] = Field(min_length=1)
@@ -187,6 +223,10 @@ class Arm(Contract):
 
 
 class Rig(Contract):
+    matte: Name | None = None
+    invert_matte: bool = False
+    clip: str | None = Field(default=None, min_length=1, max_length=50000)
+    reactive: Reactive | None = None
     parts: list[Part] = Field(min_length=1, max_length=512)
     pivot: Point = Field(default_factory=lambda: [0.5, 0.5])
     layer: Layer = "middle"
@@ -210,7 +250,9 @@ class Rig(Contract):
     opacity: Unit = 1
 
 
-class Movement(Contract):
+class Movement(Timing):
+    drawing: list[Drawing] = Field(default_factory=list, max_length=128)
+    emitter: Emitter | None = None
     # Net change over this event. A quadratic control is relative to the start.
     delta: Pair = Field(default_factory=lambda: [0.0, 0.0])
     depth_delta: float = 0
@@ -220,7 +262,6 @@ class Movement(Contract):
     turn: float = 0
     scale: float = Field(default=1, gt=0)
     fade: float = Field(default=0, ge=-1, le=1)
-    ease: Ease | None = None
     stride: int = Field(default=0, ge=0, le=64)
     hop: float = 0
     squash: float = Field(default=0, ge=0, lt=1)
@@ -264,6 +305,9 @@ class Movement(Contract):
 
 
 class Shot(Contract):
+    cut_on: Cue | None = None
+    transition: Transition | None = None
+    shutter: Shutter | None = None
     # A pair overrides the layer blur over the course of this shot.
     focus_blur: dict[Layer, FocusRange] = Field(default_factory=dict)
     start: int = Field(ge=0)
@@ -307,29 +351,18 @@ def _rotate(x, y, angle):
     return x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)
 
 
-def _ease(t, kind, style):
-    if t in (0, 1):
-        return t
-    if kind == "spring":
-        k = style["damping"]
-        return (1 - math.exp(-k * t) * math.cos(4 * math.pi * t)) / -math.expm1(-k)
-    if kind == "back":
-        s = style["overshoot"]
-        return 1 + (s + 1) * (t - 1) ** 3 + s * (t - 1) ** 2
-    return {"smooth": t * t * (3 - 2 * t), "linear": t, "in": t * t, "gravity": t * t, "out": t * (2 - t)}[
-        kind
-    ]
-
-
 def _movement(scene, name, at):
     rig = scene["revideo"]
     style = rig["style"]
     dx = dy = dz = angle = fade = 0
-    scale = stretch = reveal = 1
+    scale = stretch = 1
+    reveal = None
     for step in rig["channels"][name]:
         move = rig["moves"][step["id"]]
         t = min(1.0, max(0.0, (at - step["from"]) / (step["to"] - step["from"])))
-        u = _ease(t, move["ease"] or style["ease"], style)
+        if window := move.get("window"):
+            t = min(1.0, max(0.0, (t - window[0]) / (window[1] - window[0])))
+        u = _ease(t, move["ease"] or style["ease"], style, move)
         dz += move.get("depth_delta", 0) * u
         x, y = move["delta"]
         if move["foot"]:
@@ -360,12 +393,13 @@ def _movement(scene, name, at):
         else:
             angle += move["turn"] * u
         scale *= 1 + (move["scale"] - 1) * u
-        fade += move["fade"] * t
-        if move["reveal"]:
-            reveal = t
+        progress = min(1.0, max(0.0, u)) if move["ease"] else t
+        fade += move["fade"] * progress
+        if move["reveal"] and (reveal is None or at >= step["from"]):
+            reveal = progress
     if scale <= 0:
         raise ValueError(f"{name}: overshoot produced a non-positive scale")
-    return dx, dy, angle, scale, stretch, fade, reveal, dz
+    return dx, dy, angle, scale, stretch, fade, 1 if reveal is None else reveal, dz
 
 
 def _solve(node, state, frames, elbows, name):
@@ -708,7 +742,9 @@ def reference_frame(scene, at):
         if "paths" in result[n]:
             x, y, a, b = result[n]["box"]
             if min(x / w, y / h, 1 - (x + a) / w, 1 - (y + b) / h) < rig["margin"] - 1e-6:
-                raise ValueError(f"{n}: protected geometry cropped at {at:g}s. Widen shot or adjust distance")
+                raise ValueError(
+                    f"{n}: protected geometry cropped at {at:g}s. Widen shot or adjust distance"
+                )
     if rig.get("cover"):
         _check_cover(result[rig["cover"]], (w, h), at)
     return result, camera, frames
@@ -904,6 +940,8 @@ def compile_scene(key, scene, data, canvas, previous):
         if step["phase"] in {"process", "reaction"} and (n, i, j) not in proofs:
             raise ValueError(f"{key}/{step['id']}: missing subject motion proof")
         move = rig["moves"][step["id"]]
+        if step["intent"] and move.get("window"):
+            raise ValueError(f"{n}: time physical commands with event cues instead of window")
         if move.get("depth_delta") and (not rig.get("depth_range") or nodes[n]["depth"] is None):
             raise ValueError(f"{n}: depth travel requires a solid and depth_range")
         if not step["intent"] and (move["acceleration"] is not None or move["end_velocity"] is not None):
@@ -977,6 +1015,10 @@ def compile_scene(key, scene, data, canvas, previous):
                 raise ValueError(f"{n}: exhaust must be a fixed top-center child of its driver")
     lens.bind_catches(compiled, world_at)
     _check_contacts(compiled)
+    from lib.revideo_direction import plan_motion, direct_cuts, validate_art
+
+    validate_art(compiled)
+    compiled["timing"] = plan_motion(compiled, world_at)
     automatic = not rig["shots"]
     if automatic:
         rig["shots"] = [
@@ -1001,12 +1043,7 @@ def compile_scene(key, scene, data, canvas, previous):
         if any(n not in nodes or nodes[n]["layer"] != "middle" for n in s["keep"]):
             raise ValueError(f"{key}: keep requires known middle-plane subjects")
         s["at"] = beats[s["start"]]["at"] if index else scene["start_seconds"]
-        if (
-            index
-            and shots[index - 1]["at"] + shots[index - 1]["blend"] > s["at"]
-            or s["at"] + s["blend"] > end
-        ):
-            raise ValueError(f"{key}: camera blends overlap or exceed scene")
+    direct_cuts(compiled, automatic, previous, world_at)
     for i, shot in enumerate(shots):
         following = shots[i + 1] if i + 1 < len(shots) else None
         shot["until"] = following["at"] if following else end
@@ -1036,7 +1073,10 @@ def compile_scene(key, scene, data, canvas, previous):
             for b in (world_at(compiled, start + (end - start) * t)[n],)
             for k in ("x", "y", "depth", "angle", "sx", "sy")
         ):
-            raise ValueError(f"{key}/{n}: camera or opacity alone cannot prove an action")
+            from lib.revideo_direction import changes_contour
+
+            if not changes_contour(rig, step):
+                raise ValueError(f"{key}/{n}: camera or opacity alone cannot prove an action")
     for name in rig["match_world"]:
         if not previous or name not in previous["revideo"]["nodes"] or name not in nodes:
             raise ValueError(f"{name}: missing world handoff")

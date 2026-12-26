@@ -605,7 +605,12 @@ def test_auto_camera_directs_attention_and_holds_contact(recovery):
         "medium",
         "wide",
     ]
-    assert [s["at"] for s in recovery["shot_list"]] == [0, 2.4, 5, 8.5, 11.45, 13.55]
+    peak = recovery["timing"]["suspensions"]["load"]["peak"]
+    assert peak == pytest.approx(11.04, abs=0.03)
+    assert [s["at"] for s in recovery["shot_list"]] == [0, 2.4, 5, 8.5, peak - 0.35, 13.55]
+    for side in ("west", "east"):
+        x, _, width, _ = sample(recovery, peak)[side]["box"]
+        assert 0 < x < x + width < 960
 
     def camera(t):
         return _camera(recovery, t, world_at(recovery, t))
@@ -946,3 +951,186 @@ def test_native_ik_pin_and_tracking_with_real_optics(tmp_path):
     result = run_stage(project, "stills")
     assert all(item["visible"] > 0 for item in result["inspection"])
     assert result["cache"]["rendered_frames"] == len(study.staging["beats"])
+
+
+@pytest.mark.parametrize(
+    "curve",
+    [f"{family}_{kind}" for family in ("quint", "expo", "circ") for kind in ("in", "out", "in_out")],
+)
+def test_directed_easing_endpoints(curve):
+    from lib.revideo_design import ease
+
+    samples = [ease(i / 32, curve, {}) for i in range(33)]
+    assert samples == sorted(samples)
+    assert samples[0] == 0 and samples[-1] == 1
+
+
+def test_window_bezier_and_event_cut_are_independent_of_frame_rate():
+    s = apple()
+    s.motion["moves"]["bend"].update(window=[0.25, 0.75], bezier=[0.3, 0.1, 0.7, 0.9])
+    s.motion["shots"][1]["cut_on"] = dict(event="bend", edge="end")
+    scene = build(s)
+    assert scene["shot_list"][1]["at"] == pytest.approx(0.25 + 0.75 * (1.2 - 0.25))
+    timing = scene["timing"]["events"]["bend"]
+    assert timing["holds_seconds"] == pytest.approx([0.2375] * 2)
+    assert len(timing["rotation_deg"]) == 16
+    assert sum(timing["rotation_deg"]) == pytest.approx(3, abs=0.01)
+    assert len(timing["coverage"]) == 1
+    assert timing["coverage"][0]["end"] == pytest.approx(0.9625)
+    assert "peak_speed" in scene["timing"]["events"]["drop"]["marks"]
+    assert world_at(scene, 0.2)["branch"]["angle"] == -3
+    assert world_at(scene, 0.725)["branch"]["angle"] == pytest.approx(-1.5)
+    assert world_at(scene, 1.1)["branch"]["angle"] == 0
+    s.motion["moves"]["bend"]["bezier"][0] = -1
+    with pytest.raises(ValueError, match="x controls"):
+        build(s)
+
+
+@requires_browser
+def test_revideo_directed_mixed_media_master(tmp_path):
+    import subprocess
+    import wave
+    from examples.revideo.studies import COLORS
+    from lib.export_probe import probe_output
+
+    s = apple()
+    moves = s.motion["moves"]
+    moves["bend"].update(
+        window=[0, 0.85],
+        bezier=[0.42, 0, 0.58, 1],
+        drawing=[
+            dict(
+                part=0,
+                morph="M0 0 Q170 47 350 0 L350 8 Q177 57 0 38 Z",
+                trim_start=[0, 0.05],
+                trim_end=[0.85, 1],
+                stroke_width=[1, 3],
+                dash_offset=[0, 24],
+            )
+        ],
+    )
+    moves["look"].update(overshoot=0.55)
+    moves["release"].update(damping=9)
+    moves["jolt"].update(ease="expo_out")
+    moves["recoil"].update(
+        ease="quint_out",
+        emitter=dict(
+            count=14, lifetime=0.4, spread=180, anchor=[0.5, 0], shape="spark", colors=[COLORS["gold"]]
+        ),
+    )
+    style = s.motion["style"]
+    style.update(transparent=True, vignette=0.2, lut="assets/identity.cube")
+    style["materials"]["ink"].update(dash=[8, 6], stroke=COLORS["clay"], shadow_color=COLORS["ink"])
+    style["materials"]["sun"]["gradient"] = dict(
+        kind="radial",
+        radius=76,
+        stops=[dict(offset=i / 2, color=COLORS[c]) for i, c in enumerate(["cream", "sun", "gold"])],
+    )
+    s.motion["shots"][1].update(
+        blend=0, transition=dict(kind="iris", duration=0.32), shutter=dict(samples=3, angle=180)
+    )
+    s.motion["nodes"]["sun"].update(reactive=dict(asset="assets/hit.wav", offset=2.2))
+    s.events["grid"] = dict(bpm=100, beats={"cue1": 2})
+    del s.events["cues"]["cue1"]
+    s.events["sounds"] = [dict(event="drop", edge="contact", asset="assets/hit.wav")]
+    drafts = s.inputs()
+    p = init_project("film", title="Test", production_plan=drafts.pop("plan"), pipeline_dir=tmp_path)
+    assets = p / "assets"
+    assets.mkdir(exist_ok=True)
+    (assets / "identity.cube").write_text(
+        "LUT_3D_SIZE 2\n" + "".join(f"{r} {g} {b}\n" for b in range(2) for g in range(2) for r in range(2))
+    )
+    with wave.open(str(assets / "hit.wav"), "wb") as wav:
+        wav.setparams((1, 2, 48000, 0, "NONE", ""))
+        wav.writeframes(b"\x00\x30" * 1200 + b"\x00\x00" * 1200)
+    write_checkpoint(tmp_path, "film", "compose", "in_progress", {})
+    submit_fixture(p, drafts)
+    root = p / "artifacts/05_layout_staging/apple"
+    assert probe_output(root / "animatic.mp4")["duration_seconds"] == pytest.approx(6)
+    assert json.loads((root / "timing.json").read_text())["events"]["drop"]["marks"]["contact"] == 2.2
+    run_stage(p, "stills", supersample=2)
+    advance(p, "inspect", {"apple": "Fixture with an incoming iris and a moving branch."})
+    run_stage(p, "bind")
+    result = run_stage(p, "master", fps=12, profile="prores4444", supersample=2)
+    assert result["sound_cues"][0]["at"] == 2.2
+    path = p / result["video"]
+    assert probe_output(path)["codec"] == "prores"
+    audio = subprocess.check_output(
+        ["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", "48000", "-f", "s16le", "-"]
+    )
+    assert not any(audio[: 2 * 48000 * 2]) and any(audio[int(2.2 * 96000) : int(2.23 * 96000)])
+    alpha = subprocess.check_output(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-i",
+            str(path),
+            "-frames:v",
+            "1",
+            "-vf",
+            "alphaextract",
+            "-pix_fmt",
+            "gray",
+            "-f",
+            "rawvideo",
+            "-",
+        ]
+    )
+    assert min(alpha) < 5 and max(alpha) > 245
+
+
+def test_invalid_drawing_and_matte_do_not_reach_the_renderer():
+    s = apple()
+    s.motion["moves"]["bend"]["drawing"] = [{"morph": "M0 0 Q1 2 3 4 Z"}]
+    with pytest.raises(ValueError, match="matching SVG"):
+        build(s)
+    s.motion["moves"]["bend"]["drawing"] = [{"dash_offset": [0, 42]}]
+    with pytest.raises(ValueError, match="dash lengths"):
+        build(s)
+    s = apple()
+    s.motion["nodes"]["sun"]["matte"] = "sun"
+    with pytest.raises(ValueError, match="separate flat matte"):
+        build(s)
+
+
+def test_reject_missing_editorial_sources_and_invalid_cut_times():
+    s = apple()
+    s.events["sounds"] = [dict(event="bend", edge="contact", asset="assets/hit.wav")]
+    with pytest.raises(ValueError, match="Unresolved bend/contact"):
+        build(s)
+    s = apple()
+    s.motion["shots"][1]["cut_on"] = dict(event="drop", edge="end", offset=0.3)
+    with pytest.raises(ValueError, match="cuts are out of order"):
+        build(s)
+    s = apple()
+    s.motion["style"]["transition"] = dict(kind="wipe", duration=0.3)
+    with pytest.raises(ValueError, match="preceding shot"):
+        build(s)
+
+
+def test_cross_scene_match_uses_outgoing_art_and_revision_identity():
+    from lib.revideo_revision import scene_input
+
+    s = apple()
+    s.motion["style"]["transition"] = dict(kind="shape_match", source="sun", target="branch", duration=0.3)
+    compiled = build(s, previous=build(apple()))
+    assert compiled["revideo"]["shots"][0]["transition"]["source"] == "sun"
+    inputs = s.inputs()
+    inputs["staging"]["apple"]["carry"] = []
+    inputs["art"]["apple"]["match_world"] = []
+    assert scene_input(inputs, "apple", "v", "A") != scene_input(inputs, "apple", "v", "B")
+    s.motion["style"]["transition"]["source"] = "no_such_prop"
+    with pytest.raises(ValueError, match="Missing shape match"):
+        build(s, previous=build(apple()))
+
+
+def test_timing_marks_follow_retuned_suspension(recovery):
+    s = capture_study()
+    s.motion["nodes"]["load"]["suspension"]["frequency"] *= 1.08
+    scene = build(s)
+    timing = scene["timing"]
+    peak = timing["suspensions"]["load"]["peak"]
+    assert peak < recovery["timing"]["suspensions"]["load"]["peak"]
+    assert timing["cuts"][0]["selected"] == pytest.approx(peak - 0.35)
+    assert timing["events"]["flex"]["coverage"][-1]["framing"] == "medium"

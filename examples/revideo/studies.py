@@ -915,7 +915,7 @@ def capture():
             (7, "load", "Close the remaining gap"),
             (8.5, "load", "Watch the hook approach the wire"),
             (10, "load", "First contact"),
-            (11.45, "load", "Maximum deflection"),
+            (11.45, "load", "Start of recovery after peak deflection"),
             (13.55, "load", "Damped recoil"),
             (15.8, "load", "The platform and load move together"),
         ],

@@ -1,6 +1,6 @@
 # 用 Revideo 制作事件驱动的动画
 
-这是 OpenMontage Auto 1.7 的本地制作路径。Python 编译事件、动作和场景数据，Revideo 按同一时间轴求解物体、约束与镜头并合成画面，FFmpeg 编码 H.264 MP4。安装后渲染不需要外网或 API 密钥。可选的辉光效果需要 Chromium 支持 WebGL2。创作者或宿主 Agent 负责把叙事意图转成事件、设计造型并检查成片。命令行不会自动调用模型，也不会替作者签署美术意见。
+这是 OpenMontage Auto 1.7 的本地制作路径。Python 编译事件、动作和场景数据，Revideo 按同一时间轴求解物体、约束与镜头并合成画面，FFmpeg 可导出 H.264 MP4 和 ProRes MOV。安装后渲染不需要外网或 API 密钥。可选的辉光效果需要 Chromium 支持 WebGL2。创作者或宿主 Agent 负责把叙事意图转成事件、设计造型并检查成片。命令行不会自动调用模型，也不会替作者签署美术意见。
 
 | 静音样片 | 观察重点 |
 | --- | --- |
@@ -130,7 +130,7 @@ python -m examples.revideo.prepare lever orchard --resume
 # 核对逐事件的参照物、空间变化和机位后
 python -m lib.production visual orchard choreography_review choreography_review.yaml
 python -m examples.revideo.prepare lever orchard --resume
-# 查看分镜和镜头表后
+# 播放 animatic.mp4，并核对 timing.json、分镜和镜头表后
 python -m lib.production visual orchard storyboard_review storyboard_review.yaml
 python -m examples.revideo.prepare lever orchard --resume
 ```
@@ -192,7 +192,7 @@ python -m lib.production status orchard --brief
 
 ## 按动作选机位
 
-[海上捕获样片](../examples/revideo/capture.mp4)为 16 秒无字幕的机构示意。它用一份世界坐标、同一段运动和两股钢索演示镜头变化。几何尺寸、阻尼和动作时间用于讲解，未经航天工程标定。样片没有手写镜头表，也没有给每个事件填写机位提示。
+[海上捕获样片](../examples/revideo/capture.mp4)为 16 秒无字幕的机构示意。它用一份世界坐标、同一段运动和两股钢索演示镜头变化。几何尺寸、阻尼和动作时间用于讲解，未经航天工程标定。样片采用自动镜头表和[分层滤镜示例](#分层滤镜与镜头移焦)的光效参数，按每秒 24 帧渲染。
 
 ```bash
 python -m examples.revideo.prepare capture offshore
@@ -206,8 +206,8 @@ python -m examples.revideo.studies capture /tmp/offshore-design
 | 0 至 2.4 秒 | 平视全景 | 塔架、箭体和甲板的尺度关系 |
 | 2.4 至 5 秒 | 仰视 34°，跟随推近 | 从下方看见喷口和塔架底面，感受逼近 |
 | 5 至 8.5 秒 | 俯视 56° | 用甲板上表面、前后钢索判断横向偏差 |
-| 8.5 至 11.45 秒 | 平视近景 | 留在同一机位观察挂钩接近、扣住和钢索开始变形 |
-| 11.45 至 13.55 秒 | 低角度中景 | 把两端支点和中部受力后的位移放在同一画面里 |
+| 8.5 至约 10.70 秒 | 平视近景 | 留在同一机位观察挂钩接近、扣住和钢索开始变形 |
+| 约 10.70 至 13.55 秒 | 低角度中景 | 在约 11.05 秒的下沉峰值前切入，同时看两端支点和载荷 |
 | 13.55 至 16 秒 | 回到全景 | 确认箭体稳定悬挂、船体仍在起伏 |
 
 ### 自动与手工调度
@@ -256,7 +256,7 @@ python -m lib.production visual myfilm choreography "$D/choreography.yaml"
 # 逐项审看本次联合设计后
 python -m lib.production visual myfilm choreography_review "$D/choreography_review.yaml"
 python -m lib.production visual myfilm blocking "$D/blocking.yaml"
-# 查看分镜、镜头表及遮挡提示
+# 播放 animatic.mp4，并查看 timing.json、分镜、镜头表及遮挡提示
 python -m lib.production visual myfilm storyboard_review "$D/storyboard_review.yaml"
 python -m lib.production visual myfilm motion
 python -m lib.production revideo myfilm stills
@@ -368,3 +368,55 @@ YAML
 Python 在镜头开始前传入动作轨道、约束顺序、边界条件、局部网格和镜头参数。Revideo 的 `tween` 推进绝对时间信号。每个采样时刻依次计算世界姿态与约束链、相机取景、投影和可见面。二维物件使用 Scene2D、Node、Path、Rect、Circle 和 Txt。空间实体使用自定义节点绘制投影面片。静帧跳转和连续播放共用同一套求解逻辑。
 
 Python 在镜头首尾、关键帧和验收采样点提供独立参考值，核对世界姿态、相机参数和屏幕投影。被核对的分量绝对误差达到 `0.0001` 时停止渲染。逐帧绘制由 Revideo 时间轴驱动。可见性和编码检查另行比较合成、遮罩与解码画面。系统支持运动学约束、程序化动作与有限空间几何，尚未实现复杂刚体堆叠、逐像素光学景深或自动审美判断。
+
+## 先看动作节奏，再做正式渲染
+
+在 Auto 1.7 的 `blocking` 阶段，每场会在 `artifacts/05_layout_staging/<场景>/` 生成两份可回溯的文件，早于 `motion` 和 `stills`。
+
+- 播放 `animatic.mp4`。12 fps 的低分辨率分镜沿用求解后的相机、物体和约束，用来判断预备动作是否太短、受力是否看得见、切镜是否打断因果。字幕显示全片秒数、景别和动作标记。它省略最终材质、合成、音效和部分路径细节。没有 SVG 解码器或场景较长时使用简化轮廓。遮罩、形变、转场和最终质感要看后续渲染。
+- 打开 `timing.json`。每个事件的 `holds_seconds` 记录前后预留时长，`spacing_px` 和 `rotation_deg` 记录运动窗口内等时采样的 16 段世界位移与转角。跟拍时即使主体停在屏幕中央，也能检查真实运动。`coverage` 对应实际镜头区间，`inspect` 提示靠近动作标记的切点。`peak_speed` 是最快采样段的中点估算，悬挂系统的 `peak` 按相对支点的位移导数求解，两者含义不同。
+- 在 `storyboard_review` 的场景条目中填写 `animatic` 观察，写明最弱时刻、这一帧应读懂的动作、镜头是否交代了原因和后果。需要返工时先改 `choreography` 或 `layout`。重提会更新相关文件和审看范围。
+
+### 让切点与动作共用时间
+
+以下片段分别合并到对应的设计字段。先给动作分配节拍，再定节拍中的起动、加速和停顿。例中 1 秒长的动作先停 0.1 秒，运动 0.7 秒，最后留 0.2 秒读结果。
+
+```yaml
+# choreography.<场景>.bend.move
+turn: 3
+window: [0.10, 0.80]
+bezier: [0.35, 0.0, 0.25, 1.0]
+```
+
+- `window` 使用事件时长的比例。带物理 `intent` 的运动直接改事件起止节拍，保持求解边界一致。自定义曲线的两个 X 控制点须在 0 到 1 之间。也可选 `expo_in`、`quint_out`、`circ_in_out` 等三类曲线各自的 in、out、in_out。单动作的 `damping` 调节 spring，`overshoot` 调节 back。
+- 手动机位仍按 `start` 节拍排序。第二镜起可在 `layout.<场景>.shots[]` 加 `cut_on: {event: bend, edge: end, offset: 0.08}`，把实际切点放在运动窗口结束后 80 毫秒。切镜与音效可共用 start、end、peak_speed、release、contact、peak、settle，必须有相应的事件标记。切点乱序、挤压转场时长或违反接触保护会被拒绝。
+- 自动机位会保护接触前后的画面。遇到悬挂物受力，若接触特写之后有合适的中景，会按下沉峰值调整切点，让观众同时看到支点与载荷。`timing.cuts` 记录原切点和调整结果。
+
+### 图形与合成
+
+| 字段位置 | 用法与范围 |
+| --- | --- |
+| `art.<场景>.nodes.<对象>` | `clip` 是以局部轴心为原点的 SVG 路径。`matte` 引用本场独立二维物件的 alpha，可加 `invert_matte: true`。遮罩源不单独显示，不能嵌套或用作视觉焦点。 |
+| `choreography.<场景>.<事件>.move` | `reveal: true` 可揭示路径、矩形、椭圆与文字。`drawing` 为数组，按从 0 开始的 `part` 索引绑定部件。路径支持 `trim_start: [0, 0.2]`、`trim_end: [0.3, 1]` 和 `morph`。目标路径需要与原路径的命令及坐标数量逐段一致，圆弧先转三次曲线。`stroke_width: [2, 6]` 调描边宽度，`dash_offset: [0, 24]` 配合材质的 `dash: [8, 4]`。 |
+| `move.emitter` | 如 `{seed: 7, count: 24, lifetime: 0.45, duration: 0.1, anchor: [0.5, 0], speed: [90, 180], spread: 120, gravity: 450, turbulence: 8, colors: ["#FDBC47"], shape: spark}`。从运动窗口开始发射，可用秒数 `offset` 微调。支持 disc、spark、trail、confetti。每粒保留发射时的世界位置，按图层绘制。 |
+| `direction.treatments.<场景>.style` | `shutter: {angle: 180, samples: 5}` 在快门时间内多次求解相机和主体并合成，限制在当前镜头内。每镜可覆盖，支持 2 至 16 个样本。成本随样本数增加，默认关闭。 |
+| `style.transition` 或 `shots[].transition` | 前者用于场景入场，后者用于镜头切换。例如 `{kind: wipe, direction: left, duration: 0.32}`。iris 可指定归一化中心，mask 需要围绕原点、展开后能覆盖画幅的闭合 `path`。shape_match 用 `source` 与 `target` 两物体的投影框对位并开圆形遮罩。转场保持上一镜末态，下一镜继续运动，需要前一镜且不能同时使用相机 blend。 |
+| `style.materials.<材质>` | 阴影可指定 `shadow_color`。二维渐变可用 `gradient: {kind: radial, radius: 76, stops: [{offset: 0, color: "#FFFCE0"}, {offset: 0.6, color: "#FFDD75"}, {offset: 1, color: "#F79843"}]}`。linear 要提供不同的局部坐标 `start` 和 `end`。 |
+| `style.vignette`、`style.lut` | 暗角强度 0 至 1。调色使用项目内的标准化 3D `.cube` 文件，每轴 2 至 64 点。 |
+
+### 事件音效、节拍与母版
+
+```yaml
+# events.<场景>
+grid: {bpm: 100, origin: 0, beats: {cue1: 2, accent: 3.5}}
+sounds:
+  - {event: drop, edge: contact, asset: assets/hit.wav, gain: 0.8}
+```
+
+`staging` 按名称引用节拍。上例的 cue1 位于全片 1.2 秒，不能与 cues 或 narration 重名。音效按实际动作时间与可选的外部混音叠加，48 kHz 混音后限幅。需要音量驱动时，给二维节点加 `reactive: {asset: assets/hit.wav, offset: 2.2, channel: scale, gain: 0.5, smoothing: 0.05}`。offset 为素材开始的全片秒数，包络每秒计算 60 次，也可驱动 opacity。该设置只驱动画面，声音需单独加入 sounds 或混音。音频和 LUT 须为项目允许使用的 assets 本地素材，修改素材后重新提交 blocking。
+
+```bash
+python -m lib.production revideo myfilm master --fps 30 --profile prores4444 --supersample 2
+```
+
+`master` 与 `final` 支持 h264（默认）、prores422（HQ）和 prores4444。需要透明底时，同时设置 `style.transparent: true` 并移除铺满画面的不透明背景物件。ProRes 有声输出使用 24 位 PCM。超采样支持 1、2、3 倍，内部画布最多约 3355 万像素。浏览器合成源仍是 8 位，封装为 ProRes 不会增加源画面的色深。

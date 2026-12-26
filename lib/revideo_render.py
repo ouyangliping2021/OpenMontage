@@ -18,6 +18,7 @@ from lib.file_digest import fingerprint
 from lib.paths import REPO_ROOT
 from lib.production_plan import digest, load_plan
 from lib.revideo_evidence import inspection_plan, verify_export
+from lib.revideo_scene import sample
 from lib.revideo_stream import paint_shots, shots
 from lib.visual_workflow import _index, _load, _read, _write, advance, phases, require_render
 
@@ -30,6 +31,10 @@ def runtime_id():
     paths.extend(
         Path(__file__).with_name(name)
         for name in (
+            "revideo_media.py",
+            "revideo_design.py",
+            "revideo_direction.py",
+            "revideo_animatic.py",
             "revideo_scene.py",
             "revideo_camera.py",
             "revideo_space.py",
@@ -48,6 +53,8 @@ def browser():
 
 
 def _binding(project, plan, audio):
+    bundle = _read(_local(project, TIMELINE))
+    media = sorted({rel for scene in bundle.values() for rel in scene.get("media", {})})
     if audio:
         path = _local(project, audio)
         from lib.material_inventory import check_media_inputs
@@ -61,12 +68,13 @@ def _binding(project, plan, audio):
             or path.suffix.lower() not in {".wav", ".mp3", ".flac", ".m4a", ".aac", ".ogg"}
         ):
             raise ValueError("Use a permitted existing local audio mix under assets/")
-    elif plan.require_audio:
+    elif plan.require_audio and not any(s["events"].get("sounds") for s in bundle.values()):
         raise ValueError("This plan requires --audio assets/MIX")
     return dict(
         runtime="revideo",
         engine=runtime_id(),
         audio=audio,
+        **({"media": media} if media else {}),
         timeline=TIMELINE,
         sha256=fingerprint(_local(project, TIMELINE)),
     )
@@ -76,7 +84,7 @@ def verify_entry(project, plan, payload):
     entry = _read(_local(project, payload["entry"]))
     if not isinstance(entry, dict) or entry != _binding(project, plan, entry.get("audio")):
         raise ValueError("Stale Revideo binding. Run bind again")
-    if not {TIMELINE, entry.get("audio") or TIMELINE} <= set(payload["sources"]):
+    if not {TIMELINE, entry.get("audio") or TIMELINE, *entry.get("media", [])} <= set(payload["sources"]):
         raise ValueError("Register the Revideo timeline and audio together")
     return entry["audio"]
 
@@ -102,7 +110,11 @@ def verify_receipt(project, token, mode, paths):
             raise ValueError(f"Missing or stale Revideo {mode} render. Render this design again")
 
 
-def _paint(folder, scenes, fps, mode, audio, *, project=None):
+def _paint(folder, scenes, fps, mode, audio, *, project=None, profile="h264", supersample=1):
+    if profile not in ("h264", "prores422", "prores4444") or supersample not in (1, 2, 3):
+        raise ValueError("Invalid output profile or supersampling")
+    if mode in ("preview", "stills") and profile != "h264":
+        raise ValueError("Use ProRes on master or final")
     chrome = browser()
     if not chrome or not (ENGINE / "node_modules/@revideo/2d").is_dir():
         raise ValueError("Install Chromium and run make install-revideo first")
@@ -110,7 +122,11 @@ def _paint(folder, scenes, fps, mode, audio, *, project=None):
     w, h = scenes[0]["board"]["canvas"]
     if w % 2 or h % 2 or w * h > 8294400 or duration * fps > 216000:
         raise ValueError("Use even dimensions up to 4K pixel count and at most 216000 frames")
+    if w * h * supersample**2 > 33554432 or max(w, h) * supersample > 16384:
+        raise ValueError("Reduce supersampling to stay under 32 megapixels")
     still = mode == "stills"
+    scenes = [dict(s, revideo=dict(s["revideo"], supersample=supersample)) for s in scenes]
+    movie = "movie.mp4" if profile == "h264" else "movie.mov"
     probes, actions = ({}, []) if still else inspection_plan(scenes, fps)
     jobs = shots(scenes, fps, still, runtime_id(), probes)
     node = ["node", str(ENGINE / "render.mjs"), chrome, "frames.jsonl", "packed"]
@@ -146,7 +162,7 @@ def _paint(folder, scenes, fps, mode, audio, *, project=None):
             "-map",
             "1:a:0",
             "-c:a",
-            "aac",
+            "aac" if profile == "h264" else "pcm_s24le",
             "-af",
             "apad",
             "-t",
@@ -154,21 +170,35 @@ def _paint(folder, scenes, fps, mode, audio, *, project=None):
         ]
     if mode == "preview" and w >= 640:
         command += ["-vf", "scale=ceil(iw/4)*2:ceil(ih/4)*2"]
-    command += [
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
-        "-threads",
-        "3",
-        "-preset",
-        "fast",
-        "-crf",
-        "20" if mode == "preview" else "15",
-        "-movflags",
-        "+faststart",
-        "movie.mp4",
-    ]
+    if profile != "h264":
+        alpha = profile == "prores4444"
+        command += [
+            "-c:v",
+            "prores_ks",
+            "-profile:v",
+            "4" if alpha else "3",
+            "-pix_fmt",
+            "yuva444p10le" if alpha else "yuv422p10le",
+            "-threads",
+            "3",
+            movie,
+        ]
+    else:
+        command += [
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-threads",
+            "3",
+            "-preset",
+            "fast",
+            "-crf",
+            "20" if mode == "preview" else "15",
+            "-movflags",
+            "+faststart",
+            "movie.mp4",
+        ]
     with subprocess.Popen(command, cwd=folder, stdin=subprocess.PIPE) as encoder:
         try:
 
@@ -185,14 +215,14 @@ def _paint(folder, scenes, fps, mode, audio, *, project=None):
         finally:
             if encoder.poll() is None:
                 encoder.kill()
-    actual = probe_output(folder / "movie.mp4")
+    actual = probe_output(folder / movie)
     if abs(actual["duration_seconds"] - duration) > 0.15 or audio and not actual.get("audio_codec"):
         raise ValueError("Incomplete Revideo export")
     evidence = verify_export(folder, fps, math.ceil(duration * fps - 1e-8), probes, actions, visible)
     return dict(cache=cache, motion_check=evidence)
 
 
-def render(project, mode, fps):
+def render(project, mode, fps, profile="h264", supersample=1):
     plan = load_plan(project)
     if (
         plan.runtime != "revideo"
@@ -216,7 +246,22 @@ def render(project, mode, fps):
     ident = uuid4().hex
     with TemporaryDirectory(dir=project, prefix=".revideo-") as tmp:
         folder = Path(tmp)
-        report = _paint(folder, scenes, fps, mode, _local(project, audio) if audio else None, project=project)
+        from lib.revideo_media import resolve, mix
+
+        cues = resolve(project, plan, scenes)
+        track = None
+        if mode != "stills":
+            track = mix(
+                folder,
+                project,
+                _local(project, audio) if audio else None,
+                cues,
+                scenes[-1]["scene"]["end_seconds"],
+            )
+        report = _paint(
+            folder, scenes, fps, mode, track, project=project, profile=profile, supersample=supersample
+        )
+        report.update(sound_cues=cues, profile=profile, supersample=supersample)
         if mode == "stills":
             rel = f"artifacts/revideo/{ident}"
             output = _local(project, rel)
@@ -228,7 +273,15 @@ def render(project, mode, fps):
                 for beat in scene["board"]["beats"]:
                     i = len(stats)
                     item = _read(folder / f"{i}.json")
-                    if not item["visible"]:
+                    in_transition = any(
+                        s.get("transition")
+                        and s["at"] <= beat["at"] < s["at"] + s["transition"]["duration"]
+                        for s in scene["revideo"]["shots"]
+                    )
+                    revealing = (
+                        not item["visible"] and sample(scene, beat["at"])[beat["focus"]]["reveal"] == 0
+                    )
+                    if not item["visible"] and not (in_transition or revealing):
                         raise ValueError(f"Focus {beat['focus']} has no visible contrast at {beat['at']}s")
                     stats.append(dict(item, at=beat["at"], mask=f"{rel}/{i}.mask.png"))
                     paths.append(f"{rel}/{i}.png")
@@ -237,10 +290,11 @@ def render(project, mode, fps):
             files = [p for paths in studies.values() for p in paths]
             result = dict(keyframes=studies, inspection=stats)
         else:
-            rel = f"renders/{mode}-{ident}.mp4"
+            suffix = "mp4" if profile == "h264" else "mov"
+            rel = f"renders/{mode}-{ident}.{suffix}"
             output = _local(project, rel)
             output.parent.mkdir(parents=True, exist_ok=True)
-            (folder / "movie.mp4").rename(output)
+            (folder / f"movie.{suffix}").rename(output)
             files = [rel]
             result = dict(video=rel, master=mode == "master")
     with _journal(project) as db:
@@ -253,7 +307,7 @@ def render(project, mode, fps):
     return {**result, **report}
 
 
-def run_stage(project, mode, *, audio=None, fps=30):
+def run_stage(project, mode, *, audio=None, fps=30, profile="h264", supersample=1):
     from lib.production import execute_tool
 
     plan = load_plan(project)
@@ -266,15 +320,22 @@ def run_stage(project, mode, *, audio=None, fps=30):
             raise ValueError("Inspect the actual stills before binding")
         _load(project, plan, records)
         entry = f"artifacts/visual/entry-{uuid4().hex}.json"
-        _write(_local(project, entry), _binding(project, plan, audio))
-        sources = [entry, TIMELINE] + ([audio] if audio else [])
+        binding = _binding(project, plan, audio)
+        _write(_local(project, entry), binding)
+        sources = [entry, TIMELINE, *binding.get("media", [])] + ([audio] if audio else [])
         return dict(advance(project, "sources", dict(entry=entry, sources=sources)), entry=entry)
     if audio:
         raise ValueError("Set --audio when binding")
     result = execute_tool(
         project,
         "revideo_compose",
-        dict(mode=mode, fps=fps, visual_purpose="preview" if mode in ("preview", "master") else "final"),
+        dict(
+            mode=mode,
+            fps=fps,
+            profile=profile,
+            supersample=supersample,
+            visual_purpose="preview" if mode in ("preview", "master") else "final",
+        ),
     )
     if not result.success:
         raise ValueError(result.error)
