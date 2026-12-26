@@ -155,9 +155,11 @@ def run(args):
         from lib.visual_workflow import advance, capture
         if not args.path and args.phase != "motion":
             raise ValueError("Provide a phase file or - for stdin")
+        if args.patch and args.phase == "proof":
+            raise ValueError("Cannot patch an export")
         if args.phase == "proof":
             return capture(project, args.path)
-        return advance(project, args.phase, _read(args.path) if args.path else None)
+        return advance(project, args.phase, _read(args.path) if args.path else None, patch=args.patch)
     if args.command in ("block", "proof"):
         from lib.artwork import make_study
         return make_study(project, _read(args.path), getattr(args, "video", None))
@@ -262,6 +264,7 @@ def main():
     revideo.add_argument("--fps", type=int, default=30)
     visual = sub.add_parser("visual", help="Advance an authored Auto film or capture its final frames")
     visual.add_argument("project")
+    visual.add_argument("--patch", action="store_true", help="Revise part of a sealed Revideo design and replay valid inputs")
     visual.add_argument("phase", choices=(*PHASES, "proof"))
     visual.add_argument("path", nargs="?", help="YAML or JSON input, or a project-relative video for proof")
     for action in ("block", "proof"):

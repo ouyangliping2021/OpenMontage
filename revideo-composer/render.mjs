@@ -57,7 +57,31 @@ async function main([chrome, input, mode]) {
       }
       const { image, mask, ...stats } = await stage.sample(data);
       const png = Buffer.from(image, "base64");
-      if (mode === "stills") {
+      if (mode === "packed") {
+        const alpha = mask ? Buffer.from(mask, "base64") : Buffer.alloc(0);
+        const visibility = {};
+        for (const focus of data.probes || []) {
+          const probe = await stage.sample({ ...data, focus });
+          visibility[focus] = {
+            pixels: probe.visible,
+            centroid: probe.centroid,
+            fraction: probe.fraction,
+          };
+        }
+        const header = JSON.stringify({
+          bytes: png.length,
+          mask: alpha.length,
+          stats,
+          visibility,
+        });
+        if (
+          !process.stdout.write(
+            Buffer.concat([Buffer.from(header + "\n"), png, alpha]),
+          )
+        ) {
+          await once(process.stdout, "drain");
+        }
+      } else if (mode === "stills") {
         await writeFile(index + ".png", png);
         await writeFile(index + ".mask.png", Buffer.from(mask, "base64"));
         await writeFile(index + ".json", JSON.stringify(stats));

@@ -54,7 +54,7 @@ GUIDE = {
     "choreography": "Before rendering, bind every event ID to a move, spatial reference and visible outcome. "
     "For depth_range, give each process and reaction an expect and a view or event emphasis for auto coverage. "
     "Use relation.after to distinguish a rebound from a lasting connection. Check camera, cause and space together.",
-    "blocking": "Supply marks by event ID for processes, reactions and any other step with a relation. "
+    "blocking": "Submit {} per scene or optional diagnostic marks by action event ID. "
     "Compare coverage and boards with the reviewed plan. Check effective angles, cut displacement and post-contact gaps.",
     "motion": "Compile the reviewed design unchanged. To revise, resubmit the earliest affected design phase.",
 }
@@ -129,7 +129,9 @@ class Choreography(Contract):
 
 
 class Blocking(Contract):
-    marks: dict[Name, Annotated[list[Landmark], Field(min_length=1, max_length=6)]]
+    marks: dict[Name, Annotated[list[Landmark], Field(min_length=1, max_length=6)]] = Field(
+        default_factory=dict
+    )
 
 
 class Decision(Contract):
@@ -194,9 +196,11 @@ def review_request(phase, entry):
             for path in entry["generated"]
             if path.endswith("/coverage.json")
         )
+    from lib.revideo_revision import pending
     return {
         "revision": entry["revision"],
-        "scenes": entry["review_items"],
+        "scenes": pending(entry),
+        **({"retained": entry["reuse"]} if "reuse" in entry else {}),
         "files": dependencies[phase] + sorted(entry["generated"]),
     }
 
@@ -247,20 +251,16 @@ def assemble(data):
             plan = data["choreography"][key]
             marks = blocking["marks"]
             steps = data["events"][key]["steps"]
-            exact(
-                marks,
-                [
-                    s["id"]
-                    for s in steps
-                    if s["phase"] in ("process", "reaction") or plan[s["id"]]["relation"]
-                ],
-                key,
-            )
+            required = {
+                s["id"] for s in steps if s["phase"] in ("process", "reaction") or plan[s["id"]]["relation"]
+            }
+            if marks.keys() - required:
+                raise ValueError(f"{key}: unexpected blocking marks for {sorted(marks.keys() - required)}")
             actions = []
             for step in steps:
                 event = step["id"]
                 route = plan[event]
-                if event in marks:
+                if event in required:
                     actions.append(
                         dict(
                             subject=step["subject"],
@@ -269,7 +269,7 @@ def assemble(data):
                             cause=step["action"],
                             effect=route["read"],
                             relation=route["relation"],
-                            landmarks=marks[event],
+                            landmarks=marks.get(event, []),
                         )
                     )
             blocking = dict(moves={name: entry["move"] for name, entry in plan.items()}, actions=actions)

@@ -272,7 +272,7 @@ def _match_offset(scene, shot, shift, camera_at, sample):
         marks = [(focus, uv) for uv in ((0, 0), (0, 1), (1, 0), (1, 1))]
         for action in scene["actions"]:
             if beats[action["start"]]["at"] <= t <= beats[action["end"]]["at"]:
-                marks.extend((action["subject"], m["uv"]) for m in action["landmarks"])
+                marks.extend((action["subject"], uv) for uv in ((0, 0), (0, 1), (1, 0), (1, 1)))
                 if relation := action["relation"]:
                     marks.append((relation["target"], relation["target_anchor"]))
         poses = sample(scene, t)

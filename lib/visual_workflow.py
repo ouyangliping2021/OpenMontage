@@ -458,6 +458,8 @@ def status(project, plan):
     if plan.runtime == "revideo" and phase in REVIDEO_GUIDANCE:
         result["guidance"] = REVIDEO_GUIDANCE[phase]
     if plan.staged:
+        if plan.version == "1.7" and completed:
+            result["revise"] = f"{command} PHASE PATCH_FILE --patch"
         from lib.preproduction import DRAFTS, GUIDE, REVIEWS, review_request
         result["history"] = "artifacts/workflow.json"
         if phase in GUIDE:
@@ -501,15 +503,15 @@ def _distance(a, b):
     return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean) / 3
 
 
-def _check_images(images, key):
+def _check_images(images, key, *, verified=False):
     _require(all(max(ImageStat.Stat(im).stddev) > 1 for im in images),
              f"{key}: blank image")
-    _require(any(_distance(images[0], im) > .15 for im in images[1:]),
+    _require(verified or any(_distance(images[0], im) > .15 for im in images[1:]),
              f"{key}: no visible change across poses")
 
 
-def _compare(images, reference, key):
-    _check_images(images, key)
+def _compare(images, reference, key, *, verified=False):
+    _check_images(images, key, verified=verified)
     # Allow compression and fine detail changes, reject grossly mismatched frames.
     _require(all(_distance(a, b) < 28 for a, b in zip(images, reference, strict=True)),
              f"{key}: rendered frames differ substantially from the inspected design")
@@ -567,7 +569,18 @@ def _check_action_video(project, key, path, clock, stills=None):
     return thumbs
 
 
-def advance(project, phase, payload):
+def advance(project, phase, payload, *, patch=False):
+    from lib.preproduction import REVIEWS
+    if patch or phase in REVIEWS:
+        from lib.revideo_revision import revise
+        records = _index(project)
+        if patch or (records and records[-1].get("baseline") and
+                     phases(load_plan(project))[len(records):len(records)+1] == (phase,)):
+            return revise(project, phase, payload, patch=patch)
+    return _advance(project, phase, payload)
+
+
+def _advance(project, phase, payload, *, source=None, expected=None, original=None):
     """Replace one phase atomically in the index, dropping all its dependents."""
     from lib.execution_limits import _journal, _event, check_start
     from lib.checkpoint import get_next_stage
@@ -586,6 +599,8 @@ def advance(project, phase, payload):
     order = phases(plan)
     i = order.index(phase)
     records = _index(project)
+    if expected:
+        _require(records and records[-1]["revision"] == expected, "Concurrent visual revision, reload status")
     if len(records) < i:
         raise ValueError(f"Complete {order[len(records)]} first")
     history = records[:i]
@@ -596,8 +611,13 @@ def advance(project, phase, payload):
     files = {}
     generated = {}
     result = {}
+    scene_inputs = {}
+    incremental = plan.staged and plan.version == "1.7"
     if plan.staged:
         from lib import preproduction as design
+    if incremental:
+        from lib import revideo_revision as revision
+        compiler = revision.compiler_id()
     if phase == "scenes":
         roster = timeline(payload, plan)
         for name in plan.parents(plan.visual_stage):
@@ -615,6 +635,8 @@ def advance(project, phase, payload):
             if plan.staged:
                 contracts = {k: v for k, v in PER_SCENE.items() if k in {"keyframes", "inspect", "ready"}}
                 if phase in design.REVIEWS:
+                    if source:
+                        payload = revision.complete_review(project, phase, history[-1], payload, original)
                     payload = design.review(phase, payload, history[-1])
             if phase == "staging":
                 from lib.revideo_scene import resolve_cues
@@ -630,6 +652,10 @@ def advance(project, phase, payload):
             schema = "legacy-blocking" if phase == "blocking" and plan.version == "1.6" else phase
             adapter = TypeAdapter(design.contract(schema))
             payload = adapter.dump_python(adapter.validate_python(payload, strict=True))
+            # Validate defaults as well: replaying stored numeric defaults (0 vs
+            # 0.0) must not change the review signatures or invalidate cached shots.
+            if incremental:
+                payload = adapter.dump_python(adapter.validate_python(payload, strict=True))
             data[phase] = payload
         if phase in contracts:
             payload = TypeAdapter(dict[Name, contracts[phase]]).validate_python(payload, strict=True)
@@ -676,6 +702,14 @@ def advance(project, phase, payload):
             previous = None
             for key, scene in scenes.items():
                 if plan.runtime == "revideo":
+                    if incremental:
+                        identity = revision.scene_input(data, key, compiler, previous)
+                        scene_inputs[key] = identity
+                        if original and (cached := revision.reuse_scene(project, original, key, identity)):
+                            artifacts, previous, result[key] = cached
+                            previous["direction"] = data["direction"]
+                            generated.update(artifacts)
+                            continue
                     inputs = data
                     if "choreography" in data:
                         routes = data["choreography"][key]
@@ -718,6 +752,8 @@ def advance(project, phase, payload):
                     result[key]["motion_review"] = compiled["motion_review"]
                     result[key]["shot_list"] = compiled["shot_list"]
             if plan.runtime == "revideo":
+                if incremental:
+                    local_notes = {key:list(board["inspect"]) for key,board in result.items()}
                 _review_camera_sequence(result)
                 if plan.staged:
                     generated["artifacts/05_layout_staging/notes.json"] = {
@@ -735,8 +771,8 @@ def advance(project, phase, payload):
                     src = _media(project, rel, history[-1]["at"])
                     _require(rel not in files, "Use a separate still for each pose")
                     files[rel] = fingerprint(src)
-                _check_images(_keyframes(project, paths, canvas), key)
-                if plan.directed:
+                _check_images(_keyframes(project, paths, canvas), key, verified=plan.runtime == "revideo")
+                if plan.directed and plan.runtime != "revideo":
                     by_time = {b["at"]: rel for b, rel in zip(compiled["board"]["beats"], paths)}
                     def still(at):
                         with Image.open(_local(project, by_time[at])) as image:
@@ -755,12 +791,12 @@ def advance(project, phase, payload):
             entry = payload["entry"]
             _require(entry in payload["sources"], "Register entry among sources")
             payload["sources"] = sorted(set(payload["sources"]).union(_production_files(project)))
-            source = _media(project, entry, history[-1]["at"])
+            source_path = _media(project, entry, history[-1]["at"])
             if plan.runtime == "revideo":
                 from lib.revideo_render import verify_entry
                 verify_entry(project, plan, payload)
             else:
-                code = source.read_text(encoding="utf-8")
+                code = source_path.read_text(encoding="utf-8")
                 _require(("timeline.js" in code and "OMTimeline" in code) or
                          ("timeline.json" in code and "pose_at" in code),
                          "Use the generated timeline.js with OMTimeline or timeline.json with pose_at in entry")
@@ -784,14 +820,15 @@ def advance(project, phase, payload):
                 from lib.revideo_render import verify_receipt
                 verify_receipt(project, parent, "master" if payload["master"] else "preview", [payload["video"]])
             _video(path, scenes, canvas, exact=payload["master"])
-            clock = frame_clock(path) if plan.directed else None
+            clock = frame_clock(path) if plan.directed and plan.runtime != "revideo" else None
             for key in scenes:
-                samples = _check_action_video(project, key, path, clock) if plan.directed else {}
+                samples = _check_action_video(project, key, path, clock) if clock else {}
                 beats = data["staging"][key]["beats"]
                 images = [samples[t] if t in samples else _thumb(_frame(path, t))
                           for t in (b["at"] for b in beats)]
-                _compare(images, _keyframes(project, data["keyframes"][key], canvas), key)
-                _moving(path, beats, images, key, samples)
+                _compare(images, _keyframes(project, data["keyframes"][key], canvas), key, verified=plan.runtime == "revideo")
+                if plan.runtime != "revideo":
+                    _moving(path, beats, images, key, samples)
         if plan.staged and phase in design.DRAFTS and phase != "blocking":
             generated.update(design.check_design(phase, data, scenes))
     generated[_phase_path(phase)] = payload
@@ -806,8 +843,15 @@ def advance(project, phase, payload):
         if plan.directed:
             entry = history[-1]
             entry["generated"] = list(generated)
+            if source:
+                entry["baseline"] = source
+            if scene_inputs:
+                entry["scene_inputs"] = scene_inputs
+                entry["local_notes"] = local_notes
             if plan.staged and (items := design.review_items(phase, data, result)):
                 entry["review_items"] = items
+                if incremental:
+                    revision.scope_review(project, entry, original or {}, phase, data, generated, items, compiler)
             _record_history(project, staged, history, records[i:], plan)
         with _journal(project) as db:
             _require(_index(project, db) == records, "Concurrent visual revision, reload status")
@@ -820,7 +864,12 @@ def advance(project, phase, payload):
             if phase == "inspect" and plan.directed:
                 _event(db, digest(history[-1]), "visual_inspected", history[-1]["revision"])
         undo.pop_all()
-    return {**status(project, plan), "saved": _phase_path(phase), **({"boards": result} if result else {})}
+    response = {**status(project, plan), "saved": _phase_path(phase)}
+    if source:
+        response["_revision"] = history[-1]["revision"]
+    if result:
+        response["boards"] = result
+    return response
 
 
 def require_render(project, plan, *, preview=False):
@@ -890,19 +939,20 @@ def capture(project, video):
         verify_receipt(project, token, "final", [video])
     media = fingerprint(path)
     results = {}
-    clock = frame_clock(path) if plan.directed else None
+    clock = frame_clock(path) if plan.directed and plan.runtime != "revideo" else None
     for key, board in _boards(project, data):
         proof = make_study(project, board, video, workflow=token, media_hash=media)
         with_images = []
         for frame_path in proof["frames"]:
             with Image.open(frame_path) as frame:
                 with_images.append(_thumb(frame))
-        _compare(with_images, _keyframes(project, data["keyframes"][key], _canvas(plan)), key)
+        _compare(with_images, _keyframes(project, data["keyframes"][key], _canvas(plan)), key, verified=plan.runtime == "revideo")
         samples = {}
-        if plan.directed:
+        if clock:
             frames = {b["at"]: f for b, f in zip(board["beats"], proof["frames"])}
             samples = _check_action_video(project, key, path, clock, frames)
-        _moving(path, board["beats"], with_images, key, samples)
+        if plan.runtime != "revideo":
+            _moving(path, board["beats"], with_images, key, samples)
         results[key] = proof
     _require(fingerprint(path) == media, "Export changed during capture")
     from lib.execution_limits import _journal, _event

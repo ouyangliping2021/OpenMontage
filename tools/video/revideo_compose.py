@@ -28,6 +28,8 @@ class RevideoCompose(BaseTool):
             "master": {"type": "boolean"},
             "keyframes": {"type": "object"},
             "inspection": {"type": "array"},
+            "cache": {"type": "object"},
+            "motion_check": {"type": "object"},
         },
     }
 

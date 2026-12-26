@@ -1,4 +1,4 @@
-/** Offline Revideo stage. Poses are absolute samples, never accumulated deltas. */
+import { timeline, type Timeline } from "./timeline";
 import {
   makeScene2D,
   Node,
@@ -33,7 +33,14 @@ type Part = {
   shadow: number;
 };
 type ObjectArt = { size: Pair; parts: Part[]; spatial?: boolean };
-type Face = { xy: Pair[]; fill: string; light: number; width: number; alpha: number; order?: number };
+type Face = {
+  xy: Pair[];
+  fill: string;
+  light: number;
+  width: number;
+  alpha: number;
+  order?: number;
+};
 
 // Vector faces use the same Revideo scene, z order and focus passes as flat art.
 class Projection extends Node {
@@ -45,7 +52,10 @@ class Projection extends Node {
         Math.min(255, Math.round(parseInt(fill.slice(i, i + 2), 16) * light)),
       );
       ctx.save();
-      ctx.globalAlpha *= alpha * this.alpha * (fill.length === 9 ? parseInt(fill.slice(7), 16) / 255 : 1);
+      ctx.globalAlpha *=
+        alpha *
+        this.alpha *
+        (fill.length === 9 ? parseInt(fill.slice(7), 16) / 255 : 1);
       ctx.beginPath();
       for (const [x, y] of xy) ctx.lineTo(x, y);
       ctx.lineWidth = width || 0.65;
@@ -70,13 +80,20 @@ type Pose = {
   paths?: Face[];
 };
 type Setup = {
+  timeline?: Timeline;
   volume?: boolean;
   canvas: Pair;
   background: string;
   grain: number;
   objects: Record<string, ObjectArt>;
 };
-type Sample = { poses: Record<string, Pose>; focus?: string };
+type Sample = {
+  poses: Record<string, Pose>;
+  focus?: string;
+  at?: number;
+  camera?: [number, number, number, number];
+  check?: Record<string, Pose>;
+};
 
 function shape(part: Part) {
   const h = part.size[1] / 2;
@@ -147,6 +164,7 @@ async function stage(setup: Setup) {
   const grain = setup.grain && paper(ctx, setup.grain);
   const groups = new Map<string, Node>();
   const paths = new Map<string, Path[]>();
+  const animator = setup.timeline && timeline(setup.timeline, setup.canvas);
   let volume: Projection | undefined;
   const description = makeScene2D("OpenMontage", function* (view) {
     if (setup.volume) {
@@ -170,21 +188,27 @@ async function stage(setup: Setup) {
       groups.set(id, group);
       view.add(group);
     }
-    yield;
+    if (animator) yield* animator.run(groups, paths);
+    else yield;
   });
+  const playback = new PlaybackManager();
+  playback.fps = setup.timeline?.fps ?? 30;
   const logger = new Logger();
   const scene = new description.klass({
     ...description,
     logger,
-    playback: new PlaybackStatus(new PlaybackManager()),
+    playback: new PlaybackStatus(playback),
     size: new Vector2(w, h),
     resolutionScale: 1,
     sharedWebGLContext: new SharedWebGLContext(logger),
   });
   await scene.reset();
 
-  return async ({ poses, focus }: Sample) => {
+  return async ({ poses, focus, at, camera, check }: Sample) => {
+    if (animator)
+      await animator.update(at!, camera!, () => scene.next(), check);
     function apply(only?: string, omit?: string) {
+      animator?.isolate(only, omit);
       if (volume) {
         // All solids share one ordered face stream. Keep its ordering when
         // omitting the focus or rendering its silhouette for inspection.
@@ -200,6 +224,7 @@ async function stage(setup: Setup) {
         volume.faces = faces.sort((a, b) => a.order! - b.order!);
       }
       for (const [id, group] of groups) {
+        if (!Object.hasOwn(poses, id)) continue;
         const p = poses[id];
         if (group instanceof Projection) {
           group.faces = p.paths!;

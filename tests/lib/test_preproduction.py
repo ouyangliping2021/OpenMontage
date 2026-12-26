@@ -341,3 +341,89 @@ def test_spatial_art_study_includes_overhanging_parts():
     pose = _solid_study(art["nodes"]["plunger"], size, study.motion["style"]["materials"])
     assert pose["box"][2] > size[0] * 2
     assert {p["fill"] for p in pose["paths"]} == {"#1D66BA", "#3499C7"}
+
+
+def test_patch_reuses_only_reviewed_evidence_and_resumes(tmp_path):
+    project, drafts = start(tmp_path, apple)
+    submit_fixture(project, drafts)
+    change = {"apple": {"shots": {2: {"center": [492, 268]}}}}
+    current = advance(project, "layout", change, patch=True)
+    assert current["next"] == "choreography_review"
+    assert current["replayed"] == ["staging", "choreography"]
+    assert "drop" in current["review"]["scenes"]["apple"]
+    assert "retained" in current["review"]
+    with pytest.raises(ValueError, match="stale review"):
+        advance(project, current["next"], dict(review_fixture(current), revision="previous"))
+    current = advance(project, current["next"], review_fixture(current))
+    assert current["next"] == "storyboard_review"
+    assert "0" in current["review"]["retained"]["items"]["apple"]
+    current = advance(project, current["next"], review_fixture(current))
+    assert current["next"] == "keyframes"
+    assert audit(project / "artifacts")["consistency"] == "consistent"
+    scene = json.loads((project / "artifacts/scenes/apple.json").read_text())
+    assert scene["revideo"]["shots"][2]["center"] == [492, 268]
+
+
+def test_patch_swatch_only_requests_affected_objects(tmp_path):
+    project, drafts = start(tmp_path, apple)
+    submit_fixture(project, drafts)
+    color = {"sun": {"fill": "#F5B33D"}}
+    patch = {"treatments": {"apple": {"style": {"materials": color}}}}
+    current = advance(project, "direction", patch, patch=True)
+    assert current["next"] == "direction_review"
+    current = advance(project, current["next"], review_fixture(current))
+    assert current["next"] == "art_review"
+    assert current["review"]["scenes"] == {"apple": ["sun"]}
+    current = advance(project, current["next"], review_fixture(current))
+    assert current["next"] == "storyboard_review"
+    assert "choreography_review" in current["replayed"]
+    current = advance(project, current["next"], review_fixture(current))
+    assert current["next"] == "keyframes"
+    assert audit(project / "artifacts")["consistency"] == "consistent"
+
+
+def test_patch_cannot_replay_modified_archived_input(tmp_path):
+    project, drafts = start(tmp_path, apple)
+    submit_fixture(project, drafts)
+    patch = {"apple": {"shots": {2: {"center": [492, 268]}}}}
+    current = advance(project, "layout", patch, patch=True)
+    (path,) = (project / "artifacts/history").glob("*/artifacts/05_layout_staging/blocking.json")
+    path.write_text("{}")
+    with pytest.raises(ValueError, match="Changed revision input"):
+        advance(project, current["next"], review_fixture(current))
+    assert next_action(project)["visual"]["next"] == "blocking"
+
+
+def test_patch_does_not_recompile_independent_scene(tmp_path, monkeypatch):
+    from copy import deepcopy
+    from lib import revideo_scene
+
+    drafts = apple().inputs()
+    plan = drafts.pop("plan")
+    plan["duration_seconds"] = 12
+    drafts["scenes"]["scenes"].append(
+        dict(drafts["scenes"]["scenes"][0], id="repeat", start_seconds=6, end_seconds=12)
+    )
+    drafts["direction"]["treatments"]["repeat"] = deepcopy(drafts["direction"]["treatments"]["apple"])
+    for stage in ("events", "sets", "art", "layout", "staging", "choreography", "blocking"):
+        drafts[stage]["repeat"] = deepcopy(drafts[stage]["apple"])
+    cues = drafts["events"]["repeat"]["cues"]
+    cues.update({key: t + 6 for key, t in cues.items()})
+    project = init_project("study", title="Two scenes", production_plan=plan, pipeline_dir=tmp_path)
+    write_checkpoint(tmp_path, project.name, "compose", "in_progress", {})
+    submit_fixture(project, drafts)
+    calls = []
+    compile_scene = revideo_scene.compile_scene
+
+    def record(key, *args):
+        calls.append(key)
+        return compile_scene(key, *args)
+
+    monkeypatch.setattr(revideo_scene, "compile_scene", record)
+    current = advance(project, "layout", {"apple": {"shots": {2: {"center": [492, 268]}}}}, patch=True)
+    while "review" in current:
+        assert set(current["review"]["scenes"]) == {"apple"}
+        current = advance(project, current["next"], review_fixture(current))
+    assert calls == ["apple"]
+    assert current["next"] == "keyframes"
+    assert audit(project / "artifacts")["consistency"] == "consistent"

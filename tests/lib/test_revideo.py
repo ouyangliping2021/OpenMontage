@@ -815,3 +815,96 @@ def test_visibility_splits_crossing_faces_and_ignores_authored_order():
             assert [key for _, key, xy in faces if min(p[0] for p in xy) < x < max(p[0] for p in xy)][
                 -1
             ] == expected
+
+
+def test_follow_and_small_rotation_need_no_tracking_paint():
+    from io import StringIO
+    from lib.revideo_stream import _samples
+
+    study = lever()
+    shot = study.motion["shots"][0]
+    shot.pop("center")
+    shot["target"] = "bird"
+    study.motion["moves"]["tip"]["turn"] = 0.35
+    for action in study.motion["actions"]:
+        action["landmarks"] = []
+    scene = build(study)
+    times = [b["at"] for b in scene["board"]["beats"]]
+    assert sample(scene, times[1])["bird"]["box"] == sample(scene, times[2])["bird"]["box"]
+    rig = scene["revideo"]
+    output = StringIO()
+    _samples(output, scene, rig["shots"][0], [(i / 24, None) for i in range(5)], 24, False, {})
+    setup, *frames = map(json.loads, output.getvalue().splitlines())
+    tracks = {t["id"]: t for t in setup["setup"]["timeline"]["tracks"]}
+    assert tracks["beam"]["moves"][0]["turn"] == 0.35
+    assert tracks["bird"]["parent"] == "beam"
+    assert all(not f["poses"] for f in frames)
+    assert not frames[2]["check"]
+
+
+@requires_browser
+def test_revideo_reuses_shots_and_rejects_changed_cache(tmp_path):
+    project = prepare(tmp_path, apple)
+    before = run_stage(project, "stills")
+    assert before["cache"] == {"shots": 3, "reused": 0, "rendered_frames": 6}
+    change = {"apple": {"shots": {2: {"center": [492, 268]}}}}
+    current = advance(project, "layout", change, patch=True)
+    while "review" in current:
+        current = advance(project, current["next"], review_fixture(current))
+    assert current["next"] == "keyframes"
+    after = run_stage(project, "stills")
+    assert after["cache"] == {"shots": 3, "reused": 2, "rendered_frames": 4}
+    assert (project / before["keyframes"]["apple"][0]).read_bytes() == (
+        project / after["keyframes"]["apple"][0]
+    ).read_bytes()
+    for path in (project / ".revideo-cache").glob("*.bin"):
+        path.write_bytes(b"corrupt")
+    repaired = run_stage(project, "stills")
+    assert repaired["cache"]["reused"] == 0
+
+
+@requires_browser
+def test_real_tracking_shot_survives_compression_without_color_marks(tmp_path):
+    study = lever()
+    shot = study.motion["shots"][0]
+    shot.pop("center")
+    shot["target"] = "bird"
+    study.motion["moves"]["tip"]["turn"] = 0.35
+    project = prepare(tmp_path, lambda: study)
+    current = advance(project, "blocking", {"lever": {}})
+    advance(project, current["next"], review_fixture(current))
+    advance(project, "motion", None)
+    scene = json.loads((project / "artifacts/scenes/lever.json").read_text())
+    assert all(not action["landmarks"] for action in scene["actions"])
+    run_stage(project, "stills")
+    advance(project, "inspect", {"lever": "Test fixture with tracked anchor and tiny rotation."})
+    run_stage(project, "bind")
+    preview = run_stage(project, "preview", fps=20)
+    assert preview["next"] == "ready"
+    assert preview["motion_check"]["samples"] >= 5
+    master = run_stage(project, "master", fps=20)
+    assert master["cache"] == {"shots": 1, "reused": 1, "rendered_frames": 0}
+
+
+def test_decoded_check_rejects_frozen_composite_and_invisible_action(tmp_path, monkeypatch):
+    from PIL import Image
+    from lib import revideo_evidence as evidence
+
+    scene = build(lever())
+    probes, actions = evidence.inspection_plan([scene], 20)
+    frame = Image.new("RGB", (160, 90), "navy")
+    for i in probes:
+        frame.save(tmp_path / f"ref-{i}.png")
+    monkeypatch.setattr(evidence, "_decoded", lambda *args: ((i, frame) for i in probes))
+    masks = {
+        i: {n: dict(pixels=100, centroid=[45, 23], fraction=1) for n in names} for i, names in probes.items()
+    }
+    with pytest.raises(ValueError, match="frozen rendered action"):
+        evidence.verify_export(tmp_path, 20, 120, probes, actions, masks)
+    for data in masks.values():
+        if "bird" in data:
+            data["bird"]["pixels"] = 0
+    with pytest.raises(ValueError, match="invisible throughout"):
+        evidence.verify_export(tmp_path, 20, 120, probes, actions, masks)
+    with pytest.raises(ValueError, match="composite mismatch"):
+        evidence._compare(frame, Image.new("RGB", (80, 45), "white"), {}, 5)

@@ -644,7 +644,7 @@ def _bind_supports(scene):
         rig["locks"].append(dict(body=name, points=sorted(points, key=lambda pair: pair[1])))
 
 
-def sample(scene, at):
+def sample(scene, at, *, with_camera=False):
     rig = scene["revideo"]
     frames = world_at(scene, at)
     _check_supports(rig, frames, at)
@@ -685,7 +685,7 @@ def sample(scene, at):
                 raise ValueError(f"{n}: protected geometry cropped at {at:g}s. Widen shot or adjust distance")
     if rig.get("cover"):
         _check_cover(result[rig["cover"]], (w, h), at)
-    return result
+    return (result, camera[:4]) if with_camera else result
 
 
 def _bounds(pose, canvas):
@@ -1002,8 +1002,14 @@ def compile_scene(key, scene, data, canvas, previous):
         if step["phase"] not in {"process", "reaction"}:
             continue
         n = step["subject"]
-        a, b = (world_at(compiled, beats[step[k]]["at"])[n] for k in ("start", "end"))
-        if all(math.isclose(a[k], b[k], abs_tol=1e-5) for k in ("x", "y", "depth", "angle", "sx", "sy")):
+        start, end = (beats[step[k]]["at"] for k in ("start", "end"))
+        a = world_at(compiled, start)[n]
+        if not any(
+            not math.isclose(a[k], b[k], abs_tol=1e-5)
+            for t in (1, 0.5, 0.25, 0.75, 0.125, 0.375, 0.625, 0.875)
+            for b in (world_at(compiled, start + (end - start) * t)[n],)
+            for k in ("x", "y", "depth", "angle", "sx", "sy")
+        ):
             raise ValueError(f"{key}/{n}: camera or opacity alone cannot prove an action")
     for name in rig["match_world"]:
         if not previous or name not in previous["revideo"]["nodes"] or name not in nodes:

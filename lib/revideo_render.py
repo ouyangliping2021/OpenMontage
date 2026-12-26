@@ -17,7 +17,8 @@ from lib.export_probe import probe_output
 from lib.file_digest import fingerprint
 from lib.paths import REPO_ROOT
 from lib.production_plan import digest, load_plan
-from lib.revideo_scene import sample
+from lib.revideo_evidence import inspection_plan, verify_export
+from lib.revideo_stream import paint_shots, shots
 from lib.visual_workflow import _index, _load, _read, _write, advance, phases, require_render
 
 ENGINE = REPO_ROOT / "revideo-composer"
@@ -25,7 +26,7 @@ TIMELINE = "artifacts/visual/timeline.json"
 
 
 def runtime_id():
-    paths = [ENGINE / name for name in ("package-lock.json", "src/view.ts", "render.mjs")]
+    paths = [ENGINE / name for name in ("package-lock.json", "src/view.ts", "src/timeline.ts", "render.mjs")]
     paths.extend(
         Path(__file__).with_name(name)
         for name in (
@@ -34,6 +35,8 @@ def runtime_id():
             "revideo_space.py",
             "revideo_dynamics.py",
             "revideo_render.py",
+            "revideo_evidence.py",
+            "revideo_stream.py",
             "visual_actions.py",
         )
     )
@@ -99,37 +102,7 @@ def verify_receipt(project, token, mode, paths):
             raise ValueError(f"Missing or stale Revideo {mode} render. Render this design again")
 
 
-def _samples(file, scenes, fps, still):
-    """Stream only poses per sample. Global frame indices avoid per-shot rounding."""
-    for scene in scenes:
-        rig = scene["revideo"]
-        style = rig["style"]
-        setup = dict(
-            volume=bool(rig.get("depth_range")),
-            canvas=scene["board"]["canvas"],
-            background=style["background"],
-            grain=style["grain"],
-            objects={
-                k: dict(size=n["size"], parts=n["parts"], spatial=n.get("depth") is not None)
-                for k, n in rig["nodes"].items()
-            },
-        )
-        print(json.dumps(dict(setup=setup), allow_nan=False), file=file)
-        if still:
-            for beat in scene["board"]["beats"]:
-                print(
-                    json.dumps(dict(poses=sample(scene, beat["at"]), focus=beat["focus"]), allow_nan=False),
-                    file=file,
-                )
-        else:
-            start, end = (math.ceil(scene["scene"][k] * fps - 1e-8) for k in ("start_seconds", "end_seconds"))
-            if start == end:
-                raise ValueError("No frame in a scene. Increase fps")
-            for frame in range(start, end):
-                print(json.dumps(dict(poses=sample(scene, frame / fps)), allow_nan=False), file=file)
-
-
-def _paint(folder, scenes, fps, mode, audio):
+def _paint(folder, scenes, fps, mode, audio, *, project=None):
     chrome = browser()
     if not chrome or not (ENGINE / "node_modules/@revideo/2d").is_dir():
         raise ValueError("Install Chromium and run make install-revideo first")
@@ -138,14 +111,18 @@ def _paint(folder, scenes, fps, mode, audio):
     if w % 2 or h % 2 or w * h > 8294400 or duration * fps > 216000:
         raise ValueError("Use even dimensions up to 4K pixel count and at most 216000 frames")
     still = mode == "stills"
-    with (folder / "frames.jsonl").open("w", encoding="utf8") as file:
-        _samples(file, scenes, fps, still)
-    node = ["node", str(ENGINE / "render.mjs"), chrome, "frames.jsonl", mode]
+    probes, actions = ({}, []) if still else inspection_plan(scenes, fps)
+    jobs = shots(scenes, fps, still, runtime_id(), probes)
+    node = ["node", str(ENGINE / "render.mjs"), chrome, "frames.jsonl", "packed"]
     if still:
-        subprocess.run(
-            node, cwd=folder, check=True, timeout=120 + 10 * sum(len(s["board"]["beats"]) for s in scenes)
-        )
-        return
+
+        def save_still(i, info, png, mask):
+            (folder / f"{i}.png").write_bytes(png)
+            (folder / f"{i}.mask.png").write_bytes(mask)
+            (folder / f"{i}.json").write_text(json.dumps(info["stats"]))
+
+        return dict(cache=paint_shots(folder, node, jobs, fps, still, probes, project, save_still))
+    visible = {}
     command = [
         "ffmpeg",
         "-nostdin",
@@ -194,13 +171,14 @@ def _paint(folder, scenes, fps, mode, audio):
     ]
     with subprocess.Popen(command, cwd=folder, stdin=subprocess.PIPE) as encoder:
         try:
-            subprocess.run(
-                node,
-                cwd=folder,
-                stdout=encoder.stdin,
-                check=True,
-                timeout=120 + 2 * math.ceil(duration * fps),
-            )
+
+            def encode(i, info, png, mask):
+                encoder.stdin.write(png)
+                if i in probes:
+                    (folder / f"ref-{i}.png").write_bytes(png)
+                    visible[i] = info["visibility"]
+
+            cache = paint_shots(folder, node, jobs, fps, still, probes, project, encode)
             encoder.stdin.close()
             if encoder.wait(timeout=120):
                 raise ValueError("Revideo encoding failed")
@@ -210,6 +188,8 @@ def _paint(folder, scenes, fps, mode, audio):
     actual = probe_output(folder / "movie.mp4")
     if abs(actual["duration_seconds"] - duration) > 0.15 or audio and not actual.get("audio_codec"):
         raise ValueError("Incomplete Revideo export")
+    evidence = verify_export(folder, fps, math.ceil(duration * fps - 1e-8), probes, actions, visible)
+    return dict(cache=cache, motion_check=evidence)
 
 
 def render(project, mode, fps):
@@ -236,7 +216,7 @@ def render(project, mode, fps):
     ident = uuid4().hex
     with TemporaryDirectory(dir=project, prefix=".revideo-") as tmp:
         folder = Path(tmp)
-        _paint(folder, scenes, fps, mode, _local(project, audio) if audio else None)
+        report = _paint(folder, scenes, fps, mode, _local(project, audio) if audio else None, project=project)
         if mode == "stills":
             rel = f"artifacts/revideo/{ident}"
             output = _local(project, rel)
@@ -264,8 +244,13 @@ def render(project, mode, fps):
             files = [rel]
             result = dict(video=rel, master=mode == "master")
     with _journal(project) as db:
-        _event(db, _receipt(project, token, mode, files), "revideo", dict(mode=mode, files=files, fps=fps))
-    return result
+        _event(
+            db,
+            _receipt(project, token, mode, files),
+            "revideo",
+            dict(mode=mode, files=files, fps=fps, **report),
+        )
+    return {**result, **report}
 
 
 def run_stage(project, mode, *, audio=None, fps=30):
@@ -296,5 +281,8 @@ def run_stage(project, mode, *, audio=None, fps=30):
     if mode == "stills":
         return {**advance(project, "keyframes", result.data["keyframes"]), **result.data}
     if mode != "final":
-        return {**advance(project, "preview", result.data), **result.data}
+        return {
+            **advance(project, "preview", {k: result.data[k] for k in ("video", "master")}),
+            **result.data,
+        }
     return result.data

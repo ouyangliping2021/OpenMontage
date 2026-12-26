@@ -31,7 +31,7 @@ class Relation(Contract):
     target: Name
     anchor: Point
     target_anchor: Point
-    target_color: Color
+    target_color: Color | None = None
     after: Literal["release", "attach_subject", "attach_target"] | None = None
 
 
@@ -41,7 +41,7 @@ class Action(Contract):
     effect: Text
     start: int = Field(ge=0)
     end: int = Field(gt=0)
-    landmarks: list[Landmark] = Field(min_length=1, max_length=6)
+    landmarks: list[Landmark] = Field(default_factory=list, max_length=6)
     relation: Relation | None = None
 
 
@@ -110,15 +110,20 @@ def validate_actions(scene, previous):
         poses = scene["tracks"][name]["poses"][i:j+1]
         if any(p["opacity"] <= 0 for p in poses) or any(p["ease"] == "hold" for p in poses[:-1]):
             raise ValueError(f"{label}: keep the subject visible and interpolate the action")
-        if any(p["angle"] != poses[0]["angle"] for p in poses):
-            marks = [m["uv"] for m in action["landmarks"]]
-            if max(dist(a, b) for a in marks for b in marks) < .25:
-                raise ValueError(f"{label}: rotation requires two spaced landmarks")
-        for k in range(i, j):
-            a, b = (pose_at(scene, beat["at"])[name] for beat in beats[k:k+2])
-            delta = max(dist(point(a, m["uv"]), point(b, m["uv"])) for m in action["landmarks"])
-            if delta < max(4, .005 * min(scene["board"]["canvas"])):
-                raise ValueError(f"{label}: no measurable subject motion at beat {k}")
+        # Revideo checks motion before projection and verifies the actual composite
+        # against the export. Other backends still need painted tracking points.
+        if "revideo" not in scene:
+            if not action["landmarks"] or (action["relation"] and not action["relation"]["target_color"]):
+                raise ValueError(f"{label}: provide visible landmarks and relation colors")
+            if any(p["angle"] != poses[0]["angle"] for p in poses):
+                marks = [m["uv"] for m in action["landmarks"]]
+                if max(dist(a, b) for a in marks for b in marks) < .25:
+                    raise ValueError(f"{label}: rotation requires two spaced landmarks")
+            for k in range(i, j):
+                a, b = (pose_at(scene, beat["at"])[name] for beat in beats[k:k+2])
+                delta = max(dist(point(a, m["uv"]), point(b, m["uv"])) for m in action["landmarks"])
+                if delta < max(4, .005 * min(scene["board"]["canvas"])):
+                    raise ValueError(f"{label}: no measurable subject motion at beat {k}")
         if relation := action["relation"]:
             if relation.get("after") and ("revideo" not in scene or relation["kind"] != "contact"):
                 raise ValueError(f"{label}: after requires a Revideo contact")
@@ -126,6 +131,16 @@ def validate_actions(scene, previous):
             end = pose_at(scene, beats[j]["at"])
             if name == target or target not in end or end[target]["opacity"] <= 0:
                 raise ValueError(f"{label}: invalid relation target")
+
+            if "revideo" in scene:
+                from lib.revideo_scene import _contact_gap
+                # Contact is checked in XYZ by _check_contacts, including attachments.
+                if relation["kind"] == "separate" and (
+                    _contact_gap(scene, name, relation, beats[j]["at"]) <=
+                    _contact_gap(scene, name, relation, beats[i]["at"]) + 1e-5
+                ):
+                    raise ValueError(f"{label}: separate fails in world space")
+                continue
 
             def gap(at):
                 poses = pose_at(scene, at)
