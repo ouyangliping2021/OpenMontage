@@ -10,7 +10,9 @@ import {
 import type { Studio, Surface } from "./pixiPbr";
 import { cable, lens } from "./camera";
 import type { Evaluation } from "./evaluation";
-import type { Pair, Track, Vertex } from "./world";
+import { instance, attachment, type Sources } from "./pixiModel";
+import { animateShader, optics, spray } from "./pixiFx";
+import type { Pair, Track, Vertex, Timeline } from "./world";
 
 const radians = Math.PI / 180;
 
@@ -52,8 +54,17 @@ function separate(vertices: Vertex[], planes: Map<string, Plate[]>): Vertex[] {
 
 // The art director supplies baked face lighting. Preserve it across engines,
 // while letting the hardware depth buffer resolve visibility per fragment.
-function solid(track: Track, parent: Container3D, studio: Studio) {
+function solid(
+  track: Track,
+  parent: Container3D,
+  studio: Studio,
+  sources: Sources,
+  spec: Timeline,
+) {
   const node = parent.addChild(new Container3D());
+  const model = track.model3d
+    ? instance(node, track, sources, studio, spec)
+    : null;
   const planes = new Map<string, Plate[]>();
   const batches = new Map<
     string,
@@ -67,7 +78,9 @@ function solid(track: Track, parent: Container3D, studio: Studio) {
       uvs: number[];
     }
   >();
-  for (const { vertices, fill, alpha, light, pbr, normals, uv } of track.mesh) {
+  for (const { vertices, fill, alpha, light, pbr, normals, uv } of model
+    ? []
+    : track.mesh) {
     const color = [1, 3, 5].reduce(
       (rgb, i) =>
         rgb * 256 +
@@ -139,15 +152,17 @@ function solid(track: Track, parent: Container3D, studio: Studio) {
           receiveShadow: pbr?.receive_shadow ?? false,
         }),
       );
-      return { geometry, material, alpha };
+      return { geometry, material, alpha, program: pbr?.shader };
     },
   );
-  return (frame: Evaluation, at: number, only?: string, omit?: string) => {
+  function pose(frame: Evaluation, at: number, only?: string, omit?: string) {
     const s = frame.world.get(track.id)!.state;
     node.visible =
       s.opacity > 0 && (!only || track.id === only) && omit !== track.id;
-    if (!node.visible) return;
-    for (const { material, alpha } of meshes) {
+    if (!node.visible && !model && !track.socket3d) return;
+    model?.pose(at, s.opacity);
+    for (const { material, alpha, program } of meshes) {
+      if (program) animateShader(material, program, at, spec);
       material.alpha = alpha * s.opacity;
       material.alphaMode = material.alpha < 1 ? "blend" : "opaque";
     }
@@ -166,13 +181,20 @@ function solid(track: Track, parent: Container3D, studio: Studio) {
       if (s.rotation) {
         const [x, y, z, w] = s.rotation;
         node.quaternion = { x: -x, y, z: -z, w };
-      } else node.rotation.z = -s.angle * radians;
+      } else node.rotation = { x: 0, y: 0, z: -s.angle * radians };
       node.scale.set(s.sx / track.size[0], s.sy / track.size[1], s.scale);
     }
-  };
+  }
+  return { pose, node, model: model?.model };
 }
 
-export function volume(canvas: Pair, tracks: Track[], studio: Studio) {
+export function volume(
+  canvas: Pair,
+  tracks: Track[],
+  studio: Studio,
+  sources: Sources,
+  spec: Timeline,
+) {
   const [width, height] = canvas;
   const view = new View3D({
     width,
@@ -183,9 +205,38 @@ export function volume(canvas: Pair, tracks: Track[], studio: Studio) {
     cull: "off",
     resolution: "inherit",
   });
-  studio?.configure(view);
+  const lights = studio?.configure(view);
+  const focus = optics(view, spec);
+  const sprays = tracks.flatMap((track) =>
+    track.moves
+      .filter((m) => m.gpu_particles)
+      .map((m) => spray(view, spec, track, m)),
+  );
   const origin = view.root;
-  const update = tracks.map((track) => solid(track, origin, studio));
+  const update = tracks.map((track) =>
+    solid(track, origin, studio, sources, spec),
+  );
+  const attachments = tracks.flatMap((track, i) => {
+    const grip = track.socket3d;
+    if (!grip) return [];
+    const source = update[tracks.findIndex((t) => t.id === grip.target)]?.model;
+    if (!source) throw Error("Missing socket model " + grip.target);
+    return [attachment(grip, source, update[i].node)];
+  });
+  const index = new Map(tracks.map((track, i) => [track.id, i]));
+  function point(name: string): Vertex | undefined {
+    const i = index.get(name);
+    if (i === undefined) return;
+    const { model, node } = update[i];
+    if (!model && !tracks[i].socket3d) return;
+    const p = (model ?? node).getGlobalPosition();
+    return [p.x, -p.y, p.z];
+  }
+  function pose(frame: Evaluation, at: number, only?: string, omit?: string) {
+    for (const move of update) move.pose(frame, at, only, omit);
+    for (const attach of attachments) attach(at - spec.start);
+    return focus(frame, at, point);
+  }
   const orientation = new Quaternion(),
     axis = new Quaternion(),
     eye = new Vector3();
@@ -204,7 +255,9 @@ export function volume(canvas: Pair, tracks: Track[], studio: Studio) {
     camera.fov = (2 * Math.atan(height / (2 * d * zoom))) / radians;
     camera.near = d * 0.025;
     camera.far = d * 1000;
-    for (const move of update) move(frame, at, only, omit);
+    lights?.(at - spec.start);
+    pose(frame, at, only, omit);
+    for (const fx of sprays) fx.sync(frame, at, !!only);
     // Detect changes in Pixi's projection convention before exporting a drifting shot.
     const project = lens(frame.camera, canvas);
     for (const t of tracks) {
@@ -231,5 +284,36 @@ export function volume(canvas: Pair, tracks: Track[], studio: Studio) {
         );
     }
   }
-  return { view, sync };
+  return {
+    view,
+    sync,
+    inspect(id: string, frame: Evaluation, at: number) {
+      const i = index.get(id);
+      if (i === undefined || (!tracks[i].model3d && !tracks[i].socket3d))
+        return;
+      // Shutter samples can end on a different subframe. Report the nominal pose.
+      const focusDistance = pose(frame, at);
+      const world = point(id)!;
+      const [x, y, z] = lens(frame.camera, canvas)(...world);
+      const model = tracks[i].model3d;
+      const socket = tracks[i].socket3d;
+      const time = at - spec.start;
+      const playing = model?.clips.filter((clip) => clip.start <= time).at(-1);
+      return {
+        world,
+        screen: [x, y],
+        distance: frame.camera[5] - z,
+        focusDistance,
+        asset: model?.asset,
+        clip: playing?.clip,
+        socket:
+          socket && time >= socket.start && time <= socket.end
+            ? { target: socket.target, node: socket.node }
+            : undefined,
+      };
+    },
+    dispose() {
+      for (const fx of sprays) fx.dispose();
+    },
+  };
 }

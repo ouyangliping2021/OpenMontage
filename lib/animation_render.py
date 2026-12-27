@@ -56,6 +56,7 @@ def runtime_id(runtime="revideo"):
             "revideo_dynamics.py",
             "rigid_body.py",
             "pbr.py",
+            "pixi_assets.py",
             "animation_render.py",
             "revideo_evidence.py",
             "revideo_stream.py",
@@ -297,6 +298,10 @@ def render(project, mode, fps, profile="h264", supersample=1):
             for part in node["parts"]
         ):
             report["shading"] = "pbr" if plan.runtime == "pixijs" else "vector_fallback"
+        models = {asset for scene in scenes for asset in scene.get("model_inventory", {})}
+        if models:
+            report["models"] = sorted(models)
+            report.setdefault("shading", "pbr")
         if mode == "stills":
             rel = f"artifacts/{plan.runtime}/{ident}"
             output = _local(project, rel)

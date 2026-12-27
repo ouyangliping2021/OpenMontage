@@ -676,6 +676,15 @@ def _advance(project, phase, payload, *, source=None, expected=None, original=No
             for key, setting in payload.items():
                 _require(setting["subjects"] and set(setting["subjects"]) <= setting["objects"].keys(),
                          f"{key}: declare the story subjects, excluding captions and decoration")
+        elif phase == "art" and plan.staged:
+            from lib.revideo_media import media_files
+
+            for key, art in payload.items():
+                if any(n.get("model3d") for n in art["nodes"].values()):
+                    rig = {"nodes": art["nodes"], "style": {}}
+                    scene = {"revideo": rig, "events": {}}
+                    files.update(media_files(project, plan, scene))
+                    generated[f"artifacts/04_art_design/{key}/models.json"] = scene["model_inventory"]
         elif phase == "layout":
             for key, layout in payload.items():
                 _same(layout["placements"], data["sets"][key]["objects"], key)
@@ -728,6 +737,8 @@ def _advance(project, phase, payload, *, source=None, expected=None, original=No
                     if media := media_files(project, plan, compiled):
                         compiled["media"] = media
                         files.update(media)
+                    if compiled.get("model_inventory"):
+                        generated[f"artifacts/05_layout_staging/{key}/models.json"] = compiled["model_inventory"]
                     if plan.staged:
                         design.check_angles(compiled)
                     if "choreography" in data:

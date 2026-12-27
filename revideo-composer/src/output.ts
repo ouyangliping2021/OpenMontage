@@ -36,6 +36,7 @@ type ObjectArt = {
   layer?: Layer;
 };
 export type Setup = {
+  models?: Record<string, import("./pixiModel").Bundle>;
   lighting?: import("./pixiPbr").Lighting;
   textures?: Record<string, string>;
   shutter?: { samples: number; angle: number };
@@ -57,6 +58,7 @@ type Backend = {
   update: (frame: Sample) => Promise<Record<string, Pose>>;
   seek?: (at: number) => Record<string, Pose>;
   current?: () => Evaluation;
+  inspect3d?: (id: string) => unknown;
   draw: (
     poses: Record<string, Pose>,
     only?: string,
@@ -200,7 +202,11 @@ export async function stage(
     let area = 0,
       visible = 0,
       sx = 0,
-      sy = 0;
+      sy = 0,
+      left = w,
+      right = -1,
+      top = h,
+      bottom = -1;
     for (let i = 0; i < rgb.length; i += 4) {
       if (solo.data[i + 3] < 80) continue;
       area++;
@@ -214,8 +220,14 @@ export async function stage(
         continue;
       }
       visible++;
-      sx += (i / 4) % w;
-      sy += Math.floor(i / 4 / w);
+      const x = (i / 4) % w,
+        y = Math.floor(i / 4 / w);
+      sx += x;
+      sy += y;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
     }
     ctx.putImageData(solo, 0, 0);
     return {
@@ -230,6 +242,10 @@ export async function stage(
       area,
       visible,
       fraction: visible / Math.max(1, area),
+      visibleBounds: visible
+        ? [left, top, right - left + 1, bottom - top + 1]
+        : null,
+      native3d: backend.inspect3d?.(focus),
       centroid: visible ? [sx / visible, sy / visible] : null,
     };
   };

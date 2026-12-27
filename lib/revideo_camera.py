@@ -688,6 +688,7 @@ def validate_coverage(scene):
             and not node["sway"]
             and not node["pin"]
             and not node["dynamic"]
+            and not move.get("performance")
             and not move["turn"]
             and not move["via"]
             and not move.get("depth_delta")

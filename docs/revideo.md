@@ -42,7 +42,7 @@ python -m examples.revideo.prepare lever grove --runtime pixijs --reference exam
 
 后文中的 `animation` 和 `animation-schema` 命令对两者通用。显式命令 `revideo` 和 `pixijs` 会检查项目后端。不要在已审看的项目里手改后端。两边共用 `artifacts/visual/timeline.json` 的格式，保留历史字段名 `revideo`。切换后端需要独立的渲染、签收与验收记录。
 
-在 PixiJS 中，省略物件的 `depth` 会使用二维图层。设置 `depth` 后，长方体、球体、柱体和缆索使用原生三维网格。需要多个物件穿插或纵深运动时，给场景声明 `depth_range`，所有中景实体共用深度缓冲。未声明时，独立空间物件仍按设计的图层顺序合成。保留场景已设计的面光与颜色，暂不导入任意 glTF 模型。路径和文字先绘制到局部纹理，放大镜头请审看边缘或使用超采样。两个后端的抗锯齿、阴影和滤镜会有像素差异。
+在 PixiJS 中，省略物件的 `depth` 会使用二维图层。设置 `depth` 后，长方体、球体、柱体和缆索使用原生三维网格。需要多个物件穿插或纵深运动时，给场景声明 `depth_range`，所有中景实体共用深度缓冲。未声明时，独立空间物件仍按设计的图层顺序合成。在 PixiJS 中可以[导入 glTF、驱动骨骼与形变、设计跟焦和 GPU 粒子](pixi3d.md)。使用代理几何体先规划取景，再用实际网格检查关键帧。路径和文字先绘制到局部纹理，放大镜头请审看边缘或使用超采样。两个后端的抗锯齿、阴影和滤镜会有像素差异。
 
 `stills` 返回的 `state` 指向 `artifacts/<runtime>/<批次>/state.json`。逐拍检查 `at`、`focus`、世界姿态 `world`、相机 `camera`、投影框 `subject` 和实际像素可见率 `fraction`。相机数组依次为中心 X、中心 Y、缩放、滚转、俯仰、距离、偏航、目标深度。用 `image` 和 `mask` 复核焦点遮挡，运动流畅度要看导出的连续画面。
 
@@ -133,7 +133,7 @@ physics:
 
 #### 给空间实体布光
 
-在 `direction.treatments.<场景>.style` 声明材质和灯光。只有使用 `pbr` 的空间实体会启用物理着色。球体用 `kind: sphere`，以宽、高和 `thickness` 控制三轴直径。PixiJS 使用原生 Material3D，返回 `shading: pbr`。Revideo 保留几何、运动和色板，按面明暗绘制，返回 `shading: vector_fallback`。应在 PixiJS 的实际关键帧和连续片段中检查反射、亮部与阴影。
+在 `direction.treatments.<场景>.style` 声明材质和灯光。导入的 glTF 网格保留原材质。内建空间实体通过 `pbr` 启用物理着色。球体用 `kind: sphere`，以宽、高和 `thickness` 控制三轴直径。PixiJS 使用原生 Material3D，返回 `shading: pbr`。Revideo 保留几何、运动和色板，按面明暗绘制，返回 `shading: vector_fallback`。应在 PixiJS 的实际关键帧和连续片段中检查反射、亮部与阴影。
 
 ```yaml
 materials:
@@ -442,7 +442,7 @@ YAML
 
 Python 在镜头开始前传入动作轨道、约束顺序、边界条件、局部网格和镜头参数。Revideo 的 `tween` 推进绝对时间信号。每个采样时刻依次计算世界姿态与约束链、相机取景、投影和可见面。二维物件使用 Scene2D、Node、Path、Rect、Circle 和 Txt。空间实体使用自定义节点绘制投影面片。静帧跳转和连续播放共用同一套求解逻辑。
 
-Python 在镜头首尾、关键帧和验收采样点提供独立参考值，核对世界姿态、相机参数和屏幕投影。被核对的分量绝对误差达到 `0.0001` 时停止渲染。Revideo 用信号时钟推进，PixiJS 直接按绝对帧时间采样并手动渲染。可见性和编码检查另行比较合成、遮罩与解码画面。刚体模拟与物理着色仍需通过画面审看。当前没有逐像素光学景深或自动审美判断。
+Python 在镜头首尾、关键帧和验收采样点提供独立参考值，核对世界姿态、相机参数和屏幕投影。被核对的分量绝对误差达到 `0.0001` 时停止渲染。Revideo 用信号时钟推进，PixiJS 直接按绝对帧时间采样并手动渲染。可见性和编码检查另行比较合成、遮罩与解码画面。刚体模拟与物理着色仍需通过画面审看。PixiJS 支持按三维深度缓冲计算的景深。自动检查覆盖投影和可见性，美术与可读性仍要由审看者判断。
 
 ## 先看动作节奏，再做正式渲染
 

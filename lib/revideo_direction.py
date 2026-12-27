@@ -68,7 +68,7 @@ def validate_art(scene):
 
 def changes_contour(rig, step):
     move = rig["moves"][step["id"]]
-    if move["reveal"]:
+    if move["reveal"] or move.get("performance"):
         return True
     for d in move.get("drawing", []):
         if d["morph"] and d["morph"] != rig["nodes"][step["subject"]]["parts"][d["part"]]["data"]:

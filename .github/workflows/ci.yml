@@ -75,6 +75,7 @@ jobs:
           if [ "${{ matrix.backend }}" = pixijs ]; then
             npm --prefix revideo-composer test
             .venv/bin/python -m pytest tests/lib/test_revideo.py -k pixijs -v
+            .venv/bin/python -m pytest tests/lib/test_pixi_assets.py -v
           else
             .venv/bin/python -m pytest tests/lib/test_revideo.py -k 'not pixijs' -v
             .venv/bin/python -m pytest tests/lib/test_reference_generation.py -v

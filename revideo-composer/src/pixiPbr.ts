@@ -7,11 +7,68 @@ import {
   parseRadianceHdr,
   type View3D,
 } from "@pixi/3d";
-import { Texture } from "pixi.js";
+import { Texture, Color } from "pixi.js";
+import { ToonMaterial } from "@pixi/3d/extras";
+import { shader, type Program } from "./pixiFx";
+import { clamp, smooth } from "./world";
+type Key = {
+  at: number;
+  position?: Vertex;
+  target?: Vertex;
+  intensity?: number;
+  color?: string;
+};
+function lightTrack(lamp: Lighting["lights"][number]) {
+  const initial = {
+    at: 0,
+    position: lamp.position,
+    target: lamp.target,
+    color: lamp.color,
+    intensity: lamp.intensity,
+  };
+  const keys = [initial];
+  for (const k of lamp.keys ?? []) {
+    const last = keys[keys.length - 1];
+    keys.push({
+      at: k.at,
+      position: k.position ?? last.position,
+      target: k.target ?? last.target,
+      color: k.color ?? last.color,
+      intensity: k.intensity ?? last.intensity,
+    });
+  }
+  return (at: number) => {
+    const i = keys.findIndex((k) => k.at > at);
+    if (i < 1) return keys[i === 0 ? 0 : keys.length - 1];
+    const a = keys[i - 1],
+      b = keys[i],
+      u = smooth(clamp((at - a.at) / (b.at - a.at)));
+    const mix = (x: number, y: number) => x + u * (y - x);
+    const xyz = (x: Vertex, y: Vertex) =>
+      x.map((v, j) => mix(v, y[j])) as Vertex;
+    const color = xyz(
+      new Color(a.color).toArray().slice(0, 3) as Vertex,
+      new Color(b.color).toArray().slice(0, 3) as Vertex,
+    );
+    return {
+      position: xyz(a.position, b.position),
+      target: xyz(a.target, b.target),
+      color,
+      intensity: mix(a.intensity, b.intensity),
+    };
+  };
+}
 import type { Vertex } from "./world";
 import type { Setup } from "./output";
 
 export type Surface = {
+  shader?: Program;
+  toon?: {
+    bands: number;
+    specular_size: number;
+    rim_power: number;
+    rim_intensity: number;
+  };
   metallic: number;
   roughness: number;
   ior: number;
@@ -43,6 +100,7 @@ export type Lighting = {
   environment: string;
   environment_strength: number;
   lights: {
+    keys?: Key[];
     kind: "directional" | "point" | "spot";
     color: string;
     intensity: number;
@@ -119,7 +177,7 @@ export async function lighting(setup: Setup) {
       view.environment = cube;
       view.exposure = config.exposure;
       view.toneMapping = config.tone_mapping;
-      for (const lamp of config.lights) {
+      const tracks = config.lights.map((lamp) => {
         const options = {
           color: lamp.color,
           intensity: lamp.intensity,
@@ -137,14 +195,37 @@ export async function lighting(setup: Setup) {
                   penumbra: lamp.penumbra,
                 });
         view.root.addChild(light);
-        const [x, y, z] = lamp.position,
-          [tx, ty, tz] = lamp.target;
-        light.position.set(x, -y, z);
-        if (lamp.kind !== "point") light.lookAt({ x: tx, y: -ty, z: tz });
-      }
+        const sample = lightTrack(lamp);
+        return (at: number) => {
+          const {
+            position: [x, y, z],
+            target: [tx, ty, tz],
+            color,
+            intensity,
+          } = sample(at);
+          light.color = color;
+          light.intensity = intensity;
+          light.position.set(x, -y, z);
+          if (lamp.kind !== "point") light.lookAt({ x: tx, y: -ty, z: tz });
+        };
+      });
+      return (at: number) => tracks.forEach((move) => move(at));
     },
     material(baseColor: number, s: Surface) {
+      const extraBits = s.shader ? [shader(s.shader)] : undefined;
+      if (s.toon)
+        return new ToonMaterial({
+          baseColor,
+          extraBits,
+          baseColorTexture: map(s.base_color_map),
+          doubleSided: s.double_sided,
+          bands: s.toon.bands,
+          specularSize: s.toon.specular_size,
+          rimPower: s.toon.rim_power,
+          rimIntensity: s.toon.rim_intensity,
+        });
       return new Material3D({
+        extraBits,
         baseColor,
         baseColorTexture: map(s.base_color_map),
         doubleSided: s.double_sided,

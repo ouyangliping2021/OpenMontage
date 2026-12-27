@@ -78,6 +78,11 @@ or `pixijs_compose` for `runtime: pixijs` on the visual and compose steps.
 The latter uses PixiJS 2D and native @pixi/3d meshes for spatial objects.
 For reflective solids, set material.pbr and style.lighting in direction, then
 review the PixiJS stills. Revideo renders those materials as vector swatches.
+For a PixiJS model, use `python -m lib.production model-info ID assets/NAME.glb`
+before planning contact. Inspect the [native 3D controls](docs/pixi3d.md)
+and bind named parts in art, cues in choreography and optics in layout.
+Use the real WebGL frames to review the pose and occlusion. Proxy geometry
+in the layout and animatic only estimates bounds for imported models.
 For collision-driven movement on either backend, declare physics and body
 colliders in art, apply an impulse or drive a kinematic body in choreography
 and use impact_with for a measured contact mark. Inspect simulation.contacts

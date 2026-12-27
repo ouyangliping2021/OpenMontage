@@ -153,6 +153,9 @@ def _dependencies(phase, key, data, files, items):
                 common,
                 art["sizes"][n],
                 art["nodes"][n],
+                files.get(f"artifacts/04_art_design/{key}/models.json", {}).get(
+                    (art["nodes"][n].get("model3d") or {}).get("asset")
+                ),
                 style.get("effects", {}).get(art["nodes"][n]["layer"]),
                 data["sets"][key]["objects"][n],
                 [style["materials"][p["material"]] for p in art["nodes"][n]["parts"]],

@@ -145,6 +145,9 @@ def run(args):
     project = PROJECTS_DIR / args.project
     if args.command != "init" and (project / "project.json").exists():
         load_plan(project)
+    if args.command == "model-info":
+        from lib.revideo_media import inspect_model
+        return inspect_model(project, load_plan(project), args.asset)
     if args.command == "reference":
         from lib.reference import analyze
         return analyze(project, args.source, depth=args.depth, save=args.save)
@@ -255,6 +258,9 @@ def main():
         cmd.add_argument("path")
     for name in ("check", "probe", "intake"):
         sub.add_parser(name).add_argument("path")
+    model = sub.add_parser("model-info", help="Inspect local glTF scenes, nodes, clips and joints")
+    model.add_argument("project")
+    model.add_argument("asset")
     reference = sub.add_parser("reference", help="Analyze an authorized reference video in the active step")
     reference.add_argument("project")
     reference.add_argument("source", help="Local video path or permitted URL")

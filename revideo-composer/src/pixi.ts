@@ -24,6 +24,7 @@ import {
 import { emitter } from "./emitter";
 import { surface } from "./drawing";
 import { lighting } from "./pixiPbr";
+import { load } from "./pixiModel";
 import { volume } from "./pixi3d";
 import { artwork } from "./pixiArt";
 
@@ -114,6 +115,7 @@ async function pixi(setup: Setup, raster: CanvasRenderingContext2D) {
   const [width, height] = setup.canvas,
     resolution = setup.supersample ?? 1;
   const studio = await lighting(setup);
+  const sources = await load(setup);
   const app = new Application();
   await app.init({
     width,
@@ -158,7 +160,7 @@ async function pixi(setup: Setup, raster: CanvasRenderingContext2D) {
   // fixed-depth stages allow flat artwork between independently stacked solids.
   for (const group of setup.volume ? [spatial] : spatial.map((t) => [t])) {
     if (!group.length) continue;
-    const space = volume(setup.canvas, group, studio);
+    const space = volume(setup.canvas, group, studio, sources, spec!);
     space.view.zIndex = group[0].z;
     parent(group[0].id).addChild(space.view);
     volumes.push(space);
@@ -223,6 +225,13 @@ async function pixi(setup: Setup, raster: CanvasRenderingContext2D) {
     },
     seek: evaluate ? seek : undefined,
     current: evaluate ? () => frame : undefined,
+    inspect3d(id: string) {
+      if (!frame) return;
+      for (const space of volumes) {
+        const report = space.inspect(id, frame, at);
+        if (report) return report;
+      }
+    },
     async draw(poses: Record<string, Pose>, only?: string, omit?: string) {
       for (const plane of planes.values()) plane.sync(at);
       for (const [id, picture] of images) {
@@ -239,11 +248,13 @@ async function pixi(setup: Setup, raster: CanvasRenderingContext2D) {
       raster.drawImage(app.canvas, 0, 0);
     },
     dispose() {
+      for (const space of volumes) space.dispose();
       studio?.dispose();
       app.destroy(
         { removeView: true },
         { children: true, texture: true, textureSource: true, context: true },
       );
+      for (const source of sources.values()) source.destroy();
     },
   };
 }

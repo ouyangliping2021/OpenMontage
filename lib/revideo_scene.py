@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
-from lib import revideo_camera as lens, rigid_body
+from lib import revideo_camera as lens, rigid_body, pixi_assets
 from lib.pbr import Lighting, Surface
 from lib.revideo_space import resolve_visibility
 from lib.artwork import Board
@@ -226,6 +226,8 @@ class Arm(Contract):
 
 
 class Rig(Contract):
+    model3d: pixi_assets.Model | None = None
+    socket3d: pixi_assets.Socket | None = None
     body: rigid_body.Body | None = None
     matte: Name | None = None
     invert_matte: bool = False
@@ -255,6 +257,8 @@ class Rig(Contract):
 
 
 class Movement(Timing):
+    performance: pixi_assets.Performance | None = None
+    gpu_particles: pixi_assets.Spray | None = None
     impact_with: Name | None = None
     impulse: rigid_body.Impulse | None = None
     drawing: list[Drawing] = Field(default_factory=list, max_length=128)
@@ -311,6 +315,8 @@ class Movement(Timing):
 
 
 class Shot(Contract):
+    dof: pixi_assets.Dof | None = None
+    ssao: pixi_assets.Occlusion | None = None
     cut_on: Cue | None = None
     transition: Transition | None = None
     shutter: Shutter | None = None
@@ -1058,6 +1064,7 @@ def compile_scene(key, scene, data, canvas, previous):
             raise ValueError(f"{key}: keep requires known middle-plane subjects")
         s["at"] = beats[s["start"]]["at"] if index else scene["start_seconds"]
     direct_cuts(compiled, automatic, previous, world_at)
+    pixi_assets.direct(compiled)
     for i, shot in enumerate(shots):
         following = shots[i + 1] if i + 1 < len(shots) else None
         shot["until"] = following["at"] if following else end

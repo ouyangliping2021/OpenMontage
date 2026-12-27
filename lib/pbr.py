@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from PIL import Image
 from pydantic import Field, model_validator
 
+from lib.pixi_assets import LightKey, Shader, Toon
 from lib.production_plan import Contract, Text
 from lib.revideo_design import Hex, Unit
 
@@ -16,6 +17,8 @@ ImagePath = Annotated[Text, Field(pattern=r"^assets/.+\.(png|webp|jpg|jpeg)$")]
 
 
 class Surface(Contract):
+    toon: Toon | None = None
+    shader: Shader | None = None
     metallic: Unit = 0
     roughness: Unit = 0.45
     ior: float = Field(default=1.5, ge=1, le=3)
@@ -43,6 +46,7 @@ class Surface(Contract):
 
 
 class Light(Contract):
+    keys: list[LightKey] = Field(default_factory=list, max_length=256)
     kind: Literal["directional", "point", "spot"] = "directional"
     color: Hex = "#FFFFFF"
     intensity: float = Field(default=2.5, ge=0)
@@ -55,8 +59,12 @@ class Light(Contract):
 
     @model_validator(mode="after")
     def aim(self):
-        if self.kind != "point" and self.position == self.target:
-            raise ValueError("Light position must differ from its target")
+        position, target = self.position, self.target
+        if self.kind != "point":
+            for frame in [self, *self.keys]:
+                position, target = frame.position or position, frame.target or target
+                if position == target:
+                    raise ValueError("Light position must differ from its target")
         if self.kind == "point" and self.shadows:
             raise ValueError("Use a directional or spot light for shadows")
         return self

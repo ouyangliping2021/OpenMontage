@@ -143,7 +143,9 @@ def _setup(scene, shot, frames, fps, still):
         ),
     )
 
-    if any(face.get("pbr") for track in native.values() for face in track["mesh"]):
+    if rig.get("models"):
+        setup["models"] = rig["models"]
+    if rig.get("models") or any(face.get("pbr") for track in native.values() for face in track["mesh"]):
         setup["lighting"] = style.get("lighting") or Lighting().model_dump()
         setup["textures"] = rig.get("textures", {})
     return setup

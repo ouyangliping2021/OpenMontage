@@ -3,6 +3,7 @@ export type Pair = [number, number];
 import type { Drawing } from "./drawing";
 import type { Emitter } from "./emitter";
 export type Move = {
+  gpu_particles?: import("./pixiFx").Spray;
   drawing?: Drawing[];
   emitter?: Emitter;
   bezier?: number[];
@@ -26,6 +27,8 @@ export type Move = {
   ease: string;
 };
 export type Track = {
+  socket3d?: import("./pixiModel").Socket;
+  model3d?: import("./pixiModel").Model;
   baked?: { start: number; hz: number; values: number[][] };
   matte?: string;
   invert_matte?: boolean;
@@ -121,6 +124,8 @@ type Dynamics = {
   }[];
 };
 export type Shot = {
+  dof?: import("./pixiFx").Dof;
+  ssao?: import("./pixiFx").Occlusion;
   transition?: import("./composite").Transition;
   at: number;
   until: number;
