@@ -29,7 +29,7 @@ For a mechanics example, watch the [survey pod](examples/revideo/descent.mp4) or
 - [Host instructions](AGENT_GUIDE.md) cover intake, existing materials, independent review and recovery.
 - Inspect a plan with `python -m lib.production check examples/production/auto.yaml`. Initialize with `python -m lib.production init savings --plan examples/production/auto.yaml`, then run `python -m lib.production start savings`.
 - Follow the returned task. Use [the production guide](skills/meta/adaptive-production.md) for submissions and [Backlot](backlot/README.md) for the board. Source media and work live under `projects/ID`.
-- Auto supports Revideo, PixiJS with @pixi/3d, FFmpeg, Remotion and HyperFrames. Install the renderer required by the chosen plan. External providers require their own [setup and permissions](docs/PROVIDERS.md).
+- Auto supports Revideo, PixiJS with @pixi/3d, FFmpeg, Remotion and HyperFrames. Both animation backends replay Rapier 2D/3D rigid bodies. PixiJS supports [PBR materials and lighting](docs/revideo.md#刚体碰撞与-pbr). Install the renderer required by the chosen plan. External providers require their own [setup and permissions](docs/PROVIDERS.md).
 - Run `make lint`, `make test` and `make test-animation`. See [architecture](docs/ARCHITECTURE.md) for the project layout.
 
 The Auto plan is the only production entry point. Existing Auto plans keep their saved versions. Use the original branch for Direct or fixed workflow projects. Never change the project marker to convert an existing project.

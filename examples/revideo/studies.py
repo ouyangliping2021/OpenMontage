@@ -1328,6 +1328,162 @@ def transfer():
     return s
 
 
+def impact():
+    """One launch impulse. Every subsequent motion comes from the contacts."""
+    s = Study(
+        "impact",
+        "A brass ball faces a row of five enamel tiles.",
+        "One push sends the ball rolling into the first tile.",
+        "The last tile falls as the wave reaches the end of the plinth.",
+        "Each tile must wait for its neighbour to strike it.",
+        [
+            (0.15, "ball", "See the gap before launch"),
+            (0.55, "ball", "Close the gap"),
+            (1.23, "tile1", "Start the first fall"),
+            (1.75, "tile3", "Pass the impact along the row"),
+            (2.82, "tile5", "Catch the last block tipping"),
+            (3.75, "tile5", "Let the line come to rest"),
+        ],
+    )
+    s.plan["duration_seconds"] = 4
+    s.sets.update(objects={}, world="A lacquered blue plinth in a dark photographic studio")
+    s.layout.update(
+        placements={},
+        camera="Establish the ball, hold the collision and follow the falling wave",
+        clearances="Keep the top and floor contacts in view",
+    )
+    s.shape_language = "Brass inlays on rounded enamel and brushed steel"
+    s.motion.update(
+        nodes={},
+        depth_range=[-450, 450],
+        physics=dict(gravity=[0, 620, 0], hz=120),
+        shots=[
+            shot(center=[452, 302], pitch=15, yaw=-17, zoom=1.02, end_zoom=1.08),
+            shot(1, center=[393, 320], pitch=3, yaw=12, zoom=1.55, end_zoom=1.36, match_cut=False),
+            shot(3, center=[586, 342], pitch=27, yaw=-22, zoom=1.16, end_zoom=1.04, match_cut=False),
+        ],
+    )
+    s.motion["style"] = dict(
+        background="#111D31",
+        materials={
+            "brass": dict(fill="#FFB344", pbr=dict(metallic=0.92, roughness=0.18, clearcoat=0.25)),
+            "porcelain": dict(fill="#FFEBCC", pbr=dict(roughness=0.28, clearcoat=0.6)),
+            "orange": dict(fill="#E34523", pbr=dict(roughness=0.28, clearcoat=0.68)),
+            "lagoon": dict(fill="#10908B", pbr=dict(metallic=0.25, roughness=0.28, clearcoat=0.6)),
+            "base": dict(fill="#202E4B", pbr=dict(metallic=0.35, roughness=0.5)),
+            "deck": dict(fill="#375575", pbr=dict(metallic=0.15, roughness=0.65)),
+        },
+        lighting=dict(
+            exposure=1,
+            environment_strength=0.68,
+            lights=[
+                dict(
+                    position=[-350, -820, 540],
+                    target=[440, 360, 0],
+                    shadows=True,
+                    intensity=2.5,
+                    color="#FFF1D9",
+                ),
+                dict(position=[1080, -320, -450], target=[540, 400, 0], intensity=1.8, color="#B5DFFF"),
+            ],
+        ),
+    )
+
+    def box(material, x, y, w, h, d, z=0):
+        return dict(kind="rect", material=material, position=[x, y], size=[w, h], thickness=d, offset_z=z)
+
+    s.add(
+        "plinth",
+        [20, 400, 920, 56],
+        0,
+        "Blackened steel with a gold pinstripe",
+        [
+            box("base", 460, 28, 920, 56, 305),
+            box("deck", 460, 5, 922, 10, 307),
+            box("brass", 460, 18, 920, 3, 306),
+            box("base", 460, 60, 854, 12, 275),
+            *[box("brass", x, 0, 5, 1, 22, 115) for x in range(52, 880, 43)],
+        ],
+        depth=0,
+        body=dict(mode="fixed", colliders=[dict(size=[920, 56, 305])]),
+    )
+    s.add(
+        "ball",
+        [68, 284, 116, 116],
+        2,
+        "Polished brass striker",
+        [dict(kind="sphere", material="brass", position=[58, 58], thickness=116)],
+        depth=0,
+        body=dict(shape="ball", mass=2.2, friction=0.45, restitution=0.12),
+    )
+    for i, material in enumerate(["orange", "porcelain", "lagoon", "porcelain", "orange"]):
+        parts = [box(material, 14, 81, 28, 162, 88), box("brass", 14, 81, 29, 3, 89)]
+        for j in range(i + 1):
+            parts.append(box("brass", 14, 18 + j * 11, 9, 5, 1, 44.3))
+        s.add(
+            f"tile{i + 1}",
+            [350 + i * 87, 238, 28, 162],
+            i + 3,
+            f"Enamel tile with {i + 1} brass marks",
+            parts,
+            depth=0,
+            body=dict(mass=0.9, friction=0.7, restitution=0.06, colliders=[dict(size=[28, 162, 88])]),
+        )
+    mark = [(0.5, 0.5, "gold")]
+    s.step(
+        "launch",
+        "ball",
+        "process",
+        0,
+        1,
+        "Roll the brass ball towards the row",
+        dict(impulse=dict(vector=[520, 0, 0], offset=[0, -23, 0])),
+        mark,
+        reference="plinth",
+        expect="right",
+    )
+    s.step(
+        "strike",
+        "tile1",
+        "reaction",
+        1,
+        2,
+        "Tip the leading tile on impact",
+        dict(impact_with="ball"),
+        mark,
+        after=["launch"],
+        reference="plinth",
+        expect="right",
+    )
+    s.step(
+        "relay",
+        "tile3",
+        "reaction",
+        2,
+        3,
+        "Carry the impulse across the centre",
+        dict(impact_with="tile2"),
+        mark,
+        after=["strike"],
+        reference="plinth",
+        expect="right",
+    )
+    s.step(
+        "finish",
+        "tile5",
+        "reaction",
+        3,
+        5,
+        "Topple the last tile onto the plinth",
+        dict(impact_with="tile4"),
+        mark,
+        after=["relay"],
+        reference="plinth",
+        expect="down",
+    )
+    return s
+
+
 def backend_inputs(study, runtime):
     from lib.production_plan import ANIMATION_TOOLS
 
@@ -1337,7 +1493,7 @@ def backend_inputs(study, runtime):
     return inputs
 
 
-STUDIES = {study.__name__: study for study in (lever, apple, water, descent, capture, transfer)}
+STUDIES = {study.__name__: study for study in (lever, apple, water, descent, capture, transfer, impact)}
 
 
 if __name__ == "__main__":

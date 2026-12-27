@@ -407,7 +407,7 @@ ANIMATION_GUIDANCE = {
             "Separate moving mechanisms, contact surfaces and secondary effects into named objects.",
     "staging": "Reserve distinct beats for release, course change, braking, contact and settling as needed. "
                "Leave at least four frame intervals for each physical beat.",
-    "motion": "Model the subject and interacting set with depth and rect or cylinder solids for high and low views. "
+    "motion": "Model the subject and interacting set with depth and rect, sphere or cylinder solids for high and low views. "
               "Omit shots for event-driven camera coverage or supply motivated cuts with pitch and distance. "
               "Use velocity, gravity and acceleration or end_velocity for physical motion. Attach supports "
               "and drive secondary art with response. Keep interacting subjects together with shots.keep "

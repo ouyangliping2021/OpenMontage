@@ -7,6 +7,7 @@ from pydantic import Field, model_validator
 
 from lib.production_plan import Contract, Name, Text
 from lib.revideo_camera import Emphasis
+from lib.rigid_body import Physics, turn
 from lib.revideo_scene import Animation, Hex, Movement, Pair, Rig, Shot, Style, Unit
 from lib.visual_actions import Action, Landmark, Relation
 
@@ -42,6 +43,7 @@ GUIDE = {
     "Choose level to forbid pitch, manual for planned shots or auto for event coverage. "
     "Declare required_angles for essential low, level or high views of the subject. "
     "Use style.effects per layer for atmospheric blur, color adjustment or WebGL2 bloom. "
+    "For PixiJS reflective solids specify material.pbr and style.lighting. "
     "Decide whether shutter, scene transition and grading support the story.",
     "events": "Describe the cause, change, reaction and what a viewer must see at each beat. "
     "Bind event subjects to the objects you will draw. Use emphasis for motivated shot changes. "
@@ -49,6 +51,7 @@ GUIDE = {
     "Link approved sound effects to event edges.",
     "sets": "Design the environment, subjects, props and supports named in the approved event plan.",
     "art": "Use depth_range for a shared 3D set with changing occlusion. Put solids in middle, flat art in far/near. "
+    "Declare physics and body colliders for simulated collisions. "
     "Draw every declared object with approved material IDs. Supply its local size and rig. "
     "Use depth and solids where the perspective must change. No camera or movement commands here.",
     "layout": "Place the approved designs at their authored sizes. Use camera from direction and "
@@ -60,6 +63,7 @@ GUIDE = {
     "choreography": "Before rendering, bind every event ID to a move, spatial reference and visible outcome. "
     "For depth_range, give each process and reaction an expect and a view or event emphasis for auto coverage. "
     "Use relation.after to distinguish a rebound from a lasting connection. Choose per-move easing and window for anticipation, acceleration and holds. "
+    "Drive dynamic bodies with impulse. Set impact_with to bind contact to the first collision with a named body. "
     "Avoid uniform spacing across the whole action. Check camera, cause and space together.",
     "blocking": "Submit {} per scene or optional diagnostic marks by action event ID. "
     "Play animatic.mp4 and compare the timing.json spacing, peak and shot coverage with the plan. "
@@ -109,6 +113,7 @@ class Direction(Contract):
 
 
 class Art(Contract):
+    physics: Physics | None = None
     world: Pair
     depth_range: Pair | None = None
     sizes: dict[Name, Pair]
@@ -374,10 +379,10 @@ def check_design(phase, data, scenes):
                 for part in node["parts"]:
                     if part["material"] not in style["materials"]:
                         raise ValueError(f"{key}/{name}: unapproved material")
-                    if node["depth"] is not None and part["kind"] not in ("rect", "cylinder"):
+                    if node["depth"] is not None and part["kind"] not in ("rect", "cylinder", "sphere"):
                         raise ValueError(f"{name}: spatial art needs solids")
-                    if part["kind"] == "cylinder" and node["depth"] is None:
-                        raise ValueError(f"{name}: cylinder needs depth")
+                    if part["kind"] in ("cylinder", "sphere") and node["depth"] is None:
+                        raise ValueError(f"{name}: cylinder or sphere needs depth")
             files[f"artifacts/04_art_design/{key}.svg"] = art_sheet(art, style)
     if phase == "layout":
         for key, layout in data[phase].items():
@@ -419,6 +424,7 @@ def joint_plan(key, data):
             layer=node["layer"],
             parent=node["parent"],
             support=data["sets"][key]["objects"][name]["support"],
+            body=node.get("body"),
         )
     shots = layout["shots"]
     if shots and (
@@ -482,6 +488,7 @@ def joint_plan(key, data):
         )
     return dict(
         world=art["world"],
+        physics=art.get("physics"),
         depth_range=art.get("depth_range"),
         objects=objects,
         clearances=layout["clearances"],
@@ -520,6 +527,7 @@ def verify_routes(scene, routes):
                     position=xyz(actor),
                     reference=xyz(state[reference]),
                     angle=actor["angle"],
+                    rotation=actor.get("rotation"),
                     size=[actor["sx"], actor["sy"]],
                     aim=[camera[0], camera[1], camera[7]],
                     pitch=camera[4],
@@ -540,7 +548,7 @@ def verify_routes(scene, routes):
             back=-dz,
             closer=-gap,
             farther=gap,
-            turn=abs(b["angle"] - a["angle"]),
+            turn=turn(a, b),
             resize=math.dist(a["size"], b["size"]),
         )
         expected = route["expect"]

@@ -27,6 +27,7 @@ class RevideoCompose(BaseTool):
         "type": "object",
         "properties": {
             "runtime": {"type": "string"},
+            "shading": {"type": "string"},
             "state": {"type": "string"},
             "video": {"type": "string"},
             "master": {"type": "boolean"},

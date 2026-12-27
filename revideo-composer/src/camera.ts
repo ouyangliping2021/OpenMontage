@@ -2,6 +2,7 @@ import {
   anchor,
   clamp,
   rotate,
+  rotate3,
   smooth,
   worldAt,
   type Pair,
@@ -122,6 +123,10 @@ function solid(
   const local = ([x, y, z]: Vertex) => {
     const dx = (x * state.sx) / w,
       dy = (y * state.sy) / h;
+    if (state.rotation) {
+      const [rx, ry, rz] = rotate3(state.rotation, dx, dy, z * state.scale);
+      return project(state.x + rx, state.y + ry, state.depth + rz);
+    }
     return project(
       state.x + dx * c - dy * s,
       state.y + dx * s + dy * c,

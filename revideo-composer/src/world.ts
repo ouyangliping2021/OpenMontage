@@ -26,6 +26,7 @@ export type Move = {
   ease: string;
 };
 export type Track = {
+  baked?: { start: number; hz: number; values: number[][] };
   matte?: string;
   invert_matte?: boolean;
   clip?: string;
@@ -47,7 +48,15 @@ export type Track = {
   upright: boolean;
   moves: Move[];
   worldDepth?: number | null;
-  mesh: { vertices: Vertex[]; fill: string; light: number; alpha: number }[];
+  mesh: {
+    vertices: Vertex[];
+    fill: string;
+    light: number;
+    alpha: number;
+    pbr?: import("./pixiPbr").Surface;
+    uv?: Pair[];
+    normals?: Vertex[];
+  }[];
   released?: State & { at: number; dx: number; dy: number };
   dynamics?: Dynamics;
   dynamic?: boolean;
@@ -151,6 +160,7 @@ export type Timeline = {
   tracks: Track[];
 };
 export type State = {
+  rotation?: [number, number, number, number];
   depth: number;
   pivot: Pair;
   x: number;
@@ -323,7 +333,61 @@ function motion(
 export type World = Map<string, { track: Track; state: State }>;
 type Joint = Pick<State, "x" | "y" | "angle">;
 
+export function rotate3(
+  q: NonNullable<State["rotation"]>,
+  x: number,
+  y: number,
+  z: number,
+): Vertex {
+  const [a, b, c, w] = q;
+  const i = 2 * (b * z - c * y),
+    j = 2 * (c * x - a * z),
+    k = 2 * (a * y - b * x);
+  return [
+    x + w * i + b * k - c * j,
+    y + w * j + c * i - a * k,
+    z + w * k + a * j - b * i,
+  ];
+}
+
+function replay(state: State, track: NonNullable<Track["baked"]>, at: number) {
+  const rows = track.values;
+  const f = Math.max(
+    0,
+    Math.min(rows.length - 1, (at - track.start) * track.hz),
+  );
+  const i = Math.floor(f),
+    t = f - i;
+  const a = rows[i],
+    b = rows[Math.min(i + 1, rows.length - 1)];
+  const lerp = (j: number, sign = 1) => a[j] + (sign * b[j] - a[j]) * t;
+  state.x = lerp(0);
+  state.y = lerp(1);
+  state.depth = lerp(2);
+  state.angle = lerp(3);
+  if (a.length === 8) {
+    const dot = a.slice(4).reduce((v, x, k) => v + x * b[k + 4], 0);
+    const q = [4, 5, 6, 7].map((k) => lerp(k, dot < 0 ? -1 : 1));
+    const length = Math.hypot(...q);
+    state.rotation = [
+      q[0] / length,
+      q[1] / length,
+      q[2] / length,
+      q[3] / length,
+    ];
+  }
+}
+
 export function anchor(state: State, uv: Pair): Pair {
+  if (state.rotation) {
+    const [x, y] = rotate3(
+      state.rotation,
+      (uv[0] - state.pivot[0]) * state.sx,
+      (uv[1] - state.pivot[1]) * state.sy,
+      0,
+    );
+    return [state.x + x, state.y + y];
+  }
   const [x, y] = rotate(
     (uv[0] - state.pivot[0]) * state.sx,
     (uv[1] - state.pivot[1]) * state.sy,
@@ -473,6 +537,7 @@ export function worldAt(spec: Timeline, at: number): World {
   const elbows = new Map<string, Joint>();
   for (const track of spec.tracks) {
     const state = motion(track, at, spec, world);
+    if (track.baked) replay(state, track.baked, at);
     joints(track, state, world, elbows);
     interactions(track, state, world, at);
     if (

@@ -76,6 +76,12 @@ cause and response, use the [Auto 1.7 animation guide](docs/revideo.md).
 Match the user's backend choice. Declare `revideo_compose` for `runtime: revideo`
 or `pixijs_compose` for `runtime: pixijs` on the visual and compose steps.
 The latter uses PixiJS 2D and native @pixi/3d meshes for spatial objects.
+For reflective solids, set material.pbr and style.lighting in direction, then
+review the PixiJS stills. Revideo renders those materials as vector swatches.
+For collision-driven movement on either backend, declare physics and body
+colliders in art, apply an impulse or drive a kinematic body in choreography
+and use impact_with for a measured contact mark. Inspect simulation.contacts
+in timing.json and the surrounding animatic frames before approving motion.
 Use `python -m lib.production animation ID MODE` for either. Do not route these
 plans through video_compose. Plan the visible process and reaction before rendering.
 For stills, read the returned state.json together with its frame and focus mask.

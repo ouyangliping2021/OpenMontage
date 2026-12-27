@@ -14,7 +14,8 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
-from lib import revideo_camera as lens
+from lib import revideo_camera as lens, rigid_body
+from lib.pbr import Lighting, Surface
 from lib.revideo_space import resolve_visibility
 from lib.artwork import Board
 from lib.production_plan import Contract, Name, Text
@@ -132,6 +133,7 @@ def resolve_cues(staging, events, scripts):
 
 
 class Material(Contract):
+    pbr: Surface | None = None
     fill: Hex
     gradient: Gradient | None = None
     shadow_color: Hex | None = None
@@ -160,6 +162,7 @@ class LayerEffects(Contract):
 
 
 class Style(Contract):
+    lighting: Lighting | None = None
     shutter: Shutter | None = None
     vignette: Unit = 0
     transparent: bool = False
@@ -184,7 +187,7 @@ class Style(Contract):
 
 
 class Part(Contract):
-    kind: Literal["ellipse", "rect", "path", "text", "cylinder"]
+    kind: Literal["ellipse", "rect", "path", "text", "cylinder", "sphere"]
     material: Name
     thickness: float = Field(default=1, gt=0)
     offset_z: float = 0
@@ -223,6 +226,7 @@ class Arm(Contract):
 
 
 class Rig(Contract):
+    body: rigid_body.Body | None = None
     matte: Name | None = None
     invert_matte: bool = False
     clip: str | None = Field(default=None, min_length=1, max_length=50000)
@@ -251,6 +255,8 @@ class Rig(Contract):
 
 
 class Movement(Timing):
+    impact_with: Name | None = None
+    impulse: rigid_body.Impulse | None = None
     drawing: list[Drawing] = Field(default_factory=list, max_length=128)
     emitter: Emitter | None = None
     # Net change over this event. A quadratic control is relative to the start.
@@ -332,6 +338,7 @@ class Shot(Contract):
 
 
 class Animation(Contract):
+    physics: rigid_body.Physics | None = None
     world: Pair
     depth_range: Pair | None = None
     style: Style
@@ -493,6 +500,8 @@ def world_at(scene, at):
             reveal=reveal,
             opacity=max(0.0, min(1.0, node["opacity"] + fade)),
         )
+        if baked := node.get("baked"):
+            rigid_body.sample_body(frames[name], baked, at)
         _solve(node, frames[name], frames, elbows, name)
         if node.get("catch") and at >= node["catch"]["at"]:
             lens.suspend(node, frames, frames[name], at)
@@ -568,10 +577,19 @@ def _camera(scene, at, frames):
     return tuple(a + (b - a) * u for a, b in zip(start, end))
 
 
-def _world_point(state, uv):
+def _world_anchor(state, uv):
     u, v = state["pivot"]
-    dx, dy = _rotate((uv[0] - u) * state["sx"], (uv[1] - v) * state["sy"], state["angle"])
-    return state["x"] + dx, state["y"] + dy
+    x, y = (uv[0] - u) * state["sx"], (uv[1] - v) * state["sy"]
+    if q := state.get("rotation"):
+        dx, dy, dz = rigid_body.rotate3(q, x, y, 0)
+    else:
+        dx, dy = _rotate(x, y, state["angle"])
+        dz = 0
+    return state["x"] + dx, state["y"] + dy, state["depth"] + dz
+
+
+def _world_point(state, uv):
+    return _world_anchor(state, uv)[:2]
 
 
 def _protect(scene, frames, at, camera, *, shot=None, samples=None):
@@ -823,14 +841,16 @@ def _build_art(rig, placements):
         if not parent and node["release"] is not None:
             raise ValueError(f"{name}: release needs a parent")
         for part in node["parts"]:
-            if node["depth"] is not None and part["kind"] not in ("rect", "cylinder"):
-                raise ValueError(f"{name}: spatial art uses rect or cylinder solids")
-            if node["depth"] is None and part["kind"] == "cylinder":
-                raise ValueError(f"{name}: cylinder needs a spatial depth")
+            if node["depth"] is not None and part["kind"] not in ("rect", "cylinder", "sphere"):
+                raise ValueError(f"{name}: spatial art uses rect, sphere or cylinder solids")
+            if node["depth"] is None and part["kind"] in ("cylinder", "sphere"):
+                raise ValueError(f"{name}: cylinder or sphere needs a spatial depth")
             material = part.pop("material")
             if material not in style["materials"]:
                 raise ValueError(f"{name}: missing material {material}")
             part.update(style["materials"][material], light=style["light"])
+            if part.get("pbr") and (node["depth"] is None or node["cable"]):
+                raise ValueError(f"{name}: PBR requires a solid with depth")
             if part["radius"] is None:
                 part["radius"] = style["radius"]
             part["size"] = part["size"] or [w, h]
@@ -887,11 +907,8 @@ def _contact_gap(scene, name, relation, at):
 
 def _anchor_distance(frame, name, relation):
     return math.dist(
-        (*_world_point(frame[name], relation["anchor"]), frame[name]["depth"]),
-        (
-            *_world_point(frame[relation["target"]], relation["target_anchor"]),
-            frame[relation["target"]]["depth"],
-        ),
+        _world_anchor(frame[name], relation["anchor"]),
+        _world_anchor(frame[relation["target"]], relation["target_anchor"]),
     )
 
 
@@ -1013,6 +1030,7 @@ def compile_scene(key, scene, data, canvas, previous):
                 or rig["channels"][n]
             ):
                 raise ValueError(f"{n}: exhaust must be a fixed top-center child of its driver")
+    rigid_body.bake(compiled, world_at)
     lens.bind_catches(compiled, world_at)
     _check_contacts(compiled)
     from lib.revideo_direction import plan_motion, direct_cuts, validate_art
@@ -1069,6 +1087,7 @@ def compile_scene(key, scene, data, canvas, previous):
         a = world_at(compiled, start)[n]
         if not any(
             not math.isclose(a[k], b[k], abs_tol=1e-5)
+            or (a.get("rotation") and rigid_body.turn(a, b) > 1e-5)
             for t in (1, 0.5, 0.25, 0.75, 0.125, 0.375, 0.625, 0.875)
             for b in (world_at(compiled, start + (end - start) * t)[n],)
             for k in ("x", "y", "depth", "angle", "sx", "sy")

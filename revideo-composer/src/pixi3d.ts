@@ -3,8 +3,11 @@ import {
   FlatMaterial,
   Geometry3D,
   Mesh3D,
+  Quaternion,
+  Vector3,
   View3D,
 } from "@pixi/3d";
+import type { Studio, Surface } from "./pixiPbr";
 import { cable, lens } from "./camera";
 import type { Evaluation } from "./evaluation";
 import type { Pair, Track, Vertex } from "./world";
@@ -49,26 +52,50 @@ function separate(vertices: Vertex[], planes: Map<string, Plate[]>): Vertex[] {
 
 // The art director supplies baked face lighting. Preserve it across engines,
 // while letting the hardware depth buffer resolve visibility per fragment.
-function solid(track: Track, parent: Container3D) {
+function solid(track: Track, parent: Container3D, studio: Studio) {
   const node = parent.addChild(new Container3D());
   const planes = new Map<string, Plate[]>();
   const batches = new Map<
     string,
-    { color: number; alpha: number; positions: number[]; indices: number[] }
+    {
+      color: number;
+      alpha: number;
+      positions: number[];
+      indices: number[];
+      pbr?: Surface;
+      normals: number[];
+      uvs: number[];
+    }
   >();
-  for (const { vertices, fill, alpha, light } of track.mesh) {
+  for (const { vertices, fill, alpha, light, pbr, normals, uv } of track.mesh) {
     const color = [1, 3, 5].reduce(
       (rgb, i) =>
         rgb * 256 +
-        Math.min(255, Math.round(parseInt(fill.slice(i, i + 2), 16) * light)),
+        Math.min(
+          255,
+          Math.round(parseInt(fill.slice(i, i + 2), 16) * (pbr ? 1 : light)),
+        ),
       0,
     );
     const opacity =
       alpha * (fill.length === 9 ? parseInt(fill.slice(7), 16) / 255 : 1);
-    const key = color + "/" + opacity;
+    const key = color + "/" + opacity + (pbr ? JSON.stringify(pbr) : "");
     if (!batches.has(key))
-      batches.set(key, { color, alpha: opacity, positions: [], indices: [] });
-    const { positions, indices } = batches.get(key)!;
+      batches.set(key, {
+        color,
+        alpha: opacity,
+        positions: [],
+        indices: [],
+        pbr,
+        normals: [],
+        uvs: [],
+      });
+    const batch = batches.get(key)!;
+    if (pbr) {
+      batch.normals.push(...normals!.flat());
+      batch.uvs.push(...uv!.flat());
+    }
+    const { positions, indices } = batch;
     const base = positions.length / 3;
     for (const [x, y, z] of separate(vertices, planes))
       positions.push(x, -y, z);
@@ -78,7 +105,7 @@ function solid(track: Track, parent: Container3D) {
   }
   const meshes = Array.from(
     batches.values(),
-    ({ color, alpha, positions, indices }) => {
+    ({ color, alpha, positions, indices, pbr, normals, uvs }) => {
       if (track.cable) {
         // 33 uniform samples plus three grip samples. Collapse unused quads.
         for (let i = 0; i < 35; i++) {
@@ -90,15 +117,28 @@ function solid(track: Track, parent: Container3D) {
         positions: track.cable
           ? new Float32Array(36 * 6)
           : new Float32Array(positions),
+        ...(pbr && {
+          normals: new Float32Array(normals),
+          uvs: new Float32Array(uvs),
+        }),
         indices: new Uint32Array(indices),
         dynamic: !!track.cable,
         interleave: false,
       });
-      const material = new FlatMaterial({
-        baseColor: color,
-        doubleSided: !!track.cable,
-      });
-      node.addChild(new Mesh3D({ geometry, material }));
+      const material = pbr
+        ? studio!.material(color, pbr)
+        : new FlatMaterial({
+            baseColor: color,
+            doubleSided: !!track.cable,
+          });
+      node.addChild(
+        new Mesh3D({
+          geometry,
+          material,
+          castShadow: pbr?.cast_shadow ?? false,
+          receiveShadow: pbr?.receive_shadow ?? false,
+        }),
+      );
       return { geometry, material, alpha };
     },
   );
@@ -123,13 +163,16 @@ function solid(track: Track, parent: Container3D) {
       geo.getBuffer("aPosition").update();
     } else {
       node.position.set(s.x, -s.y, s.depth);
-      node.rotation.z = -s.angle * radians;
+      if (s.rotation) {
+        const [x, y, z, w] = s.rotation;
+        node.quaternion = { x: -x, y, z: -z, w };
+      } else node.rotation.z = -s.angle * radians;
       node.scale.set(s.sx / track.size[0], s.sy / track.size[1], s.scale);
     }
   };
 }
 
-export function volume(canvas: Pair, tracks: Track[]) {
+export function volume(canvas: Pair, tracks: Track[], studio: Studio) {
   const [width, height] = canvas;
   const view = new View3D({
     width,
@@ -140,19 +183,24 @@ export function volume(canvas: Pair, tracks: Track[]) {
     cull: "off",
     resolution: "inherit",
   });
-  const roll = view.root.addChild(new Container3D());
-  const pitch = roll.addChild(new Container3D());
-  const yaw = pitch.addChild(new Container3D());
-  const origin = yaw.addChild(new Container3D());
-  const update = tracks.map((track) => solid(track, origin));
+  studio?.configure(view);
+  const origin = view.root;
+  const update = tracks.map((track) => solid(track, origin, studio));
+  const orientation = new Quaternion(),
+    axis = new Quaternion(),
+    eye = new Vector3();
   const { camera } = view;
   function sync(frame: Evaluation, at: number, only?: string, omit?: string) {
     const [x, y, zoom, r, p, d, a, z] = frame.camera;
-    origin.position.set(-x, y, -z);
-    yaw.rotation.y = -a * radians;
-    pitch.rotation.x = p * radians;
-    roll.rotation.z = r * radians;
-    camera.position.set(0, 0, d);
+    // Invert the shared view transform on the camera so that lights and
+    // the radiance map stay fixed in world space during an orbit.
+    orientation
+      .setFromAxisAngle({ x: 0, y: 1, z: 0 }, a * radians)
+      .multiply(axis.setFromAxisAngle({ x: 1, y: 0, z: 0 }, -p * radians))
+      .multiply(axis.setFromAxisAngle({ x: 0, y: 0, z: 1 }, -r * radians));
+    eye.set(0, 0, d).applyQuaternion(orientation);
+    camera.quaternion = orientation;
+    camera.position.set(x + eye.x, -y + eye.y, z + eye.z);
     camera.fov = (2 * Math.atan(height / (2 * d * zoom))) / radians;
     camera.near = d * 0.025;
     camera.far = d * 1000;

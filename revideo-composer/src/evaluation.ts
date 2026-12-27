@@ -72,6 +72,7 @@ export function verifySample(
       s.scale,
       s.opacity,
       s.reveal,
+      ...(s.rotation ?? []),
     ];
     compare(
       id + " world at " + at,

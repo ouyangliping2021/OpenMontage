@@ -23,6 +23,7 @@ import {
 } from "./evaluation";
 import { emitter } from "./emitter";
 import { surface } from "./drawing";
+import { lighting } from "./pixiPbr";
 import { volume } from "./pixi3d";
 import { artwork } from "./pixiArt";
 
@@ -112,6 +113,7 @@ function layer(parent: Container, name: Layer, setup: Setup) {
 async function pixi(setup: Setup, raster: CanvasRenderingContext2D) {
   const [width, height] = setup.canvas,
     resolution = setup.supersample ?? 1;
+  const studio = await lighting(setup);
   const app = new Application();
   await app.init({
     width,
@@ -156,7 +158,7 @@ async function pixi(setup: Setup, raster: CanvasRenderingContext2D) {
   // fixed-depth stages allow flat artwork between independently stacked solids.
   for (const group of setup.volume ? [spatial] : spatial.map((t) => [t])) {
     if (!group.length) continue;
-    const space = volume(setup.canvas, group);
+    const space = volume(setup.canvas, group, studio);
     space.view.zIndex = group[0].z;
     parent(group[0].id).addChild(space.view);
     volumes.push(space);
@@ -206,13 +208,11 @@ async function pixi(setup: Setup, raster: CanvasRenderingContext2D) {
   }
   for (const t of tracks)
     if (t.matte)
-      images
-        .get(t.id)!
-        .sprite.setMask({
-          mask: images.get(t.matte)!.sprite,
-          channel: "alpha",
-          inverse: !!t.invert_matte,
-        });
+      images.get(t.id)!.sprite.setMask({
+        mask: images.get(t.matte)!.sprite,
+        channel: "alpha",
+        inverse: !!t.invert_matte,
+      });
   return {
     async update(sample: Sample) {
       if (!spec) return sample.poses;
@@ -239,6 +239,7 @@ async function pixi(setup: Setup, raster: CanvasRenderingContext2D) {
       raster.drawImage(app.canvas, 0, 0);
     },
     dispose() {
+      studio?.dispose();
       app.destroy(
         { removeView: true },
         { children: true, texture: true, textureSource: true, context: true },

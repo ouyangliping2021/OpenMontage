@@ -36,6 +36,8 @@ type ObjectArt = {
   layer?: Layer;
 };
 export type Setup = {
+  lighting?: import("./pixiPbr").Lighting;
+  textures?: Record<string, string>;
   shutter?: { samples: number; angle: number };
   previous?: Setup;
   transparent?: boolean;

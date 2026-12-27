@@ -22,7 +22,7 @@ make install-dev install-animation
 make test-animation
 ```
 
-`make install-animation` 用锁文件安装两个后端。`make install-revideo` 和 `make test-revideo` 仍可用。测试包括 TypeScript 检查、真实浏览器渲染、遮挡、重复采样一致性、四组自动取景预览、两个后端各七组样片导出和交付，以及带音效的透明母版。部署时保留 `revideo-composer/src`、`render.mjs`、锁文件与安装的依赖，使用相同的字体、浏览器与 FFmpeg 版本。在隔离的非特权环境中运行。计划文件只向浏览器传入数据，浏览器会拒绝网络请求。不要把本地 CLI 直接暴露为公共网络服务。
+`make install-animation` 用锁文件安装两个后端。`make install-revideo` 和 `make test-revideo` 仍可用。测试包括 TypeScript 检查、真实浏览器渲染、遮挡、重复采样一致性、四组自动取景预览、两个后端各八组样片导出和交付，以及带音效的透明母版。部署时保留 `revideo-composer/src`、`render.mjs`、`physics.mjs`、锁文件与安装的依赖，使用相同的字体、浏览器与 FFmpeg 版本。在隔离的非特权环境中运行。计划文件只向浏览器传入数据，浏览器会拒绝网络请求。不要把本地 CLI 直接暴露为公共网络服务。
 
 ## 选择后端
 
@@ -42,7 +42,7 @@ python -m examples.revideo.prepare lever grove --runtime pixijs --reference exam
 
 后文中的 `animation` 和 `animation-schema` 命令对两者通用。显式命令 `revideo` 和 `pixijs` 会检查项目后端。不要在已审看的项目里手改后端。两边共用 `artifacts/visual/timeline.json` 的格式，保留历史字段名 `revideo`。切换后端需要独立的渲染、签收与验收记录。
 
-在 PixiJS 中，省略物件的 `depth` 会使用二维图层。设置 `depth` 后，长方体、柱体和缆索使用原生三维网格。需要多个物件穿插或纵深运动时，给场景声明 `depth_range`，所有中景实体共用深度缓冲。未声明时，独立空间物件仍按设计的图层顺序合成。保留场景已设计的面光与颜色，暂不导入任意 glTF 模型。路径和文字先绘制到局部纹理，放大镜头请审看边缘或使用超采样。两个后端的抗锯齿、阴影和滤镜会有像素差异。
+在 PixiJS 中，省略物件的 `depth` 会使用二维图层。设置 `depth` 后，长方体、球体、柱体和缆索使用原生三维网格。需要多个物件穿插或纵深运动时，给场景声明 `depth_range`，所有中景实体共用深度缓冲。未声明时，独立空间物件仍按设计的图层顺序合成。保留场景已设计的面光与颜色，暂不导入任意 glTF 模型。路径和文字先绘制到局部纹理，放大镜头请审看边缘或使用超采样。两个后端的抗锯齿、阴影和滤镜会有像素差异。
 
 `stills` 返回的 `state` 指向 `artifacts/<runtime>/<批次>/state.json`。逐拍检查 `at`、`focus`、世界姿态 `world`、相机 `camera`、投影框 `subject` 和实际像素可见率 `fraction`。相机数组依次为中心 X、中心 Y、缩放、滚转、俯仰、距离、偏航、目标深度。用 `image` 和 `mask` 复核焦点遮挡，运动流畅度要看导出的连续画面。
 
@@ -96,10 +96,63 @@ transfer:
 
 - 在 `art` 为需要纵深或动态遮挡的场景设置 `depth_range: [-550, 550]`。它限制轴心深度。Z 正向指向初始观察者。实体用 `middle` 层，指定初始世界 `depth`，用带厚度的矩形或圆柱构建。平面背景和前景放在 `far` 与 `near`。镜头移动或物体交错时，实体按透视投影的面片深度遮挡。保留原平面分层的场景可省略范围。
 - `reference` 指向另一个已设计对象。发生接触时与 `relation.target` 一致。空间场景的过程与反应都要指定 `expect`。左右、上下、前后分别用 left/right、up/down、forward/back 表示相对参照物的世界轴位移。closer/farther 检查两轴心间的距离变化。turn/resize 检查主体自身的角度或尺寸变化。检查比较首尾，轨迹中间的碰撞仍需审看。
-- `depth_delta` 按动作缓动曲线改变深度。子物体继承父物体的纵深位移，脱离后保留脱离时的深度。接触检查使用两侧锚点的 XYZ，锚点在各自轴心的深度平面上。这是受约束的运动系统，没有通用刚体碰撞求解。
+- `depth_delta` 按动作缓动曲线改变深度。子物体继承父物体的纵深位移，脱离后保留脱离时的深度。接触检查使用两侧锚点的 XYZ，锚点在各自轴心的深度平面上。需由碰撞决定运动时，使用下方的刚体设置。
 - 空间场景的自动机位对过程和反应要求 `view` 或事件已有的 `emphasis`，例如 align、contact、detail。自动调度会合并过短镜头并保护接触时刻。手动机位可用 `yaw` 水平绕拍、`pitch` 俯仰，单位为度。固定镜头用 `aim_depth` 指定瞄准深度，跟拍从目标取得深度。
 - 审看 `plan.json` 和初始正视、俯视图 `space.svg`，按事件 ID 提交 `choreography_review`。此时没有编译场景。之后在 `blocking` 为每场提交空对象，例如 `apple: {}`。也可保留可选的 `marks`，不能在这里重写运动。程序对每个事件采样 17 次，将求解的世界位置、镜头与实际覆盖区间写入 `coverage.json`。用 `routes.svg` 对照轴心轨迹，用分镜与实拍渲染检查遮挡。两张空间图仅在设置了 `depth_range` 时生成。
 - 如需修改动作，重新提交对应的设计阶段。审看、分镜、运动及后续凭据会随之失效。
+
+### 刚体碰撞与 PBR
+
+用 `python -m examples.revideo.prepare impact studio --runtime pixijs` 建立四秒的骨牌样片项目。对照版可用 `python -m examples.revideo.prepare impact studio-r --runtime revideo`。两版都只给黄铜球一次冲量，五块骨牌的翻倒时间、反弹和最终姿态来自碰撞。用 `python -m pytest tests/lib/test_revideo.py -k 'impact or rigid or pixijs_pbr'` 运行包含真实导出的测试。测试使用固定审看数据，创作项目照常审看。
+
+#### 让碰撞决定动作
+
+1. 在 `art.<场景>.physics` 声明重力。每个场景只有一个物理世界。二维使用 `gravity: [0, 981]`，三维使用 `gravity: [0, 981, 0]` 并设置 `depth_range`。坐标沿用画布像素，Y 向下、Z 朝观众。默认 `pixels_per_meter: 100` 用于求解容差，速度和重力仍以像素和秒为单位。默认每秒 120 步，允许 30–480 步，默认每步 8 次求解迭代。每场最多 50 万个物件步。
+2. 给中景中的碰撞物件设置 `nodes.<物件>.body`。固定地面用 `mode: fixed`，按已有动作轨道推动其他物件的推杆用 `mode: kinematic`，受力物件用 `mode: dynamic`。动态体可设置质量、摩擦、恢复系数、初速度、角速度、重力倍率、线性与角阻尼、连续碰撞检测和旋转锁。二维 `spin` 用度/秒，三维用 XYZ 三分量。三维 `planar: true` 只允许 XY 平移与绕 Z 转动。
+3. 碰撞体默认是包围盒。可选 `shape: ball`、`capsule` 或三维 `cylinder`。复杂外形用 `colliders` 列出多个局部形状，也可用 `shape: hull` 加凸包顶点 `points`。尺寸是全长，球各轴等长，胶囊和柱体沿 Y 轴，`offset` 相对轴心，`angle` 绕 Z 轴，`weight` 用于分配质量。凹物体应拆成多个凸碰撞体。三维动态体的附属造型请放在同一节点的 `parts` 内。
+4. 在 `choreography.<场景>.<事件>.move` 给动态体设置瞬时冲量。冲量按质量乘像素/秒计，施力点偏移以世界轴相对物体轴心表示，在动作窗口开始后首个求解步施加。不要再给动态体手写位移、缩放、旋转或解析运动指令。通过 `impact_with` 将指定对象间在窗口内首次开始接触的时间绑定到事件的 `contact`，接触缺失时停止编译。可用该标记安排剪辑和已有音效。
+5. 在 `blocking` 阶段先运行锁定版本的 Rapier 2D 或 3D，再生成动态分镜。检查 `artifacts/05_layout_staging/<场景>/timing.json` 中的 `simulation.contacts`，包括初始支撑接触，和各事件的 `marks`。检查接触前后是否看得见原因和反应。两个后端在固定步之间插值，同一时间跳转、快门子帧与导出使用同一份轨道。切镜不会重置模拟。
+
+```yaml
+# 分别摘自 impact 的 art 节点和 choreography 事件
+body: {shape: ball, mass: 2.2, friction: 0.45, restitution: 0.12}
+# launch 的 move
+impulse: {vector: [520, 0, 0], offset: [0, -23, 0]}
+# strike 的 move，主体是第一块骨牌
+impact_with: ball
+```
+
+需要连接物体时，在 `physics.joints` 列出关节。每项通过 `a`、`b` 指定物件，`anchor_a`、`anchor_b` 用局部坐标。支持固定连接、铰链、滑轨、三维球铰、绳索和弹簧。滑轨和三维铰链需要局部 `axis`。滑轨限位用像素，铰链限位用度。绳索和弹簧需要 `length`，弹簧还需 `stiffness` 和 `damping`。连接两端默认互不碰撞，可以设置 `collide: true`。
+
+```yaml
+physics:
+  gravity: [0, 981]
+  joints:
+    - {kind: revolute, a: support, b: arm, anchor_a: [0, 0], anchor_b: [0, -80], limits: [-45, 45]}
+```
+
+#### 给空间实体布光
+
+在 `direction.treatments.<场景>.style` 声明材质和灯光。只有使用 `pbr` 的空间实体会启用物理着色。球体用 `kind: sphere`，以宽、高和 `thickness` 控制三轴直径。PixiJS 使用原生 Material3D，返回 `shading: pbr`。Revideo 保留几何、运动和色板，按面明暗绘制，返回 `shading: vector_fallback`。应在 PixiJS 的实际关键帧和连续片段中检查反射、亮部与阴影。
+
+```yaml
+materials:
+  brass:
+    fill: "#FFB344"
+    pbr: {metallic: 0.92, roughness: 0.18, clearcoat: 0.25}
+lighting:
+  environment: studio
+  environment_strength: 0.68
+  tone_mapping: aces
+  exposure: 1
+  lights:
+    - {kind: directional, position: [-350, -820, 540], target: [440, 360, 0], intensity: 2.5, shadows: true}
+```
+
+- 灯光固定在世界坐标中，可用平行光、点光和聚光灯，平行光和聚光灯支持投影。用材质的 `cast_shadow` 和 `receive_shadow` 控制物体投影和接收。跨物体投影需要同一个 `depth_range`。环境可选内置摄影棚、`none` 或项目中 2:1 的 Radiance RGBE 全景 `assets/*.hdr`，上限 4096×2048。
+- 基础色乘 `base_color_map`。金属度和粗糙度乘 `metallic_roughness_map` 的 B 和 G，遮蔽使用 `occlusion_map` 的 R。法线使用绿色向上的 `normal_map`。支持自发光颜色和贴图、镜面反射强度、折射率、清漆、透射与厚度、绒面、虹彩及各向异性。实际可见效果依赖灯光、视角和物体背后的场景。
+- 贴图使用项目 `assets/` 下已批准的 PNG、JPEG 或 WebP 静帧，每张最多 4096×4096。单场贴图及 HDR 合计不超过 48 MiB、33,554,432 像素。文件绑定到项目指纹，替换后需要重新编译和审看。均使用本地资源。
+
 
 ### 核对版本
 
@@ -389,7 +442,7 @@ YAML
 
 Python 在镜头开始前传入动作轨道、约束顺序、边界条件、局部网格和镜头参数。Revideo 的 `tween` 推进绝对时间信号。每个采样时刻依次计算世界姿态与约束链、相机取景、投影和可见面。二维物件使用 Scene2D、Node、Path、Rect、Circle 和 Txt。空间实体使用自定义节点绘制投影面片。静帧跳转和连续播放共用同一套求解逻辑。
 
-Python 在镜头首尾、关键帧和验收采样点提供独立参考值，核对世界姿态、相机参数和屏幕投影。被核对的分量绝对误差达到 `0.0001` 时停止渲染。Revideo 用信号时钟推进，PixiJS 直接按绝对帧时间采样并手动渲染。可见性和编码检查另行比较合成、遮罩与解码画面。系统支持运动学约束、程序化动作与有限空间几何，尚未实现复杂刚体堆叠、逐像素光学景深或自动审美判断。
+Python 在镜头首尾、关键帧和验收采样点提供独立参考值，核对世界姿态、相机参数和屏幕投影。被核对的分量绝对误差达到 `0.0001` 时停止渲染。Revideo 用信号时钟推进，PixiJS 直接按绝对帧时间采样并手动渲染。可见性和编码检查另行比较合成、遮罩与解码画面。刚体模拟与物理着色仍需通过画面审看。当前没有逐像素光学景深或自动审美判断。
 
 ## 先看动作节奏，再做正式渲染
 

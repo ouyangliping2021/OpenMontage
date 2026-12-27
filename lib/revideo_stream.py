@@ -14,6 +14,7 @@ from lib.execution_limits import _event, _journal
 from lib.file_digest import fingerprint
 from lib.production_plan import digest
 from lib.revideo_camera import _faces
+from lib.pbr import face_attributes, Lighting
 from lib.revideo_scene import reference_frame
 
 BUDGET = 512 * 1024**2
@@ -26,11 +27,15 @@ def _mesh(node):
     if node.get("cable"):
         part = node["parts"][0]
         return [dict(vertices=[], light=1, fill=part["fill"], alpha=part["opacity"])]
-    return [
-        dict(vertices=vertices, light=round(light, 3), fill=part["fill"], alpha=part["opacity"])
-        for part in node["parts"]
-        for vertices, light in _faces(part, lambda x, y, z: (x, y, z))
-    ]
+    mesh = []
+    for part in node["parts"]:
+        faces = list(_faces(part, lambda x, y, z: (x, y, z)))
+        for index, (vertices, light) in enumerate(faces):
+            face = dict(vertices=vertices, light=round(light, 3), fill=part["fill"], alpha=part["opacity"])
+            if surface := part.get("pbr"):
+                face.update(pbr=surface, **face_attributes(part, index, vertices, len(faces) - 2))
+            mesh.append(face)
+    return mesh
 
 
 def native_tracks(rig):
@@ -138,6 +143,9 @@ def _setup(scene, shot, frames, fps, still):
         ),
     )
 
+    if any(face.get("pbr") for track in native.values() for face in track["mesh"]):
+        setup["lighting"] = style.get("lighting") or Lighting().model_dump()
+        setup["textures"] = rig.get("textures", {})
     return setup
 
 

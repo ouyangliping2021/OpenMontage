@@ -1,5 +1,6 @@
 """Event coverage and perspective projection. World Y is down, Z toward the audience."""
 
+from functools import cache
 import itertools
 import math
 from typing import Literal
@@ -8,6 +9,7 @@ from pydantic import Field
 
 from lib.production_plan import Contract, Name
 from lib.visual_actions import point
+from lib.rigid_body import changes_motion, rotate3
 
 Emphasis = Literal["establish", "approach", "align", "contact", "absorb", "settle", "detail", "follow"]
 
@@ -402,9 +404,42 @@ def _local(state, project, depth, size):
 
     def local(x, y, z=0):
         dx, dy = x * state["sx"] / size[0], y * state["sy"] / size[1]
-        return project(state["x"] + dx * c - dy * s, state["y"] + dx * s + dy * c, depth + z * state["scale"])
+        if q := state.get("rotation"):
+            rx, ry, rz = rotate3(q, dx, dy, z * state["scale"])
+            return project(state["x"] + rx, state["y"] + ry, depth + rz)
+        return project(
+            state["x"] + dx * c - dy * s, state["y"] + dx * s + dy * c, depth + z * state["scale"]
+        )
 
     return local
+
+
+@cache
+def sphere_faces():
+    return tuple(_sphere_bands())
+
+
+def _sphere_bands():
+    # Latitude bands with shared poles and distinct UVs at the longitude seam.
+    columns, rows = 16, 10
+    for j in range(rows):
+        for i in range(columns):
+            a, b = i / columns, (i + 1) / columns
+            c, d = j / rows, (j + 1) / rows
+            if j == 0:
+                yield [((a + b) / 2, c), (b, d), (a, d)]
+            elif j == rows - 1:
+                yield [(a, c), (b, c), ((a + b) / 2, d)]
+            else:
+                yield [(a, c), (b, c), (b, d), (a, d)]
+
+
+def sphere_point(u, v):
+    return (
+        math.sin(u * math.tau) * math.sin(v * math.pi),
+        -math.cos(v * math.pi),
+        math.cos(u * math.tau) * math.sin(v * math.pi),
+    )
 
 
 def _faces(part, local):
@@ -418,11 +453,19 @@ def _faces(part, local):
     def vertex(dx, dy, dz):
         return local(x + dx * c - dy * s, y + dx * s + dy * c, z + dz)
 
+    if part["kind"] == "sphere":
+        for uv in sphere_faces():
+            normals = [sphere_point(*p) for p in uv]
+            light = sum(0.8 + 0.16 * n[0] - 0.3 * n[1] + 0.2 * n[2] for n in normals) / len(normals)
+            yield [vertex(dx * w / 2, dy * h / 2, dz * thickness / 2) for dx, dy, dz in normals], light
+        return
     if part["kind"] == "cylinder":
         ring = [(math.sin(i * math.pi / 10), math.cos(i * math.pi / 10)) for i in range(20)]
     else:
         ring = [(-1, 1), (1, 1), (1, -1), (-1, -1)]
-    top = [vertex(dx * w * part["taper"] / 2, -h / 2, dz * thickness * part["taper"] / 2) for dx, dz in ring]
+    top = [
+        vertex(dx * w * part["taper"] / 2, -h / 2, dz * thickness * part["taper"] / 2) for dx, dz in ring
+    ]
     bottom = [vertex(dx * w / 2, h / 2, dz * thickness / 2) for dx, dz in ring]
     yield top[::-1], 1.18
     yield bottom, 0.56
@@ -528,7 +571,9 @@ def bind_catches(scene, world_at):
         if any(
             s["to"] > at
             and (
-                s["intent"] or any(rig["moves"][s["id"]]["delta"]) or rig["moves"][s["id"]].get("depth_delta")
+                s["intent"]
+                or any(rig["moves"][s["id"]]["delta"])
+                or rig["moves"][s["id"]].get("depth_delta")
             )
             for s in rig["channels"][name]
         ):
@@ -619,7 +664,9 @@ def validate_coverage(scene):
         )
         < 2
     ):
-        raise ValueError("Long single view. Stage a distinct cause and reaction shot or omit shots for Auto.")
+        raise ValueError(
+            "Long single view. Stage a distinct cause and reaction shot or omit shots for Auto."
+        )
     if all(all(p["kind"] == "text" for p in nodes[a["subject"]]["parts"]) for a in scene["actions"]):
         raise ValueError("Moving labels cannot carry the primary action")
     steps = [s for s in scene["events"]["steps"] if s["phase"] in ("process", "reaction")]
@@ -628,6 +675,10 @@ def validate_coverage(scene):
     def slide(s):
         move = moves[s["id"]]
         node = nodes[s["subject"]]
+        if track := node.get("baked"):
+            beats = scene["board"]["beats"]
+            if changes_motion(track, beats[s["start"]]["at"], beats[s["end"]]["at"]):
+                return False
         return (
             not s["intent"]
             and not node["parent"]

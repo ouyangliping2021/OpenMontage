@@ -5,6 +5,7 @@ import re
 from itertools import pairwise
 
 from lib.revideo_camera import _contacts
+from lib.rigid_body import turn
 
 
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
@@ -112,7 +113,19 @@ def plan_motion(scene, world_at):
             length = s["to"] - s["from"]
             start, stop = [s["from"] + t * length for t in (move.get("window") or [0, 1])]
             marks = dict(start=start, end=stop)
-            if (name, s["end"]) in contacts:
+            if target := move.get("impact_with"):
+                pair = sorted([name, target])
+                impacts = [
+                    hit["at"]
+                    for hit in rig.get("simulation", {}).get("contacts", [])
+                    if hit["bodies"] == pair and start <= hit["at"] <= stop
+                ]
+                if not impacts:
+                    raise ValueError(
+                        f"{s['id']}: no simulated contact between {name} and {target} in the event window"
+                    )
+                marks["contact"] = impacts[0]
+            elif (name, s["end"]) in contacts:
                 marks["contact"] = s["to"]
             if s["intent"] == "separate":
                 marks["release"] = s["from"]
@@ -138,14 +151,20 @@ def plan_motion(scene, world_at):
                 phase=s["phase"],
                 marks=marks,
                 holds_seconds=[start - s["from"], s["to"] - stop],
-                rotation_deg=[round(b["angle"] - a["angle"], 3) for a, b in pairwise(poses)],
+                rotation_deg=[
+                    round(turn(a, b) if a.get("rotation") else b["angle"] - a["angle"], 3)
+                    for a, b in pairwise(poses)
+                ],
                 spacing_px=[round(x, 3) for x in distances],
                 fastest_interval=[times[fastest], times[fastest + 1]],
                 peak_speed_px_s=round(distances[fastest] * 16 / (stop - start), 3),
             )
     for sound in scene["events"].get("sounds", []):
         cue_time(result, sound)
-    return dict(events=result, suspensions=moments, cuts=[])
+    timing = dict(events=result, suspensions=moments, cuts=[])
+    if "simulation" in rig:
+        timing["simulation"] = rig["simulation"]
+    return timing
 
 
 def cue_time(events, cue):

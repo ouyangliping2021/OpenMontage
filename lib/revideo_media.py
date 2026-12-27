@@ -6,6 +6,7 @@ from array import array
 from pathlib import Path
 
 from lib.artwork import _local
+from lib.pbr import textures, load_maps
 from lib.file_digest import fingerprint
 from lib.material_inventory import check_media_inputs
 from lib.revideo_direction import cue_time
@@ -16,6 +17,7 @@ AUDIO = {".wav", ".mp3", ".flac", ".m4a", ".aac", ".ogg"}
 def media_files(project, plan, scene):
     rig = scene["revideo"]
     assets = {s["asset"]: AUDIO for s in scene["events"].get("sounds", [])}
+    assets.update(textures(rig))
     for node in rig["nodes"].values():
         if reactive := node.get("reactive"):
             assets[reactive["asset"]] = AUDIO
@@ -105,6 +107,8 @@ def resolve(project, plan, scenes):
         rig = scene["revideo"]
         if media_files(project, plan, scene) != scene.get("media", {}):
             raise ValueError("Changed animation assets. Rebuild blocking and review again")
+        if maps := load_maps(project, rig):
+            rig["textures"] = maps
         if lut := rig["style"].get("lut"):
             rig["lut"] = read_cube(_local(project, lut))
         for node in rig["nodes"].values():

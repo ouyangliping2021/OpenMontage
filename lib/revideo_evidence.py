@@ -39,6 +39,9 @@ def inspection_plan(scenes, fps):
                 ):
                     start, end = (event["marks"][edge] for edge in ("start", "end"))
                     marks.extend([start, (start + end) / 2, end])
+            for hit in timing.get("simulation", {}).get("contacts", []):
+                if name in hit["bodies"] and times[0] <= hit["at"] <= times[-1]:
+                    marks.extend(hit["at"] + delta / fps for delta in (-1, 0, 1))
             for mark in marks:
                 if times[0] <= mark <= times[-1]:
                     indices.append(max(indices[0], min(indices[-1], round(mark * fps))))
@@ -72,7 +75,7 @@ def _decoded(folder, indices, fps, count):
     )
     pts = sorted(float(p["pts_time"]) for p in info["packets"])
     if len(pts) != count or any(abs(t - i / fps) > 1e-4 for i, t in enumerate(pts)):
-        raise ValueError("Missing or mistimed Revideo frames")
+        raise ValueError("Missing or mistimed animation frames")
     w, h = (info["streams"][0][k] for k in ("width", "height"))
     # Decode once. The filter file keeps long shot lists out of argv.
     select = folder / "select.txt"
@@ -104,7 +107,7 @@ def _decoded(folder, indices, fps, count):
                     raise ValueError(f"Missing decoded frame {n}")
                 yield n, Image.frombytes("RGB", (w, h), data)
             if proc.stdout.read(1) or proc.wait(timeout=60):
-                raise ValueError("Cannot verify Revideo frames")
+                raise ValueError("Cannot verify animation frames")
         finally:
             if proc.poll() is None:
                 proc.kill()
@@ -114,7 +117,7 @@ def _compare(source, decoded, poses, frame):
     reference = source.convert("RGB").resize(decoded.size, Image.Resampling.LANCZOS)
     diff = ImageChops.difference(reference, decoded)
     if sum(ImageStat.Stat(diff).mean) / 3 > 18:
-        raise ValueError(f"Revideo composite mismatch at frame {frame}")
+        raise ValueError(f"Animation composite mismatch at frame {frame}")
     for name, pose in poses.items():
         x, y, w, h = pose["box"]
         # Conservative window around the pivot also covers rotated slim parts.
@@ -129,7 +132,7 @@ def _compare(source, decoded, poses, frame):
             min(bound, math.ceil(c + r)) for c, r, bound in axes
         )
         if box[0] < box[2] and box[1] < box[3] and sum(ImageStat.Stat(diff.crop(box)).mean) / 3 > 30:
-            raise ValueError(f"Revideo subject mismatch for {name} at frame {frame}")
+            raise ValueError(f"Animation subject mismatch for {name} at frame {frame}")
 
 
 def verify_export(folder, fps, count, probes, actions, visible):

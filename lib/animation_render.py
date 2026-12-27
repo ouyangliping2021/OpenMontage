@@ -36,7 +36,7 @@ def installed(runtime):
 def runtime_id(runtime="revideo"):
     if runtime not in BACKEND_PACKAGES:
         raise ValueError(f"Unknown animation backend {runtime}")
-    paths = [ENGINE / "package-lock.json", ENGINE / "render.mjs"]
+    paths = [ENGINE / "package-lock.json", ENGINE / "render.mjs", ENGINE / "physics.mjs"]
     for path in sorted((ENGINE / "src").rglob("*.ts")):
         if runtime == "revideo" and path.stem.startswith("pixi"):
             continue
@@ -54,6 +54,8 @@ def runtime_id(runtime="revideo"):
             "revideo_camera.py",
             "revideo_space.py",
             "revideo_dynamics.py",
+            "rigid_body.py",
+            "pbr.py",
             "animation_render.py",
             "revideo_evidence.py",
             "revideo_stream.py",
@@ -288,6 +290,13 @@ def render(project, mode, fps, profile="h264", supersample=1):
             supersample=supersample,
         )
         report.update(runtime=plan.runtime, sound_cues=cues, profile=profile, supersample=supersample)
+        if any(
+            part.get("pbr")
+            for scene in scenes
+            for node in scene["revideo"]["nodes"].values()
+            for part in node["parts"]
+        ):
+            report["shading"] = "pbr" if plan.runtime == "pixijs" else "vector_fallback"
         if mode == "stills":
             rel = f"artifacts/{plan.runtime}/{ident}"
             output = _local(project, rel)

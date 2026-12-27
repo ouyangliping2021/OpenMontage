@@ -14,6 +14,8 @@ python -m examples.revideo.prepare lever orchard --reference examples/revideo/wa
 python -m lib.production status orchard --brief
 ```
 
+用 `python -m examples.revideo.prepare impact studio --runtime pixijs` 创建黄铜球撞击骨牌的项目，查看[刚体碰撞和 PBR 布光](docs/revideo.md#刚体碰撞与-pbr)。
+
 默认使用 Revideo。要用 PixiJS 和官方 `@pixi/3d` 制作三维分拣站，执行 `python -m examples.revideo.prepare transfer conveyor --runtime pixijs`。上面的参考片命令也可以加 `--runtime pixijs`，请使用新的项目名。两个后端共用[前期设计、审看和导出流程](docs/revideo.md)。
 
 [示例成片](examples/revideo/lever-reference.mp4)从水循环视频提取主色，用于重新绘制果园远山和植被。小鸟移动后，横梁才转动，梨随之升起。命令会停在导演审看处。新 Revideo 项目依次审看导演方案、[对象原画](docs/revideo-preproduction/art.svg)和[分镜](docs/revideo-preproduction/storyboard.svg)，通过后才能渲染关键帧。按 [Revideo 制作指南](docs/revideo.md) 继续审看、生成动态预览和导出 MP4。省略 `--reference` 可使用原配色。

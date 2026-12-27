@@ -7,7 +7,7 @@ from math import dist
 
 import pytest
 
-from examples.revideo.studies import apple, backend_inputs, descent, lever, shot, transfer, water
+from examples.revideo.studies import apple, backend_inputs, descent, impact, lever, shot, transfer, water
 from examples.revideo.studies import capture as capture_study
 from lib.checkpoint import init_project, write_checkpoint
 from lib.export_probe import probe_output
@@ -280,6 +280,7 @@ def test_auto_flat_preview(tmp_path, factory):
         (descent, None),
         (capture_study, None),
         (transfer, None),
+        (impact, None),
         (lever, ENGINE.parent / "examples/revideo/water.mp4"),
     ],
 )
@@ -297,6 +298,9 @@ def test_export(tmp_path, factory, reference, runtime):
     master = factory != lever
     output = run_stage(p, "master" if master else "preview", fps=20)
     assert output["next"] == "ready"
+    if factory == impact:
+        expected = "pbr" if runtime == "pixijs" else "vector_fallback"
+        assert stills["shading"] == output["shading"] == expected
     advance(
         p, "ready", {study.name: "Fixture assertion: decoded action landmarks match at beats and midpoints."}
     )
@@ -1186,3 +1190,226 @@ def test_timing_marks_follow_retuned_suspension(recovery):
     assert peak < recovery["timing"]["suspensions"]["load"]["peak"]
     assert timing["cuts"][0]["selected"] == pytest.approx(peak - 0.35)
     assert timing["events"]["flex"]["coverage"][-1]["framing"] == "medium"
+
+
+requires_solver = pytest.mark.skipif(
+    not (ENGINE / "node_modules/@dimforge/rapier3d-compat").is_dir(), reason="Run make install-animation"
+)
+
+
+@requires_solver
+def test_rigid_impact_is_repeatable_and_cues_follow_the_contact_pair():
+    from lib.revideo_direction import cue_time
+    from lib.rigid_body import turn
+
+    scene = build(impact())
+    rig = scene["revideo"]
+    assert rig["simulation"]["dimension"] == 3
+    assert rig["simulation"]["steps"] == 480
+    events = scene["timing"]["events"]
+    t = cue_time(events, dict(event="strike", edge="contact", offset=0))
+    assert 0.8 < t < 0.9
+    assert t < events["relay"]["marks"]["contact"] < events["finish"]["marks"]["contact"]
+    assert turn(world_at(scene, 1)["tile5"], world_at(scene, 3.75)["tile5"]) > 85
+    before = world_at(scene, t - 0.15)["tile1"]
+    assert abs(before["angle"]) < 0.1
+    # Seek in reverse and evaluate between integration steps on a fresh bake.
+    repeat = build(impact())
+    assert rig["simulation"] == repeat["revideo"]["simulation"]
+    for at in (3.2, t, 0.155, 1.625):
+        assert world_at(scene, at) == world_at(repeat, at)
+    altered = impact()
+    altered.motion["moves"]["strike"]["impact_with"] = "tile5"
+    with pytest.raises(ValueError, match="no simulated contact"):
+        build(altered)
+
+
+@requires_solver
+def test_rigid_2d_compound_body_and_kinematic_driver():
+    from lib.revideo_scene import Rig, Movement
+    from lib.rigid_body import Physics, bake, sample_body, changes_motion
+
+    def actor(**params):
+        return dict(
+            Rig.model_validate(dict(parts=[dict(kind="rect", material="paper")], body=params)).model_dump(),
+            size=[20, 20],
+        )
+
+    nodes = dict(
+        push=actor(mode="kinematic"),
+        puck=actor(
+            mass=2,
+            lock_rotation=True,
+            colliders=[
+                dict(shape="ball", size=[12, 12], offset=[-4, 0]),
+                dict(shape="hull", points=[[-4, -6], [10, 0], [-4, 6]], weight=2),
+            ],
+        ),
+        ball=actor(shape="ball", restitution=1),
+        floor=actor(mode="fixed", restitution=1, colliders=[dict(size=[400, 10])]),
+    )
+    rig = dict(
+        physics=Physics(gravity=[0, 200]).model_dump(),
+        nodes=nodes,
+        order=list(nodes),
+        channels={n: [] for n in nodes},
+        moves={},
+    )
+    scene = {"scene": dict(start_seconds=2, end_seconds=4), "revideo": rig}
+
+    def world(scene, t):
+        return {
+            k: dict(x=x, y=y, depth=0, angle=0)
+            for k, (x, y) in dict(
+                push=(min(60, (t - 2) * 100), 85), puck=(45, 85), ball=(140, 15), floor=(80, 100)
+            ).items()
+        }
+
+    bake(scene, world)
+    contacts = rig["simulation"]["contacts"]
+    assert any(c["bodies"] == ["puck", "push"] for c in contacts)
+    assert any(c["bodies"] == ["ball", "floor"] and 2.8 < c["at"] < 2.9 for c in contacts)
+    state = {}
+    sample_body(state, nodes["puck"]["baked"], 2.65)
+    assert state["x"] > 75 and state["angle"] == 0 and "rotation" not in state
+    sample_body(state, nodes["ball"]["baked"], 3.5)
+    assert state["y"] < 40
+    assert changes_motion(nodes["ball"]["baked"], 2, 3)
+    assert not changes_motion(dict(start=0, hz=30, values=[[i, 1, 0, 0] for i in range(31)]), 0, 1)
+    rig["channels"]["ball"] = [dict(id="jump", intent=None)]
+    rig["moves"]["jump"] = Movement(delta=[5, 0]).model_dump()
+    with pytest.raises(ValueError, match="conflicts with authored"):
+        bake(scene, world)
+
+
+def test_rigid_invalid_inputs_and_pbr_limits():
+    from lib.pbr import Light, Surface
+    from lib.rigid_body import rotate3
+
+    assert rotate3([0.5**0.5, 0, 0, 0.5**0.5], 0, 5, 0) == pytest.approx((0, 0, 5))
+    with pytest.raises(ValueError):
+        Light(position=[0, 0, 0])
+    with pytest.raises(ValueError):
+        Surface(roughness=1.5)
+    with pytest.raises(ValueError):
+        Surface(normal_map="https://example.com/unsafe.png")
+    s = impact()
+    s.motion["nodes"]["tile2"]["body"].update(velocity=[5, 0])
+    with pytest.raises(ValueError, match="vector velocity"):
+        build(s)
+    s = impact()
+    s.motion["moves"]["launch"]["impulse"]["vector"] = [20, 0]
+    with pytest.raises(ValueError, match="impulse dimension"):
+        build(s)
+
+
+@requires_browser
+def test_pixijs_pbr_local_texture_and_hdr_change_actual_pixels(tmp_path):
+    from PIL import Image, ImageChops
+    from lib.animation_render import _paint
+    from lib.revideo_media import media_files, resolve
+
+    s = transfer()
+    plan = Plan.model_validate(backend_inputs(s, "pixijs")["plan"])
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    env = assets / "light.hdr"
+    env.write_bytes(b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 2 +X 4\n" + bytes([180, 180, 180, 128]) * 8)
+    image = assets / "albedo.png"
+    s.motion["style"]["lighting"] = dict(
+        environment="assets/light.hdr",
+        lights=[
+            dict(position=[-150, -400, 500], target=[480, 270, 0], shadows=True),
+            dict(kind="spot", position=[500, -80, 300], target=[200, 220, -360], intensity=40000),
+        ],
+    )
+    s.motion["style"]["materials"]["coral"] = dict(
+        fill="#FFFFFF",
+        pbr=dict(base_color_map="assets/albedo.png", metallic=0.2, roughness=0.45, clearcoat=0.4),
+    )
+    scene = build(s)
+    scene["board"]["beats"] = scene["board"]["beats"][:1]
+    frames = []
+    for i, color in enumerate(["#FF1010", "#1010FF"]):
+        Image.new("RGB", (8, 8), color).save(image)
+        if i:
+            with pytest.raises(ValueError, match="Changed animation assets"):
+                resolve(tmp_path, plan, [scene])
+        scene["media"] = media_files(tmp_path, plan, scene)
+        assert set(scene["media"]) == {"assets/light.hdr", "assets/albedo.png"}
+        resolve(tmp_path, plan, [scene])
+        folder = tmp_path / str(i)
+        folder.mkdir()
+        _paint(folder, [scene], 24, "stills", None, runtime="pixijs")
+        frames.append(Image.open(folder / "0.png").convert("RGB"))
+    diff = ImageChops.difference(*frames)
+    assert sum(diff.getchannel("R").histogram()[30:]) > 1000
+    assert sum(diff.getchannel("B").histogram()[30:]) > 1000
+
+
+@requires_solver
+@pytest.mark.parametrize("dim", [2, 3])
+def test_rigid_joints_hold_in_local_space(dim):
+    from lib.revideo_scene import Rig
+    from lib.rigid_body import Physics, bake, sample_body
+
+    def actor(**params):
+        node = Rig.model_validate(
+            dict(
+                parts=[dict(kind="rect", material="iron", thickness=10)],
+                depth=0 if dim == 3 else None,
+                body=params,
+            )
+        )
+        return dict(node.model_dump(), size=[10, 10])
+
+    def vector(x, y):
+        return [x, y, 0][:dim]
+
+    nodes = {}
+    initial = {}
+    joints = []
+    kinds = ["revolute", "fixed", "prismatic", "spring", "rope"]
+    if dim == 3:
+        kinds.append("spherical")
+    for i, kind in enumerate(kinds):
+        fixed = "support" + str(i)
+        nodes[fixed] = actor(mode="fixed")
+        nodes[kind] = actor(velocity=vector(85, 0))
+        initial[fixed] = dict(x=200 * i, y=0, depth=0, angle=0)
+        initial[kind] = dict(x=200 * i, y=50, depth=0, angle=0)
+        spec = dict(kind=kind, a=fixed, b=kind, anchor_a=vector(0, 0), anchor_b=vector(0, -50))
+        if kind == "revolute":
+            spec.update(limits=[-20, 20])
+            if dim == 3:
+                spec.update(axis=[0, 0, 1])
+        if kind == "prismatic":
+            spec.update(axis=vector(1, 0), limits=[-10, 10])
+        if kind in ("spring", "rope"):
+            spec.update(length=50, anchor_b=vector(0, 0))
+        if kind == "spring":
+            spec.update(stiffness=50, damping=4)
+        joints.append(spec)
+    rig = dict(
+        nodes=nodes,
+        order=list(nodes),
+        moves={},
+        channels={k: [] for k in nodes},
+        depth_range=[-100, 100],
+        physics=Physics(gravity=vector(0, 200), joints=joints).model_dump(),
+    )
+    bake(dict(scene=dict(start_seconds=0, end_seconds=1), revideo=rig), lambda scene, t: initial)
+    for i, kind in enumerate(kinds):
+        pose = {}
+        sample_body(pose, nodes[kind]["baked"], 0.45)
+        x, y = pose["x"] - 200 * i, pose["y"]
+        if kind == "fixed":
+            assert (x, y) == pytest.approx((0, 50), abs=0.1)
+        elif kind == "prismatic":
+            assert 0 < x < 10.2 and y == pytest.approx(50, abs=0.1)
+        elif kind == "spring":
+            assert 50 < dist((0, 0), (x, y)) < 70
+        else:
+            assert dist((0, 0), (x, y)) == pytest.approx(50, abs=0.3)
+            if kind == "revolute":
+                assert 1 < abs(pose["angle"]) < 20.2
