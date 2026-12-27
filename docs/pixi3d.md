@@ -122,6 +122,8 @@ gpu_particles:
 
 ## 验收示例
 
+[观看《黑色素瘤的联合免疫治疗》成片](../examples/revideo/melanoma.mp4)（71 秒，中文旁白与字幕，含 8 个章节）
+
 [黑色素瘤联合治疗机制示意](../examples/revideo/melanoma.py)用程序生成九个原始 GLB 模型。运行前按主文档安装 Python、Node、Chromium 与 FFmpeg。中文合成需要 libass 和 Noto Sans CJK SC。
 
 ```bash
