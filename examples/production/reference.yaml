@@ -6,7 +6,7 @@ audience: Curious young readers
 core_strength: The beam stays still until the bird moves far enough.
 success_test: Viewers can explain what lifted the pear with the sound off.
 method: code_with_assets
-runtime: revideo
+runtime: pixijs
 resolution: 960x540
 duration_seconds: 6
 research: none
@@ -24,5 +24,5 @@ steps:
   - name: compose
     goal: Apply the reference palette to a new landscape and animate the cause and reaction.
     skills: [code, compose]
-    tools: [revideo_compose]
+    tools: [pixijs_compose]
     inputs: [video_analysis_brief]

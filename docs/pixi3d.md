@@ -1,6 +1,6 @@
 # 用 PixiJS 3D 制作可重复采样的镜头
 
-选择 `runtime: pixijs` 和 `pixijs_compose`。运行环境为 PixiJS 8、官方 `@pixi/3d` 和 WebGL 2。Auto 的阶段顺序、事件标记、相机、模拟、审看和交付命令见[动画制作流程](revideo.md)。下列原生三维控制只在 PixiJS 启用。Revideo 可继续使用原有的实体和色板回退。
+选择 `runtime: pixijs` 和 `pixijs_compose`。运行环境为 PixiJS 8、官方 `@pixi/3d` 和 WebGL 2。[PixiJS Direct](direct.md) 将以下字段合并在每场的 design.json 中。
 
 ## 先看资产，再编排动作
 
@@ -13,16 +13,16 @@ python -m lib.production pixijs-schema choreography
 python -m lib.production pixijs-schema layout
 ```
 
-检查 `scenes`、`nodes`、`children`、`bones`、`clips`。用 `meshes[节点序号]` 查网格索引，再查 `morphs[网格索引]` 得到权重个数。引用的部件名需要唯一。无名节点和动作分别使用 `node_序号` 和 `anim_序号`。在 `art` 和 `blocking` 后，模型清单分别位于 `artifacts/04_art_design/<场景>/models.json` 和 `artifacts/05_layout_staging/<场景>/models.json`，包含内容哈希。浏览器在渲染时读取已校验的数据，禁止网络请求。
+检查 `scenes`、`nodes`、`children`、`bones`、`clips`。用 `meshes[节点序号]` 查网格索引，再查 `morphs[网格索引]` 得到权重个数。引用的部件名需要唯一。无名节点和动作分别使用 `node_序号` 和 `anim_序号`。编译后在 `artifacts/scenes/<场景>/timing.json` 查看模型清单，在 `render.json` 查看内容哈希。浏览器在渲染时读取已校验的数据，禁止网络请求。
 
 - 支持 GLB、glTF、相对路径的 BIN、PNG、JPEG、WebP 及嵌入缓冲区。外部文件与模型一起纳入项目授权、指纹和复审。导出时先解压 Draco、Meshopt、KTX2。额外的 glTF 扩展以当前 PixiJS 加载器支持为限。
 - 单场景模型文件及外部依赖合计上限 96 MiB，静态贴图单边至多 4096 像素，合计 32 MP。优先在导出工具中统一轴向、枢轴、节点名和单位。
 - 以 `depth_range` 建立共享的三维空间。工程采用世界像素和向下的 Y 轴。导入模型、节点姿态、挂点偏移保留 glTF 局部坐标，Y 向上，旋转以度计。`units` 将一个模型单位换成世界像素。`offset` 设定模型原点相对物件中心的像素偏移。
 - 每个模型保留 `parts` 轮廓，供二维原画、动态分镜、相机规划、刚体碰撞体和粗略遮挡检查参考。尺寸应覆盖主要动作范围。最终关键帧、遮罩及输出由真实网格渲染。细杆、皮肤、透明边缘与绑定道具需要复核实际像素。关键帧的 `visibleBounds` 为对比度遮罩的像素范围，`native3d` 记录模型或挂接物的实际原点、投影和对焦距离。
 
-## 按阶段填写
+## 场景字段
 
-以下 YAML 是分阶段字段片段。物件名、动画名和事件名要对应自己的资产和已声明事件。
+以下 YAML 展示模型、材质与镜头参数。物件名、动画名和事件名要对应自己的资产和已声明事件。
 
 ### 视觉导演
 
@@ -122,20 +122,20 @@ gpu_particles:
 
 ## 验收示例
 
-[观看《黑色素瘤的联合免疫治疗》成片](../examples/revideo/melanoma.mp4)（71 秒，中文旁白与字幕，含 8 个章节）
+[观看《黑色素瘤的联合免疫治疗》成片](../examples/pixijs/melanoma.mp4)（71 秒，中文旁白与字幕，含 8 个章节）
 
-[黑色素瘤联合治疗机制示意](../examples/revideo/melanoma.py)用程序生成九个原始 GLB 模型。运行前按主文档安装 Python、Node、Chromium 与 FFmpeg。中文合成需要 libass 和 Noto Sans CJK SC。
+[黑色素瘤联合治疗机制示意](../examples/pixijs/melanoma.py)用程序生成九个原始 GLB 模型。运行前按主文档安装 Python、Node、Chromium 与 FFmpeg。中文合成需要 libass 和 Noto Sans CJK SC。
 
 ```bash
-python -m examples.revideo.melanoma ./study assets
-python -m examples.revideo.melanoma ./study design
-python -m examples.revideo.melanoma ./study stills --reuse-design
-python -m examples.revideo.melanoma ./study master --reuse-design
-python -m examples.revideo.melanoma_finish ./study ./melanoma.mp4
+python -m examples.pixijs.melanoma ./study assets
+python -m examples.pixijs.melanoma ./study design
+python -m examples.pixijs.melanoma ./study stills --reuse-design
+python -m examples.pixijs.melanoma ./study master --reuse-design
+python -m examples.pixijs.melanoma_finish ./study ./melanoma.mp4
 ```
 
 如需离线合成普通话旁白，可安装可选依赖 `sherpa-onnx`，并在最后一步追加 `--voice /path/to/vits-zh-hf-fanchen-C`。这会用本地语音模型生成并覆盖八个 WAV 文件。
 
-默认最后一步读取 `study/0.wav` 至 `study/7.wav` 八段旁白。可用随片工程包中的录音，也可以按 [CUES](../examples/revideo/melanoma_finish.py) 重新录制。每章 `master` 目录保留镜头、时间轴、模型清单、编码后抽检和无字幕片段。修改 `study/6/design.json` 后，可用 `master 6 --reuse-design` 单独重渲第七章。省略 `--reuse-design` 会从脚本重新生成分镜并覆盖该章设计。例片使用公共编译器、WebGL 后端和编码证据检查，以独立脚本完成配音和字幕。正式 Auto 项目仍需完成各阶段审看。
+默认最后一步读取 `study/0.wav` 至 `study/7.wav` 八段旁白。可用随片工程包中的录音，也可以按 [CUES](../examples/pixijs/melanoma_finish.py) 重新录制。每章 `master` 目录保留镜头、时间轴、模型清单、编码后抽检和无字幕片段。修改 `study/6/design.json` 后，可用 `master 6 --reuse-design` 单独重渲第七章。省略 `--reuse-design` 会从脚本重新生成分镜并覆盖该章设计。例片使用公共编译器、WebGL 后端和编码证据检查，以独立脚本完成配音和字幕。正式 Auto 项目仍需完成各阶段审看。
 
 影片展示术后辅助治疗的研究思路，分子造型、细胞尺度和时间均为示意，省略了其他激活信号及免疫逃逸途径。研究线索见 [KEYNOTE-942 论文](https://pubmed.ncbi.nlm.nih.gov/38246194/) 和 [INTerpath-001 登记](https://clinicaltrials.gov/study/NCT05933577)。不据此作个体用药建议。

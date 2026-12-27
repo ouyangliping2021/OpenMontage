@@ -1,4 +1,4 @@
-"""Event design and random-access 2D scene evaluation for the Revideo stage.
+"""Event design and random-access 2D scene evaluation for the PixiJS stage.
 
 All geometry starts in world pixels at rest. Child translations are local.
 A frame is a pure function of the sealed scene and film time, including release
@@ -14,15 +14,15 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
-from lib import revideo_camera as lens, rigid_body, pixi_assets
+from lib import animation_camera as lens, rigid_body, pixi_assets
 from lib.pbr import Lighting, Surface
-from lib.revideo_space import resolve_visibility
+from lib.animation_space import resolve_visibility
 from lib.artwork import Board
 from lib.production_plan import Contract, Name, Text
-from lib.revideo_dynamics import Response, compile_body, evaluate, respond
+from lib.animation_dynamics import Response, compile_body, evaluate, respond
 from lib.visual_actions import Action, Point, point, validate_actions
 
-from lib.revideo_design import (
+from lib.animation_design import (
     Pair,
     Unit,
     Hex,
@@ -150,7 +150,7 @@ FocusRange = Annotated[list[Blur], Field(min_length=2, max_length=2)]
 
 
 class LayerEffects(Contract):
-    """Revideo filters and an optional luminance-selective glow."""
+    """PixiJS filters and an optional luminance-selective glow."""
 
     blur: Blur = 0
     brightness: float = Field(default=1, ge=0, le=4)
@@ -365,7 +365,7 @@ def _rotate(x, y, angle):
 
 
 def _movement(scene, name, at):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     style = rig["style"]
     dx = dy = dz = angle = fade = 0
     scale = stretch = 1
@@ -446,7 +446,7 @@ def _solve(node, state, frames, elbows, name):
 
 
 def world_at(scene, at):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     frames = {}
     elbows = {}
     for name in rig["order"]:
@@ -524,7 +524,7 @@ def world_at(scene, at):
 
 
 def _camera(scene, at, frames):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     shots = rig["shots"]
     i = max(j for j, s in enumerate(shots) if s["at"] <= at)
     shot = shots[i]
@@ -596,7 +596,7 @@ def _world_point(state, uv):
 
 def _protect(scene, frames, at, camera, *, shot=None, samples=None):
     """Keep the least possible correction to the director's blended aim and zoom."""
-    rig = scene["revideo"]
+    rig = scene["rig"]
     if shot is None:
         shot = next(s for s in reversed(rig["shots"]) if s["at"] <= at)
     if not shot.get("keep"):
@@ -649,7 +649,7 @@ def _lock_composition(scene, shot, following):
     samples = []
     required = set(shot["keep"])
     for name in shot["keep"]:
-        if cable := scene["revideo"]["nodes"][name]["cable"]:
+        if cable := scene["rig"]["nodes"][name]["cable"]:
             required.update(cable[k] for k in ("left", "right", "load"))
     for a, b in itertools.pairwise(times):
         for i in range(32):
@@ -700,7 +700,7 @@ def _check_supports(rig, frames, at):
 
 
 def _bind_supports(scene):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     rig["locks"] = []
     for name, node in rig["nodes"].items():
         if not node["supports"]:
@@ -725,7 +725,7 @@ def sample(scene, at, *, with_camera=False):
 
 def reference_frame(scene, at):
     """Solve all three validation spaces in a single evaluation."""
-    rig = scene["revideo"]
+    rig = scene["rig"]
     frames = world_at(scene, at)
     _check_supports(rig, frames, at)
     camera = _protect(scene, frames, at, _camera(scene, at, frames))
@@ -986,7 +986,7 @@ def compile_scene(key, scene, data, canvas, previous):
         scene=scene,
         direction=data["direction"],
         events=events,
-        revideo=rig,
+        rig=rig,
         board=dict(objects=objects, beats=beats, canvas=canvas),
         camera=layout["camera"],
         continuity=staging["continuity"],
@@ -1003,7 +1003,7 @@ def compile_scene(key, scene, data, canvas, previous):
             or bool(
                 n in rig["match_world"]
                 and previous
-                and previous["revideo"]["nodes"].get(n, {}).get("dynamics")
+                and previous["rig"]["nodes"].get(n, {}).get("dynamics")
             )
         )
         if node.get("attachment") and node["dynamic"]:
@@ -1035,7 +1035,7 @@ def compile_scene(key, scene, data, canvas, previous):
     rigid_body.bake(compiled, world_at)
     lens.bind_catches(compiled, world_at)
     _check_contacts(compiled)
-    from lib.revideo_direction import plan_motion, direct_cuts, validate_art
+    from lib.animation_direction import plan_motion, direct_cuts, validate_art
 
     validate_art(compiled)
     compiled["timing"] = plan_motion(compiled, world_at)
@@ -1095,12 +1095,12 @@ def compile_scene(key, scene, data, canvas, previous):
             for b in (world_at(compiled, start + (end - start) * t)[n],)
             for k in ("x", "y", "depth", "angle", "sx", "sy")
         ):
-            from lib.revideo_direction import changes_contour
+            from lib.animation_direction import changes_contour
 
             if not changes_contour(rig, step):
                 raise ValueError(f"{key}/{n}: camera or opacity alone cannot prove an action")
     for name in rig["match_world"]:
-        if not previous or name not in previous["revideo"]["nodes"] or name not in nodes:
+        if not previous or name not in previous["rig"]["nodes"] or name not in nodes:
             raise ValueError(f"{name}: missing world handoff")
         before = world_at(previous, previous["scene"]["end_seconds"])[name]
         after = world_at(compiled, scene["start_seconds"])[name]
@@ -1114,8 +1114,8 @@ def compile_scene(key, scene, data, canvas, previous):
                 if field != "rotation"
             )
             or (before.get("rotation") and rigid_body.turn(before, after) > 1e-4)
-            or previous["revideo"]["nodes"][name]["parts"] != nodes[name]["parts"]
-            or (previous["revideo"]["nodes"][name].get("depth") is None) != (nodes[name]["depth"] is None)
+            or previous["rig"]["nodes"][name]["parts"] != nodes[name]["parts"]
+            or (previous["rig"]["nodes"][name].get("depth") is None) != (nodes[name]["depth"] is None)
         ):
             raise ValueError(f"{name}: world pose or art changed across camera cut")
     poses = [sample(compiled, b["at"]) for b in beats]
@@ -1149,7 +1149,7 @@ def compile_scene(key, scene, data, canvas, previous):
 def framing_notes(scene):
     """Check composition in projected pixels at every focus handoff."""
     w, h = scene["board"]["canvas"]
-    margin = scene["revideo"]["margin"]
+    margin = scene["rig"]["margin"]
     for shot in scene["shot_list"]:
         delta = shot.get("cut_delta_px")
         if delta and max(abs(delta[0]) / w, abs(delta[1]) / h) >= 0.1:
@@ -1166,7 +1166,7 @@ def framing_notes(scene):
 
 def review_motion(scene):
     """Inspect paths between beats before the more expensive decoded-video checks."""
-    rig = scene["revideo"]
+    rig = scene["rig"]
     beats = scene["board"]["beats"]
     report = []
     for step in scene["events"]["steps"]:

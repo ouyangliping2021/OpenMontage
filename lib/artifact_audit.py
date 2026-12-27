@@ -20,7 +20,31 @@ def check(files, read):
     problems = []
     absent = set()
     active = []
-    if "workflow.json" in files:
+    if "film.json" in files:
+        for scene in load("film.json")["scenes"]:
+            key = scene["id"]
+            root = f"scenes/{key}/"
+            for name in ("design.json", "render.json", "review.json"):
+                if root + name not in files:
+                    absent.add(root + name)
+            if root + "render.json" not in files:
+                continue
+            record = load(root + "render.json")
+            for name, expected in {"design.json": record["design"], **record["files"]}.items():
+                path = root + name
+                if path not in files:
+                    absent.add(path)
+                elif sha256(read(path)).hexdigest() != expected:
+                    problems.append(f"{key}: changed {name}")
+            if root + "review.json" in files:
+                review = load(root + "review.json")
+                if review["id"] != key or review["revision"] != _digest(["scene_render", record]):
+                    problems.append(f"{key}: stale review")
+                elif review["accepted"] is not True:
+                    problems.append(f"{key}: repair required")
+                else:
+                    active.append([key, review["revision"]])
+    elif "workflow.json" in files:
         workflow = load("workflow.json")
         prior = None
         if "director.json" in files:
@@ -68,7 +92,7 @@ def check(files, read):
             absent.add(source)
         elif source.startswith("visual/entry-"):
             entry = load(source)
-            if entry.get("runtime") in {"revideo", "pixijs"}:
+            if entry.get("runtime") in {"pixijs"}:
                 timeline = entry["timeline"].removeprefix("artifacts/")
                 if timeline not in files:
                     absent.add(timeline)
@@ -105,7 +129,6 @@ def check(files, read):
         "timeline_scene_differences": mismatch,
         "problems": problems,
         "missing_count": len(absent),
-        "missing_revideo_files": sum(name.startswith("revideo/") for name in absent),
         "missing_pixijs_files": sum(name.startswith("pixijs/") for name in absent),
         "missing_examples": sorted(absent)[:8],
     }
@@ -123,9 +146,8 @@ def audit(source):
     with ZipFile(source) as z:
         names = [i.filename for i in z.infolist() if not i.is_dir()]
         roots = [
-            n[: -len("scene_plan.json")]
-            for n in names
-            if n in ("scene_plan.json", "artifacts/scene_plan.json")
+            n[:-len(marker)] for n in names for marker in ("film.json", "scene_plan.json")
+            if n == marker or n.endswith("/artifacts/" + marker) or n == "artifacts/" + marker
         ]
         if len(roots) != 1 or len(set(names)) != len(names):
             raise ValueError("Use one artifacts root with unique names")

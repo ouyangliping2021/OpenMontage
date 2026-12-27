@@ -136,13 +136,13 @@ lint: ensure-venv
 clean:
 	$(BASE_PYTHON) -c "import pathlib, shutil; excluded=[pathlib.Path('$(VENV_DIR)'), pathlib.Path('venv')]; skip=lambda p: any(p == root or root in p.parents for root in excluded); roots=[p for p in pathlib.Path('.').rglob('__pycache__') if not skip(p)]; [shutil.rmtree(p) for p in roots]; files=[p for p in pathlib.Path('.').rglob('*.pyc') if not skip(p)]; [p.unlink() for p in files]"
 
-.PHONY: install-animation install-revideo test-revideo test-animation
-install-animation install-revideo:
-	cd revideo-composer && npm ci --no-audit --no-fund
+.PHONY: install-animation test-animation
+install-animation:
+	cd pixi-composer && npm ci --no-audit --no-fund
 
-test-animation test-revideo: ensure-venv
-	cd revideo-composer && npm test
-	"$(RUN_PYTHON)" -m pytest tests/lib/test_revideo.py -v
+test-animation: ensure-venv
+	cd pixi-composer && npm test
+	"$(RUN_PYTHON)" -m pytest tests/lib/test_animation.py tests/lib/test_direct.py tests/lib/test_pixi_assets.py tests/lib/test_reference_generation.py -v
 
 .PHONY: install-reference
 install-reference: ensure-venv

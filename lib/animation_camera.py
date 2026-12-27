@@ -55,7 +55,7 @@ VIEWS = {
 
 def direct(scene, world_at, world_point):
     """Cut on a change of visual question. Leave room before and after impact."""
-    rig = scene["revideo"]
+    rig = scene["rig"]
     beats = scene["board"]["beats"]
     start, end = scene["scene"]["start_seconds"], scene["scene"]["end_seconds"]
     cuts = {0: ("establish", beats[0]["focus"])}
@@ -187,7 +187,7 @@ def direct(scene, world_at, world_point):
 
 
 def _contacts(scene):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     contacts = {n["suspension"]["contact"] for n in rig["nodes"].values() if n["suspension"]}
     for action in rig["actions"]:
         if (action["relation"] or {}).get("kind") == "contact":
@@ -199,7 +199,7 @@ def _contacts(scene):
 
 def _fit_action(scene, shot, until, world_at, world_point):
     """Frame flat inserts over the whole trajectory, including both sides of a handoff."""
-    rig = scene["revideo"]
+    rig = scene["rig"]
     beats = scene["board"]["beats"]
     points = []
     samples = {}
@@ -264,7 +264,7 @@ def _jump(scene, shot, sample):
 
 def _match_offset(scene, shot, shift, camera_at, sample):
     """Use one offset for the take. Leave room for its focus changes and landmarks."""
-    rig = scene["revideo"]
+    rig = scene["rig"]
     beats = scene["board"]["beats"]
     canvas = scene["board"]["canvas"]
     times = [shot["at"]] + [b["at"] for b in beats if shot["at"] < b["at"] < shot["until"]]
@@ -309,7 +309,7 @@ def _join_zoom(prior, current):
 
 def stabilize(scene, camera_at, sample):
     """Resolve unintended same-subject reframing before the storyboard is sealed."""
-    shots = scene["revideo"]["shots"]
+    shots = scene["rig"]["shots"]
     board = scene["board"]
     impacts = [board["beats"][i]["at"] for i in _contacts(scene)]
     for i, current in enumerate(shots[1:], 1):
@@ -340,7 +340,7 @@ def stabilize(scene, camera_at, sample):
 
 
 def coverage(scene, camera_at, sample):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     cuts = rig["shots"]
     report = []
     for i, shot in enumerate(cuts):
@@ -557,7 +557,7 @@ def spatial_pose(name, frames, rig, at, project):
 
 
 def bind_catches(scene, world_at):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     nodes = rig["nodes"]
     for name in rig["order"]:
         node = nodes[name]
@@ -636,8 +636,8 @@ def suspend(node, frames, state, at):
 
 
 def validate_coverage(scene):
-    shots = scene["revideo"]["shots"]
-    nodes = scene["revideo"]["nodes"]
+    shots = scene["rig"]["shots"]
+    nodes = scene["rig"]["nodes"]
     length = scene["scene"]["end_seconds"] - scene["scene"]["start_seconds"]
     if any(s["pitch"] for s in shots) and not any(n["depth"] is not None for n in nodes.values()):
         raise ValueError("Pitch needs spatial geometry. Give the subject and set depth.")
@@ -670,7 +670,7 @@ def validate_coverage(scene):
     if all(all(p["kind"] == "text" for p in nodes[a["subject"]]["parts"]) for a in scene["actions"]):
         raise ValueError("Moving labels cannot carry the primary action")
     steps = [s for s in scene["events"]["steps"] if s["phase"] in ("process", "reaction")]
-    moves = scene["revideo"]["moves"]
+    moves = scene["rig"]["moves"]
 
     def slide(s):
         move = moves[s["id"]]

@@ -215,8 +215,8 @@ def preflight_plan(plan):
     guard rechecks the actual runtime, provider, inputs and estimated price.
     """
     from tools.tool_registry import registry
-    if plan.animation_tool and plan.version != "1.7":
-        raise ValueError("New animation projects require Auto 1.7. Omit version for new work.")
+    if plan.animation_tool and not plan.direct:
+        raise ValueError("New animation projects require PixiJS Direct 2.0. Omit version for new work.")
     if plan.code_film and not plan.directed:
         raise ValueError("New authored Auto films require plan version 1.5. Omit version for new work.")
     if not any(s.tools for s in plan.steps):
@@ -271,6 +271,8 @@ def guarded(fn):
         stage = get_next_stage(project.parent, project.name)
         _deny(not stage, "tools on a completed project")
         step = next(s for s in plan.steps if s.name == stage)
+        if outer and plan.direct and tool.name in RENDER_TOOLS:
+            raise PolicyDenied("Use python -m lib.production direct ID for scene production")
         if outer and plan.visual_process and (stage == "compose" or plan.directed) and tool.name in RENDER_TOOLS:
             from lib.visual_workflow import require_render
             inputs = dict(inputs)

@@ -7,21 +7,21 @@ from zipfile import ZipFile
 
 import pytest
 
-from examples.revideo.studies import apple, capture, lever, shot, transfer, water
+from examples.pixijs.studies import apple, capture, lever, shot, transfer, water
 from lib.artifact_audit import audit
-from lib.checkpoint import init_project, write_checkpoint
+from lib.checkpoint import write_checkpoint
 from lib.file_digest import fingerprint
 from lib.production import next_action
 from lib.production_plan import Plan, load_plan
 from lib.production_policy import preflight_plan
-from lib.revideo_render import still_input
+from lib.animation_render import still_input
 from lib.visual_workflow import _publish, advance, phases
-from tests.lib.test_revideo import review_fixture, submit_fixture
+from tests.lib.test_animation import frozen_project, review_fixture, submit_fixture
 
 
 def start(tmp_path, factory):
     drafts = factory().inputs()
-    project = init_project(
+    project = frozen_project(
         "study", title="Preproduction", production_plan=drafts.pop("plan"), pipeline_dir=tmp_path
     )
     write_checkpoint(tmp_path, project.name, "compose", "in_progress", {})
@@ -50,7 +50,7 @@ def test_four_gates_bind_real_revisions(tmp_path):
         assert all((project / name).is_file() for name in current["review"]["files"])
         assert not (root / "visual/motion.json").exists()
         assert not (root / "scenes/water.json").exists()
-        assert not (root / "revideo").exists()
+        assert not (root / "pixijs").exists()
         with pytest.raises(ValueError, match=gate):
             advance(project, following, {})
         with pytest.raises(ValueError, match=gate):
@@ -209,7 +209,7 @@ def test_camera_policy_and_materials_reach_render_inputs(tmp_path):
     result = submit_fixture(p, drafts)
     assert all(s["pitch"] == 0 for s in result["boards"]["capture"]["shot_list"])
     scene = json.loads((p / "artifacts/scenes/capture.json").read_text())
-    assert any(part["fill"] == "#975634" for n in scene["revideo"]["nodes"].values() for part in n["parts"])
+    assert any(part["fill"] == "#975634" for n in scene["rig"]["nodes"].values() for part in n["parts"])
 
 
 def test_director_angle_requires_spatial_art_and_effective_pitch(tmp_path):
@@ -237,7 +237,7 @@ def test_two_scenes_need_separate_decisions_and_geometry(tmp_path):
         first[phase].update(second[phase])
     event = first["events"]["water"]
     event["cues"] = {k: t + 6 for k, t in event["cues"].items()}
-    p = init_project("pair", title="Pair", production_plan=first.pop("plan"), pipeline_dir=tmp_path)
+    p = frozen_project("pair", title="Pair", production_plan=first.pop("plan"), pipeline_dir=tmp_path)
     write_checkpoint(tmp_path, p.name, "compose", "in_progress", {})
     current = until(p, first, "direction_review")
     invalid = review_fixture(current)
@@ -265,10 +265,10 @@ def test_mixed_timeline_is_detectable_even_without_a_database(tmp_path):
     assert report["consistency"] == "conflict"
 
 
-def test_old_plans_retain_their_order_but_new_films_cannot_skip_reviews():
+def test_stage_order_only_applies_to_frozen_projects():
     v15 = Plan.model_validate(dict(lever().plan, version="1.5"))
     assert "art_review" not in phases(v15)
-    with pytest.raises(ValueError, match="1.7"):
+    with pytest.raises(ValueError, match="2.0"):
         preflight_plan(v15)
 
 
@@ -276,7 +276,7 @@ def test_joint_design_precedes_solving_and_owns_the_motion(tmp_path, monkeypatch
     project, drafts = start(tmp_path, transfer)
     root = project / "artifacts/05_layout_staging/transfer"
     with monkeypatch.context() as m:
-        m.setattr("lib.revideo_scene.compile_scene", lambda *a: pytest.fail("premature compilation"))
+        m.setattr("lib.animation_scene.compile_scene", lambda *a: pytest.fail("premature compilation"))
         until(project, drafts, "choreography")
         feed = drafts["choreography"]["transfer"]["feed"]
         for field, bad, error in [
@@ -328,7 +328,7 @@ def test_auto_joint_view_reaches_the_spatial_camera(tmp_path):
         drafts["choreography"]["transfer"][key]["view"] = view
     submit_fixture(project, drafts)
     scene = json.loads((project / "artifacts/scenes/transfer.json").read_text())
-    first = scene["revideo"]["shots"][0]
+    first = scene["rig"]["shots"][0]
     assert first["yaw"] and first["pitch"] > 5 and first["target"] is None
     assert scene["events"]["steps"][0]["emphasis"] == "align"
 
@@ -375,7 +375,7 @@ def test_patch_reuses_only_reviewed_evidence_and_resumes(tmp_path):
     assert current["next"] == "keyframes"
     assert audit(project / "artifacts")["consistency"] == "consistent"
     scene = json.loads((project / "artifacts/scenes/apple.json").read_text())
-    assert scene["revideo"]["shots"][2]["center"] == [492, 268]
+    assert scene["rig"]["shots"][2]["center"] == [492, 268]
 
 
 def test_patch_swatch_only_requests_affected_objects(tmp_path):
@@ -410,7 +410,7 @@ def test_patch_cannot_replay_modified_archived_input(tmp_path):
 
 def test_patch_does_not_recompile_independent_scene(tmp_path, monkeypatch):
     from copy import deepcopy
-    from lib import revideo_scene
+    from lib import animation_scene
 
     drafts = apple().inputs()
     plan = drafts.pop("plan")
@@ -423,17 +423,17 @@ def test_patch_does_not_recompile_independent_scene(tmp_path, monkeypatch):
         drafts[stage]["repeat"] = deepcopy(drafts[stage]["apple"])
     cues = drafts["events"]["repeat"]["cues"]
     cues.update({key: t + 6 for key, t in cues.items()})
-    project = init_project("study", title="Two scenes", production_plan=plan, pipeline_dir=tmp_path)
+    project = frozen_project("study", title="Two scenes", production_plan=plan, pipeline_dir=tmp_path)
     write_checkpoint(tmp_path, project.name, "compose", "in_progress", {})
     submit_fixture(project, drafts)
     calls = []
-    compile_scene = revideo_scene.compile_scene
+    compile_scene = animation_scene.compile_scene
 
     def record(key, *args):
         calls.append(key)
         return compile_scene(key, *args)
 
-    monkeypatch.setattr(revideo_scene, "compile_scene", record)
+    monkeypatch.setattr(animation_scene, "compile_scene", record)
     current = advance(project, "layout", {"apple": {"shots": {2: {"center": [492, 268]}}}}, patch=True)
     while "review" in current:
         assert set(current["review"]["scenes"]) == {"apple"}

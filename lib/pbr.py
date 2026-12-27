@@ -10,7 +10,7 @@ from pydantic import Field, model_validator
 
 from lib.pixi_assets import LightKey, Shader, Toon
 from lib.production_plan import Contract, Text
-from lib.revideo_design import Hex, Unit
+from lib.animation_design import Hex, Unit
 
 Triple = Annotated[list[float], Field(min_length=3, max_length=3)]
 ImagePath = Annotated[Text, Field(pattern=r"^assets/.+\.(png|webp|jpg|jpeg)$")]
@@ -130,7 +130,7 @@ def face_attributes(part, index, vertices, count):
     angle = math.radians(part["angle"])
     c, s = math.cos(angle), math.sin(angle)
     if part["kind"] == "sphere":
-        from lib.revideo_camera import sphere_faces, sphere_point
+        from lib.animation_camera import sphere_faces, sphere_point
 
         uv = sphere_faces()[index]
         normals = []

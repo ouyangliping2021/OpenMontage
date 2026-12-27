@@ -8,11 +8,11 @@ from tempfile import TemporaryDirectory
 from PIL import Image, ImageDraw, ImageColor
 
 from lib.design_sheets import _layers
-from lib.revideo_scene import sample
+from lib.animation_scene import sample
 
 
 def _caption(scene, at):
-    shot = next(s for s in reversed(scene["revideo"]["shots"]) if s["at"] <= at)
+    shot = next(s for s in reversed(scene["rig"]["shots"]) if s["at"] <= at)
     labels = [
         key
         for event in scene["timing"]["events"].values()
@@ -24,7 +24,7 @@ def _caption(scene, at):
 
 
 def _frame(scene, at, w, h, scale):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     image = Image.new("RGB", (w, h + 28), rig["style"]["background"][:7])
     draw = ImageDraw.Draw(image, "RGBA")
     poses = sample(scene, at)
@@ -88,7 +88,7 @@ def _vector_frames(folder, scene, w, h, scale, times):
 
     for i, at in enumerate(times):
         root = Element("svg", xmlns="http://www.w3.org/2000/svg", width=str(w), height=str(h + 28))
-        rig = scene["revideo"]
+        rig = scene["rig"]
         SubElement(root, "rect", width=str(w), height=str(h), fill=rig["style"]["background"][:7])
         tile = SubElement(root, "g", transform=f"scale({scale})")
         draw_pose(tile, scene, at)
@@ -128,7 +128,7 @@ def animatic(scene):
             str(path),
         ]
         count = math.ceil((end - start) * fps - 1e-8)
-        if count <= 720 and not any(n["depth"] is not None for n in scene["revideo"]["nodes"].values()):
+        if count <= 720 and not any(n["depth"] is not None for n in scene["rig"]["nodes"].values()):
             decoders = subprocess.check_output([*base, "-decoders"], timeout=10)
             if b"librsvg" in decoders:
                 _vector_frames(Path(tmp), scene, w, h, scale, (start + i / fps for i in range(count)))

@@ -10,19 +10,11 @@ Linux 环境需要 Python 3.11、Node 22.23.4 或兼容的 LTS、Chromium、支�
 python3.11 -m venv .venv
 source .venv/bin/activate
 make install-dev install-animation
-python -m examples.revideo.prepare lever orchard --reference examples/revideo/water.mp4
+python -m examples.pixijs.prepare lever orchard --reference examples/pixijs/water.mp4
 python -m lib.production status orchard --brief
 ```
 
-用 `python -m examples.revideo.prepare impact studio --runtime pixijs` 创建黄铜球撞击骨牌的项目，查看[刚体碰撞和 PBR 布光](docs/revideo.md#刚体碰撞与-pbr)。
-
-默认使用 Revideo。要用 PixiJS 和官方 `@pixi/3d` 制作三维分拣站，执行 `python -m examples.revideo.prepare transfer conveyor --runtime pixijs`。上面的参考片命令也可以加 `--runtime pixijs`，请使用新的项目名。两个后端共用[前期设计、审看和导出流程](docs/revideo.md)。
-
-[示例成片](examples/revideo/lever-reference.mp4)从水循环视频提取主色，用于重新绘制果园远山和植被。小鸟移动后，横梁才转动，梨随之升起。命令会停在导演审看处。新 Revideo 项目依次审看导演方案、[对象原画](docs/revideo-preproduction/art.svg)和[分镜](docs/revideo-preproduction/storyboard.svg)，通过后才能渲染关键帧。按 [Revideo 制作指南](docs/revideo.md) 继续审看、生成动态预览和导出 MP4。省略 `--reference` 可使用原配色。
-
-[海上捕获样片](examples/revideo/capture.mp4)展示自动生成的六个镜头。运行 `python -m examples.revideo.prepare capture offshore` 开始审看，查看[机位选择](docs/revideo.md#按动作选机位)。
-
-要验证机械运动，可以看[回收舱无字幕样片](examples/revideo/descent.mp4)。运行 `python -m examples.revideo.prepare descent valley` 开始前期设计，审看通过后可生成七张关键帧。返回的 `motion_review` 列出分离、修正航向、制动和接地的速度变化。参见[运动规划与验收](docs/revideo.md#用事件规划运动)。
+命令会提取参考片配色，在 `projects/orchard/artifacts/scenes/lever/` 保存设计、片段、动作报告和抽帧图。播放 `movie.mp4`，按照 [PixiJS Direct 五步流程](docs/direct.md)记录观察并合成。用 `python -m examples.pixijs.prepare transfer conveyor` 验证三维传送带，或用 `python -m examples.pixijs.prepare impact studio` 查看刚体碰撞。编写原创场景可从[简短 Python 示例](examples/pixijs/relay.py)开始。
 
 ## 常用入口
 
@@ -32,4 +24,4 @@ python -m lib.production status orchard --brief
 - 用 `python -m backlot open savings` 查看项目。进度保存在 `projects/项目名`，用 `python -m lib.production status savings` 恢复。
 - 运行 `make lint`、`make test` 和 `make test-animation` 验证环境。其他可选渲染器包括 Remotion、HyperFrames 和 FFmpeg。外部生成服务需要单独配置和授权。
 
-本分支保留已有 Auto 项目的计划版本和审批记录。Direct 和固定流程的项目请在原分支继续制作，避免手动修改项目标记。
+本分支保留已有 Auto 项目的计划版本和审批记录。新建 MG 动画统一使用 PixiJS Direct。使用已移除引擎的项目请在原分支继续制作。

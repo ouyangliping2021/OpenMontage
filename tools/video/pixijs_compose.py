@@ -6,10 +6,10 @@ import subprocess
 from tools.base_tool import BaseTool, DependencyError, ToolResult
 
 
-class RevideoCompose(BaseTool):
-    name = "revideo_compose"
+class PixiJSCompose(BaseTool):
+    name = "pixijs_compose"
     capability = "video_post"
-    provider = "revideo"
+    provider = "pixijs"
     dependencies = ["cmd:node", "cmd:ffmpeg", "cmd:ffprobe"]
     install_instructions = "Install Chromium and run make install-animation"
     input_schema = {
@@ -69,10 +69,3 @@ class RevideoCompose(BaseTool):
             return ToolResult(success=True, data=data)
         except (OSError, KeyError, ValueError, subprocess.SubprocessError) as exc:
             return ToolResult(success=False, error=str(exc))
-
-
-class PixiJSCompose(RevideoCompose):
-    """Render the same approved animation tracks through PixiJS and @pixi/3d."""
-
-    name = "pixijs_compose"
-    provider = "pixijs"

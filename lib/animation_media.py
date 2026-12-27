@@ -10,7 +10,7 @@ from lib.file_digest import fingerprint
 from lib.material_inventory import check_media_inputs
 from lib.pbr import load_maps, textures
 from lib.pixi_assets import Model, inventory, load_models, validate_instances
-from lib.revideo_direction import cue_time
+from lib.animation_direction import cue_time
 
 AUDIO = {".wav", ".mp3", ".flac", ".m4a", ".aac", ".ogg"}
 
@@ -19,13 +19,13 @@ def inspect_model(project, plan, asset):
     """Inspect an approved model before a node or choreography has been authored."""
     model = Model(asset=asset).model_dump()
     rig = dict(nodes={"preview": {"model3d": model, "parts": []}}, style={})
-    scene = dict(revideo=rig, events={})
+    scene = dict(rig=rig, events={})
     files = media_files(project, plan, scene)
     return dict(files=files, model=scene["model_inventory"][asset])
 
 
 def media_files(project, plan, scene, *, bind=False):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     if plan.runtime != "pixijs" and (
         any(s.get("ssao") or s.get("dof") for s in rig.get("shots", []))
         or any(m.get("gpu_particles") for m in rig.get("moves", {}).values())
@@ -141,7 +141,7 @@ def resolve(project, plan, scenes):
     cues = []
     duration = scenes[-1]["scene"]["end_seconds"]
     for scene in scenes:
-        rig = scene["revideo"]
+        rig = scene["rig"]
         if media_files(project, plan, scene, bind=True) != scene.get("media", {}):
             raise ValueError("Changed animation assets. Rebuild blocking and review again")
         if maps := load_maps(project, rig):

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from examples.revideo.melanoma import DURATION, FPS
+from examples.pixijs.melanoma import DURATION, FPS
 
 # Fractional cue times within each recorded line, independent of final reading speed.
 CUES = [

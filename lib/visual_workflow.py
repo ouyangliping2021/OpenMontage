@@ -29,6 +29,9 @@ PHASES = (*LEGACY_PHASES[:-2], "sources", "preview", "ready")
 
 
 def phases(plan):
+    if plan.direct:
+        from lib.direct import STEPS
+        return STEPS
     if plan.staged:
         from lib.preproduction import PHASES as staged_order
         if plan.version == "1.6":
@@ -212,12 +215,14 @@ def director_task(project, plan):
     from lib.reference import handoff
     stage = plan.visual_stage
     step = next(s for s in plan.steps if s.name == stage)
+    if plan.direct:
+        return {"guide": "docs/direct.md", "steps": list(phases(plan)), **handoff(project, plan, step)}
     return {
         **handoff(project, plan, step),
         "project": project.name, "stage": stage, "goal": step.goal,
         "plan": _read(project / "project.json")["plan_id"],
         "brief": plan.brief(), "success_test": plan.success_test, "runtime": plan.runtime,
-        "canvas": _canvas(plan), "guide": "docs/revideo.md" if plan.animation_tool else "docs/visual-workflow.md",
+        "canvas": _canvas(plan), "guide": "docs/animation-controls.md" if plan.animation_tool else "docs/visual-workflow.md",
         "inputs": [{"checkpoint": f"checkpoint_{name}.json", "packet": _read(
             project / f"checkpoint_{name}.json")["review"]["packet_id"]} for name in plan.parents(stage)],
         "steps": list(phases(plan)), "submit": f"python -m lib.production visual {project.name} PHASE FILE",
@@ -411,7 +416,7 @@ ANIMATION_GUIDANCE = {
               "Omit shots for event-driven camera coverage or supply motivated cuts with pitch and distance. "
               "Use velocity, gravity and acceleration or end_velocity for physical motion. Attach supports "
               "and drive secondary art with response. Keep interacting subjects together with shots.keep "
-              "and check backdrop edges with cover. See docs/revideo.md and examples/revideo/studies.py.",
+              "and check backdrop edges with cover. See docs/animation-controls.md and examples/pixijs/studies.py.",
     "ready": "Review motion_review in artifacts/scenes/<scene>.json. Watch muted with captions covered. "
              "Identify the cause, change of speed, contact and reaction. Rework any unexplained slide or jump.",
 }
@@ -439,6 +444,9 @@ def _review_camera_sequence(boards):
 
 
 def status(project, plan):
+    if plan.direct:
+        from lib.direct import status as scene_status
+        return scene_status(project, plan)
     records = _index(project)
     completed = []
     order = phases(plan)
@@ -576,7 +584,7 @@ def _check_action_video(project, key, path, clock, stills=None):
 def advance(project, phase, payload, *, patch=False):
     from lib.preproduction import REVIEWS
     if patch or phase in REVIEWS:
-        from lib.revideo_revision import revise
+        from lib.animation_revision import revise
         records = _index(project)
         if patch or (records and records[-1].get("baseline") and
                      phases(load_plan(project))[len(records):len(records)+1] == (phase,)):
@@ -589,6 +597,7 @@ def _advance(project, phase, payload, *, source=None, expected=None, original=No
     from lib.execution_limits import _journal, _event, check_start
     from lib.checkpoint import get_next_stage
     plan = load_plan(project)
+    _require(not plan.direct, "Use python -m lib.production direct ID for scene production")
     _require(plan.visual_process, "Expected a new authored Auto project")
     stage = plan.visual_stage
     checkpoint = project / f"checkpoint_{stage}.json"
@@ -620,7 +629,7 @@ def _advance(project, phase, payload, *, source=None, expected=None, original=No
     if plan.staged:
         from lib import preproduction as design
     if incremental:
-        from lib import revideo_revision as revision
+        from lib import animation_revision as revision
         compiler = revision.compiler_id(plan.runtime)
     if phase == "scenes":
         roster = timeline(payload, plan)
@@ -634,7 +643,7 @@ def _advance(project, phase, payload, *, source=None, expected=None, original=No
         scenes = timeline(data["scenes"], plan)
         contracts = PER_SCENE
         if plan.animation_tool:
-            from lib.revideo_scene import Animation, EventDesign, compile_scene, framing_notes
+            from lib.animation_scene import Animation, EventDesign, compile_scene, framing_notes
             contracts = {**PER_SCENE, "events": EventDesign, "motion": Animation}
             if plan.staged:
                 contracts = {k: v for k, v in PER_SCENE.items() if k in {"keyframes", "inspect", "ready"}}
@@ -643,7 +652,7 @@ def _advance(project, phase, payload, *, source=None, expected=None, original=No
                         payload = revision.complete_review(project, phase, history[-1], payload, original)
                     payload = design.review(phase, payload, history[-1])
             if phase == "staging":
-                from lib.revideo_scene import resolve_cues
+                from lib.animation_scene import resolve_cues
                 scripts = []
                 for parent_stage in plan.parents(plan.visual_stage):
                     upstream = _read(project / f"checkpoint_{parent_stage}.json")["artifacts"]
@@ -677,12 +686,12 @@ def _advance(project, phase, payload, *, source=None, expected=None, original=No
                 _require(setting["subjects"] and set(setting["subjects"]) <= setting["objects"].keys(),
                          f"{key}: declare the story subjects, excluding captions and decoration")
         elif phase == "art" and plan.staged:
-            from lib.revideo_media import media_files
+            from lib.animation_media import media_files
 
             for key, art in payload.items():
                 if any(n.get("model3d") for n in art["nodes"].values()):
                     rig = {"nodes": art["nodes"], "style": {}}
-                    scene = {"revideo": rig, "events": {}}
+                    scene = {"rig": rig, "events": {}}
                     files.update(media_files(project, plan, scene))
                     generated[f"artifacts/04_art_design/{key}/models.json"] = scene["model_inventory"]
         elif phase == "layout":
@@ -707,7 +716,7 @@ def _advance(project, phase, payload, *, source=None, expected=None, original=No
                 generated[f"artifacts/scenes/{key}.json"] = compiled
                 payload[key]["shots"] = [
                     {k: v for k, v in shot.items() if k not in {"at", "until"}}
-                    for shot in compiled["revideo"]["shots"]
+                    for shot in compiled["rig"]["shots"]
                 ]
                 result[key] = {"motion_review": compiled["motion_review"], "shot_list": compiled["shot_list"]}
         elif phase in {"motion", "blocking"}:
@@ -731,9 +740,9 @@ def _advance(project, phase, payload, *, source=None, expected=None, original=No
                         steps = [dict(s, emphasis=routes[s["id"]]["view"] or s["emphasis"]) for s in event["steps"]]
                         inputs = dict(data, events={key: dict(event, steps=steps)})
                     compiled = compile_scene(key, scene, inputs, canvas, previous)
-                    if previous and compiled["revideo"]["shots"][0].get("transition"):
-                        compiled["incoming_scene"] = digest(previous["revideo"])
-                    from lib.revideo_media import media_files
+                    if previous and compiled["rig"]["shots"][0].get("transition"):
+                        compiled["incoming_scene"] = digest(previous["rig"])
+                    from lib.animation_media import media_files
                     if media := media_files(project, plan, compiled):
                         compiled["media"] = media
                         files.update(media)
@@ -744,7 +753,7 @@ def _advance(project, phase, payload, *, source=None, expected=None, original=No
                     if "choreography" in data:
                         report = design.verify_routes(compiled, routes)
                         generated[f"artifacts/05_layout_staging/{key}/coverage.json"] = report
-                        if compiled["revideo"].get("depth_range"):
+                        if compiled["rig"].get("depth_range"):
                             from lib.design_sheets import space_sheet
                             base = f"artifacts/05_layout_staging/{key}"
                             generated[f"{base}/routes.svg"] = space_sheet(
@@ -764,7 +773,7 @@ def _advance(project, phase, payload, *, source=None, expected=None, original=No
                     from lib.design_sheets import storyboard
                     base = f"artifacts/05_layout_staging/{key}"
                     if incremental:
-                        from lib.revideo_animatic import animatic
+                        from lib.animation_animatic import animatic
                         generated[f"{base}/animatic.mp4"] = animatic(compiled)
                         generated[f"{base}/timing.json"] = compiled["timing"]
                         result[key]["animatic"] = f"{base}/animatic.mp4"

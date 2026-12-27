@@ -97,8 +97,8 @@ def _draw_face(obj, path):
 
 def _solid_study(node, size, materials):
     """Fit the actual projected art, including overhangs beyond the rig's placement box."""
-    from lib.revideo_camera import camera_model, spatial_pose
-    from lib.revideo_space import resolve_visibility
+    from lib.animation_camera import camera_model, spatial_pose
+    from lib.animation_space import resolve_visibility
 
     w, h = size
     parts = [
@@ -153,9 +153,9 @@ def _layers(rig, poses):
 
 
 def draw_pose(tile, scene, at):
-    from lib.revideo_scene import sample
+    from lib.animation_scene import sample
 
-    rig = scene["revideo"]
+    rig = scene["rig"]
     hidden = {n.get("matte") for n in rig["nodes"].values()}
     poses = {name: p for name, p in sample(scene, at).items() if name not in hidden}
     for _, node, pose in _layers(rig, poses):
@@ -176,9 +176,9 @@ def draw_pose(tile, scene, at):
 
 
 def storyboard(scene):
-    from lib.revideo_scene import camera_at
+    from lib.animation_scene import camera_at
 
-    rig = scene["revideo"]
+    rig = scene["rig"]
     beats = scene["board"]["beats"]
     times = {beat["at"]: "" for beat in beats}
     for marks in scene.get("timing", {}).get("suspensions", {}).values():

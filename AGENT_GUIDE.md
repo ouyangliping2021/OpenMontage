@@ -69,47 +69,28 @@ When music is relevant check `get_by_capability("music_library")`,
 `get_by_capability("music_search")` and `get_by_capability("music_generation")`.
 Exclude disallowed sources and do not upload local material without permission.
 
-### Present Both Composition Runtimes (HARD RULE)
+### Original animated films
 
-For an original 2D MG film with moving subjects, spatial relationships or
-cause and response, use the [Auto 1.7 animation guide](docs/revideo.md).
-Match the user's backend choice. Declare `revideo_compose` for `runtime: revideo`
-or `pixijs_compose` for `runtime: pixijs` on the visual and compose steps.
-The latter uses PixiJS 2D and native @pixi/3d meshes for spatial objects.
-For reflective solids, set material.pbr and style.lighting in direction, then
-review the PixiJS stills. Revideo renders those materials as vector swatches.
-For a PixiJS model, use `python -m lib.production model-info ID assets/NAME.glb`
-before planning contact. Inspect the [native 3D controls](docs/pixi3d.md)
-and bind named parts in art, cues in choreography and optics in layout.
-Use the real WebGL frames to review the pose and occlusion. Proxy geometry
-in the layout and animatic only estimates bounds for imported models.
-For collision-driven movement on either backend, declare physics and body
-colliders in art, apply an impulse or drive a kinematic body in choreography
-and use impact_with for a measured contact mark. Inspect simulation.contacts
-in timing.json and the surrounding animatic frames before approving motion.
-Use `python -m lib.production animation ID MODE` for either. Do not route these
-plans through video_compose. Plan the visible process and reaction before rendering.
-For stills, read the returned state.json together with its frame and focus mask.
+Use [PixiJS Direct](docs/direct.md) for new motion graphics. Set `runtime: pixijs`,
+declare `pixijs_compose` on compose and omit version. New films have **one**
+animation step. Complete any reference, script and voice preparation first.
+Read only the current scene, its local error or review, and the relevant controls.
+Use the short [Python example](examples/pixijs/relay.py) for new designs.
+Use [3D controls](docs/pixi3d.md) for glTF, optics, light and particles.
 
-For new projects with either backend omit the plan version. Read visual.next and its current
-inputs before authoring each phase. Inspect the direction brief, object sheets,
-joint event plan and shot boards in separate passes. For scenes with depth travel,
-design the interacting solids in one depth_range. Use choreography to specify
-the reference, expected relative change, visible outcome, path, contact and
-camera emphasis for each event. Set up the anticipation, acceleration and hold
-within the available time. Bind cuts and approved sound effects to event marks
-when timing depends on the action. Read plan.json and space.svg before blocking.
-Compare coverage.json, routes.svg and the actual shot boards with that plan.
-Play animatic.mp4 at speed before motion. Compare timing.json with the intended
-spacing and the actual cut times. In the animatic observation cite the weakest
-moment and whether viewers can see both cause and response. Verify graphics,
-shutter, masking, sound and transitions separately in the rendered preview.
-The two SVG maps are specific to scenes with depth_range. Write observations for the exact revision
-and every requested item. Do not prefill decisions, batch-approve phases or
-infer approval from a successful compile. On failure revise the earliest affected
-design and repeat dependent reviews. The approved storyboard supplies motion.
-Use artifacts/workflow.json for the current chain and artifacts/history for earlier
-revisions. Older projects keep their frozen workflow.
+1. Save the film script, narration, art direction and shot list with
+   `python -m lib.production direct ID plan FILE`. Use measured reference evidence if supplied.
+2. Submit one scene via `direct ID design FILE`. Its design.json is saved before compilation.
+3. This renders the scene automatically. For edits to the saved file use
+   `direct ID render --scene KEY`. Inspect the specific failure before retrying.
+4. Watch the clip and read the decoded sheet. Record one actual time-specific
+   observation with `direct ID review FILE`. Repair only a rejected scene.
+5. Use `direct ID finish` for the accepted sequence. Check the final sound and cuts.
+
+Resume via `direct ID status`. Avoid rereading all examples or field schemas.
+Do not batch-approve, invent observations or translate the design into phase submissions.
+If a retry repeats the same failure, report the scene ID, error and saved path.
+Existing projects retain their original plan. For other composition tasks follow the selected tool contract.
 
 Honor an existing runtime choice. For a new composition decision when
 Remotion and HyperFrames are both available and allowed,
@@ -129,7 +110,7 @@ task or verdict. Preserve explicit human gates.
 
 For Auto 1.1+ follow the single-pass reservations in
 [adaptive production](skills/meta/adaptive-production.md#costs-and-stops).
-For `artwork.per_scene`, honor `artwork.role`. Preparation allows still studies only.
+For frozen projects with `artwork.per_scene`, honor `artwork.role`. Preparation allows still studies only.
 Start `artwork.stage` (compose on legacy films). Pass the generated director
 assignment unchanged to the author before animation. Follow the mandatory
 [visual workflow](docs/visual-workflow.md) in order. Plan every scene before

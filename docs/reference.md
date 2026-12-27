@@ -4,13 +4,13 @@
 
 ## 制作一条新片
 
-[快速示例](../README_zh-CN.md)用 `--reference` 接受本地视频，将实测颜色按亮度分配到远山、中景和植被，保留主体轮廓和动作设计，生成可审看的 Revideo 关键帧。示例中的事件、几何造型和时长来自选定的研究场景。更换参考片会改变配色。要为新主题设计动作，请使用下面的 Auto 计划。
+[快速示例](../README_zh-CN.md)用 `--reference` 接受本地视频，将实测颜色按亮度分配到远山、中景和植被，保留主体轮廓和动作设计，生成可审看的 PixiJS 片段。示例中的事件、几何造型和时长来自选定的研究场景。更换参考片会改变配色。要为新主题设计动作，请使用下面的 Auto 计划。
 
 ### 对照样片
 
 | 参考片 | 原配色 | 应用参考色后的导出 |
 | --- | --- | --- |
-| [水循环](../examples/revideo/water.mp4) | [果园杠杆](../examples/revideo/lever.mp4) | [果园杠杆参考版](../examples/revideo/lever-reference.mp4) |
+| [水循环](../examples/pixijs/water.mp4) | [果园杠杆](../examples/pixijs/lever.mp4) | [果园杠杆参考版](../examples/pixijs/lever-reference.mp4) |
 
 观察中景山坡和前景叶片的色彩变化。两版采用相同的动作设计，便于比较。
 
@@ -21,7 +21,7 @@
 ```bash
 python -m lib.production init study --plan examples/production/reference.yaml
 python -m lib.production start study
-python -m lib.production reference study examples/revideo/apple.mp4 --depth deep --save
+python -m lib.production reference study examples/pixijs/apple.mp4 --depth deep --save
 python -m lib.production start study
 ```
 
@@ -29,5 +29,5 @@ python -m lib.production start study
 
 - 本地分析只需要核心依赖和 FFmpeg。使用链接前执行 `make install-reference`，确认有访问与下载权限，并在**初始化之前**将计划的 `permissions.allow_network` 设为 `true`。用带引号的 URL 替换第三步的文件名。平台拒绝访问时请改用获准的本地副本。可选本地语音转写还需要 faster-whisper 和已准备好的模型。
 - `--save` 用于仅产出 `video_analysis_brief` 的本地验收步骤。有人工审批时会停在 `awaiting_human`。Pro 或关键步骤请省略该参数，通过[独立评审](../skills/meta/adaptive-production.md)提交真实证据。
-- 使用 `video_analysis_brief` 的步骤会收到摘要和对应的检查点。导演任务写入 `artifacts/director.json`，摘要最多展示前 20 个镜头。逐个观察关键帧，补充主体、主体动作、环境、空间构图和镜头五方面的判断，写明哪些要保留、哪些要改变。
-- 例如，保留“蓄力、释放、反应”的节奏，把落果的接触改成小鸟走远引发横梁转动。用新主题的对象和动作填写 [Revideo 和 PixiJS 共用的阶段输入](revideo.md)。对比实际画面、节奏与因果关系后再导出。增加镜头、调整取景、设计新事件仍需作者或宿主 Agent 做选择。
+- 使用 `video_analysis_brief` 的步骤会收到摘要和对应的检查点。在 `status` 中查看 `reference`，摘要最多展示前 20 个镜头。逐个观察关键帧，补充主体、主体动作、环境、空间构图和镜头五方面的判断，写明哪些要保留、哪些要改变。
+- 例如，保留“蓄力、释放、反应”的节奏，把落果的接触改成小鸟走远引发横梁转动。用新主题的对象和动作填写 [全片计划与单场设计](direct.md)。对比实际画面、节奏与因果关系后再导出。增加镜头、调整取景、设计新事件仍需作者或宿主 Agent 做选择。

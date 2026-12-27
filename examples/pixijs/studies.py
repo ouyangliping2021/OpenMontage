@@ -1,4 +1,4 @@
-"""Write editable Auto phase inputs for original silent paper studies."""
+"""Write a film plan and one editable scene design for PixiJS Direct."""
 
 import argparse
 from pathlib import Path
@@ -56,7 +56,7 @@ class Study:
         self.plan = dict(
             mode="auto",
             method="code_only",
-            runtime="revideo",
+            runtime="pixijs",
             request=premise,
             intent=result,
             audience="Curious young readers",
@@ -65,7 +65,7 @@ class Study:
             resolution="960x540",
             duration_seconds=6,
             research="none",
-            steps=[dict(name="compose", goal=result, skills=["code", "compose"], tools=["revideo_compose"])],
+            steps=[dict(name="compose", goal=result, skills=["code", "compose"], tools=["pixijs_compose"])],
         )
         self.events = dict(
             initial=premise,
@@ -1500,8 +1500,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("study", choices=STUDIES)
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--runtime", choices=("revideo", "pixijs"), default="revideo")
+    parser.add_argument("--runtime", choices=("pixijs",), default="pixijs")
     args = parser.parse_args()
     args.folder.mkdir(parents=True, exist_ok=False)
-    for stage, payload in backend_inputs(STUDIES[args.study](), args.runtime).items():
-        (args.folder / f"{stage}.yaml").write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf8")
+    from lib.direct_scene import single_design
+    data = backend_inputs(STUDIES[args.study](), args.runtime)
+    scene = data["scenes"]["scenes"][0]
+    film = dict(production=data["plan"], direction=data["direction"]["shape_language"], scenes=[
+        dict(id=scene["id"], duration=scene["end_seconds"], script=scene["description"], shot=scene["shot_intent"])
+    ])
+    for name, payload in (("film", film), ("design", single_design(data))):
+        (args.folder / f"{name}.yaml").write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf8")

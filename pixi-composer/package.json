@@ -1,5 +1,5 @@
 {
-  "name": "openmontage-revideo",
+  "name": "openmontage-pixijs",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -10,8 +10,6 @@
     "@dimforge/rapier2d-compat": "0.21.0",
     "@dimforge/rapier3d-compat": "0.21.0",
     "@pixi/3d": "0.2.1",
-    "@revideo/2d": "0.11.0",
-    "@revideo/core": "0.11.0",
     "esbuild": "0.28.2",
     "pixi.js": "8.24.0",
     "playwright-core": "1.66.1"

@@ -11,7 +11,7 @@ from pydantic import Field
 
 from lib.paths import REPO_ROOT
 from lib.production_plan import Contract, Name
-from lib.revideo_design import Unit
+from lib.animation_design import Unit
 
 Vector = Annotated[list[float], Field(min_length=2, max_length=3)]
 Positive = Annotated[float, Field(gt=0)]
@@ -183,7 +183,7 @@ def _validate_joints(settings, bodies, dim):
 
 
 def bake(scene, world_at):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     nodes = rig["nodes"]
     settings = rig.get("physics")
     names = [n for n in rig["order"] if nodes[n].get("body")]
@@ -261,7 +261,7 @@ def bake(scene, world_at):
     )
     try:
         process = subprocess.run(
-            ["node", str(REPO_ROOT / "revideo-composer/physics.mjs")],
+            ["node", str(REPO_ROOT / "pixi-composer/physics.mjs")],
             input=json.dumps(payload, allow_nan=False),
             text=True,
             capture_output=True,

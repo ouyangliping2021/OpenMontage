@@ -4,7 +4,7 @@ import math
 import re
 from itertools import pairwise
 
-from lib.revideo_camera import _contacts
+from lib.animation_camera import _contacts
 from lib.rigid_body import turn
 
 
@@ -17,7 +17,7 @@ def _topology(path):
 
 
 def validate_art(scene):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     nodes = rig["nodes"]
     mattes = {n["matte"] for n in nodes.values() if n.get("matte")}
     for name, node in nodes.items():
@@ -97,7 +97,7 @@ def suspension_marks(node, end):
 
 
 def plan_motion(scene, world_at):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     end = scene["scene"]["end_seconds"]
     moments = {}
     for name, node in rig["nodes"].items():
@@ -175,7 +175,7 @@ def cue_time(events, cue):
 
 
 def direct_cuts(scene, automatic, previous, world_at):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     shots = rig["shots"]
     timing = scene["timing"]
     end = scene["scene"]["end_seconds"]
@@ -234,7 +234,7 @@ def direct_cuts(scene, automatic, previous, world_at):
         if until <= shot["at"] or shot["at"] + shot["blend"] > until:
             raise ValueError("camera blends overlap or exceed scene, or solved cuts are out of order")
         if fx := shot.get("transition"):
-            outgoing = rig if i else previous and previous["revideo"]
+            outgoing = rig if i else previous and previous["rig"]
             if not outgoing or shot["blend"] or shot["at"] + fx["duration"] > until:
                 raise ValueError(
                     "Graphic transition needs a preceding shot and must fit without camera blend"

@@ -47,8 +47,8 @@ class Action(Contract):
 
 def pose_at(scene, at):
     """Sample a compiled scene at film seconds. Angles are unwrapped degrees."""
-    if "revideo" in scene:
-        from lib.revideo_scene import sample
+    if "rig" in scene:
+        from lib.animation_scene import sample
         return sample(scene, at)
     board = scene["board"]
     times = [b["at"] for b in board["beats"]]
@@ -110,9 +110,9 @@ def validate_actions(scene, previous):
         poses = scene["tracks"][name]["poses"][i:j+1]
         if any(p["opacity"] <= 0 for p in poses) or any(p["ease"] == "hold" for p in poses[:-1]):
             raise ValueError(f"{label}: keep the subject visible and interpolate the action")
-        # Revideo checks motion before projection and verifies the actual composite
+        # PixiJS checks motion before projection and verifies the actual composite
         # against the export. Other backends still need painted tracking points.
-        if "revideo" not in scene:
+        if "rig" not in scene:
             if not action["landmarks"] or (action["relation"] and not action["relation"]["target_color"]):
                 raise ValueError(f"{label}: provide visible landmarks and relation colors")
             if any(p["angle"] != poses[0]["angle"] for p in poses):
@@ -125,15 +125,15 @@ def validate_actions(scene, previous):
                 if delta < max(4, .005 * min(scene["board"]["canvas"])):
                     raise ValueError(f"{label}: no measurable subject motion at beat {k}")
         if relation := action["relation"]:
-            if relation.get("after") and ("revideo" not in scene or relation["kind"] != "contact"):
-                raise ValueError(f"{label}: after requires a Revideo contact")
+            if relation.get("after") and ("rig" not in scene or relation["kind"] != "contact"):
+                raise ValueError(f"{label}: after requires a PixiJS contact")
             target = relation["target"]
             end = pose_at(scene, beats[j]["at"])
             if name == target or target not in end or end[target]["opacity"] <= 0:
                 raise ValueError(f"{label}: invalid relation target")
 
-            if "revideo" in scene:
-                from lib.revideo_scene import _contact_gap
+            if "rig" in scene:
+                from lib.animation_scene import _contact_gap
                 # Contact is checked in XYZ by _check_contacts, including attachments.
                 if relation["kind"] == "separate" and (
                     _contact_gap(scene, name, relation, beats[j]["at"]) <=
@@ -207,7 +207,7 @@ def check_pixels(scene, read_frame, *, clock=None):
                     if not _matches(middle, xy, mark["color"], canvas):
                         raise ValueError(f"{key}/{name}: missing intermediate motion at {mid:g}s near {xy}")
                 # A physical beat can match endpoints and midpoint yet jump between them.
-                if scene.get("revideo", {}).get("nodes", {}).get(name, {}).get("dynamics"):
+                if scene.get("rig", {}).get("nodes", {}).get(name, {}).get("dynamics"):
                     for fraction in (0.25, 0.75):
                         when = start + fraction*(t-start)
                         pts = clock(when)

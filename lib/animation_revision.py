@@ -76,7 +76,7 @@ def compiler_id(runtime):
                 for name in (
                     "preproduction.py",
                     "design_sheets.py",
-                    "revideo_revision.py",
+                    "animation_revision.py",
                     "visual_workflow.py",
                 )
             ],
@@ -181,7 +181,7 @@ def _dependencies(phase, key, data, files, items):
             dependencies[name] = digest([event, [dependencies[p] for p in parents]])
         return {n: [shared, dependencies[n]] for n in items}
     scene = files[base + "scene.json"]
-    rig = scene["revideo"]
+    rig = scene["rig"]
     shots = files[base + "shots.json"]
     common = digest(
         [

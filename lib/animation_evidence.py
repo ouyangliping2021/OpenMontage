@@ -10,7 +10,7 @@ import subprocess
 
 from PIL import Image, ImageChops, ImageStat
 
-from lib.revideo_scene import sample
+from lib.animation_scene import sample
 
 
 def inspection_plan(scenes, fps):
@@ -23,7 +23,7 @@ def inspection_plan(scenes, fps):
             times = [b["at"] for b in beats[action["start"] : action["end"] + 1]]
             indices = []
             for a, b in zip(times, times[1:]):
-                count = 4 if scene["revideo"]["nodes"][name].get("dynamics") else 2
+                count = 4 if scene["rig"]["nodes"][name].get("dynamics") else 2
                 frames = [
                     min(stop, math.ceil((a + (b - a) * i / count) * fps - 1e-8)) for i in range(count + 1)
                 ]
@@ -33,7 +33,7 @@ def inspection_plan(scenes, fps):
             timing = scene.get("timing", {})
             marks = list(timing.get("suspensions", {}).get(name, {}).values())
             for key, event in timing.get("events", {}).items():
-                move = scene["revideo"]["moves"][key]
+                move = scene["rig"]["moves"][key]
                 if event["subject"] == name and (
                     move.get("window") or move.get("drawing") or move.get("reveal")
                 ):

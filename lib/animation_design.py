@@ -1,4 +1,4 @@
-"""Data-only authoring controls shared by staged and legacy Revideo plans."""
+"""Data-only authoring controls shared by staged and legacy PixiJS plans."""
 
 from typing import Annotated, Literal
 

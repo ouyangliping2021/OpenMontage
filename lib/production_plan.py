@@ -84,7 +84,7 @@ class Step(Contract):
     critical: bool = False
 
 
-ANIMATION_TOOLS = {"revideo": "revideo_compose", "pixijs": "pixijs_compose"}
+ANIMATION_TOOLS = {"pixijs": "pixijs_compose"}
 RENDER_TOOLS = {*ANIMATION_TOOLS.values(), "video_compose", "hyperframes_compose", "remotion_render"}
 
 
@@ -106,7 +106,7 @@ class VisualDirection(Contract):
 
 
 class Plan(Contract):
-    version: Literal["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7"] = "1.5"
+    version: Literal["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "2.0"] = "1.5"
     mode: Literal["auto"] = "auto"
     level: Literal["standard", "pro"] = "standard"
     request: Text
@@ -119,7 +119,7 @@ class Plan(Contract):
     visual_direction: VisualDirection | None = None
     method: Literal["auto", "code_only", "provided_assets", "code_with_assets",
                     "stock_footage", "generative", "hybrid"] = "auto"
-    runtime: Literal["revideo", "pixijs", "remotion", "hyperframes", "ffmpeg"] | None = None
+    runtime: Literal["pixijs", "remotion", "hyperframes", "ffmpeg"] | None = None
     research: Literal["none", "local_only", "gap_fill", "deep_research"] = "gap_fill"
     permissions: Permissions = Field(default_factory=Permissions)
     limits: Limits = Field(default_factory=Limits)
@@ -157,6 +157,11 @@ class Plan(Contract):
             raise ValueError("HyperFrames requires network access")
         if self.runtime in {*ANIMATION_TOOLS, "remotion", "hyperframes"} and not p.allow_code_animation:
             raise ValueError("The selected runtime requires code animation")
+        if self.direct and (self.runtime != "pixijs" or self.visual_stage != "compose"):
+            raise ValueError("Direct animation uses pixijs and one compose step after preparation")
+        if self.direct and (ops := self.steps[-1].operations.get(self.animation_tool)):
+            if not {"master", "final"} <= set(ops):
+                raise ValueError("PixiJS Direct needs master and final operations")
         if self.animation_tool:
             if not self.directed or self.method not in {"code_only", "code_with_assets", "auto"}:
                 raise ValueError(f"{self.runtime} requires an Auto code film")
@@ -282,8 +287,12 @@ class Plan(Contract):
     def staged_default(cls, data):
         # A saved plan always has a version. Never retrofit a new phase order on resume.
         if isinstance(data, dict) and data.get("runtime") in tuple(ANIMATION_TOOLS) and "version" not in data:
-            return {**data, "version": "1.7"}
+            return {**data, "version": "2.0"}
         return data
+
+    @property
+    def direct(self):
+        return self.version == "2.0"
 
     @property
     def animation_tool(self):
@@ -308,11 +317,11 @@ class Plan(Contract):
 
     @property
     def visual_process(self):
-        return self.version in {"1.4", "1.5", "1.6", "1.7"} and self.code_film
+        return self.version in {"1.4", "1.5", "1.6", "1.7", "2.0"} and self.code_film
 
     @property
     def directed(self):
-        return self.version in {"1.5", "1.6", "1.7"} and self.code_film
+        return self.version in {"1.5", "1.6", "1.7", "2.0"} and self.code_film
 
     @property
     def visual_stage(self):
@@ -344,7 +353,14 @@ class Plan(Contract):
             direction = {}
             planning = self.visual_process and ("scenes" in craft or s.name == "scene_plan" or "scene_plan" in s.outputs)
             owner = self.directed and self.visual_stage == s.name
-            if self.authored and (final or planning or owner or CREATION.intersection(craft)):
+            if self.direct and final:
+                from lib.direct import STEPS
+                direction["artwork"] = {
+                    "process": list(STEPS), "guide": "docs/direct.md", "stage": "compose",
+                    "role": "scene_author", "proof_per_export": True, "canvas": self.resolution or "1920x1080",
+                    "workflow": "Save one design per scene, watch its clip, then join accepted scenes.",
+                }
+            elif self.authored and (final or planning or owner or CREATION.intersection(craft)):
                 extra = ("motion", "cinematography") if self.visual_process else ()
                 for key in (*DESIGN, *extra, "render_study"):
                     if key not in craft:
@@ -363,7 +379,7 @@ class Plan(Contract):
                     direction["artwork"] = {
                         "canvas": self.resolution or "1920x1080",
                         "process": list(phases(self)), "intent": self.intent,
-                        "guide": "docs/revideo.md" if self.animation_tool else "docs/visual-workflow.md",
+                        "guide": "docs/animation-controls.md" if self.animation_tool else "docs/visual-workflow.md",
                         "workflow": "Use the canonical scene_plan. Complete ordered visual steps during compose.",
                         "proof_command": "python -m lib.production visual ID proof VIDEO",
                         "proof_per_export": final, "per_scene": True,

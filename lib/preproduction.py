@@ -1,4 +1,4 @@
-"""Contracts for reviewed Revideo design. Planning never starts a browser or encodes media."""
+"""Contracts for reviewed PixiJS design. Planning never starts a browser or encodes media."""
 
 from itertools import pairwise
 from typing import Annotated, Literal
@@ -6,9 +6,9 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 
 from lib.production_plan import Contract, Name, Text
-from lib.revideo_camera import Emphasis
+from lib.animation_camera import Emphasis
 from lib.rigid_body import Physics, turn
-from lib.revideo_scene import Animation, Hex, Movement, Pair, Rig, Shot, Style, Unit
+from lib.animation_scene import Animation, Hex, Movement, Pair, Rig, Shot, Style, Unit
 from lib.visual_actions import Action, Landmark, Relation
 
 REVIEWS = {
@@ -166,7 +166,7 @@ DRAFTS = {"direction", "events", "sets", "art", "layout", "staging", "choreograp
 
 
 def contract(phase):
-    from lib.revideo_scene import EventDesign
+    from lib.animation_scene import EventDesign
     from lib.visual_workflow import Layout, Setting, Staging
 
     class Composition(Layout):
@@ -213,7 +213,7 @@ def review_request(phase, entry):
             for path in entry["generated"]
             if path.endswith("/coverage.json")
         )
-    from lib.revideo_revision import pending
+    from lib.animation_revision import pending
 
     return {
         "revision": entry["revision"],
@@ -301,7 +301,7 @@ def assemble(data):
 
 def check_angles(scene):
     """Count the effective view in the middle of a shot, including any blend."""
-    from lib.revideo_scene import _bounds, sample
+    from lib.animation_scene import _bounds, sample
 
     key = scene["scene"]["id"]
     required = scene["direction"]["treatments"][key].get("required_angles", [])
@@ -318,7 +318,7 @@ def check_angles(scene):
         pitch = view["pitch"]
         if abs(pitch) < 5:
             covered.add("level")
-        elif scene["revideo"]["nodes"][focus]["depth"] is not None:
+        elif scene["rig"]["nodes"][focus]["depth"] is not None:
             covered.add("high" if pitch > 0 else "low")
     if missing := set(required) - covered:
         raise ValueError(
@@ -338,13 +338,13 @@ def shot_plan(scene):
                 if camera["at"] <= beat["at"] < camera["until"]
             ],
         )
-        for summary, camera in zip(scene["shot_list"], scene["revideo"]["shots"], strict=True)
+        for summary, camera in zip(scene["shot_list"], scene["rig"]["shots"], strict=True)
     ]
 
 
 def check_design(phase, data, scenes):
     from lib.design_sheets import art_sheet, space_sheet
-    from lib.revideo_scene import _order, validate_space
+    from lib.animation_scene import _order, validate_space
 
     files = {}
     if phase == "direction":
@@ -504,7 +504,7 @@ def verify_routes(scene, routes):
     """Compare the solved world motion with each declared relative change."""
     import math
 
-    from lib.revideo_scene import camera_at, world_at
+    from lib.animation_scene import camera_at, world_at
 
     beats = scene["board"]["beats"]
 
@@ -563,6 +563,6 @@ def verify_routes(scene, routes):
             expected=expected,
             change=changes.get(expected),
             samples=samples,
-            shots=[s["start"] for s in scene["revideo"]["shots"] if s["at"] <= end and s["until"] > start],
+            shots=[s["start"] for s in scene["rig"]["shots"] if s["at"] <= end and s["until"] > start],
         )
     return report

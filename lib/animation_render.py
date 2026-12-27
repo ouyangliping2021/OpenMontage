@@ -17,49 +17,45 @@ from lib.export_probe import probe_output
 from lib.file_digest import fingerprint
 from lib.paths import REPO_ROOT
 from lib.production_plan import digest, load_plan
-from lib.revideo_evidence import inspection_plan, verify_export
-from lib.revideo_scene import sample
-from lib.revideo_stream import paint_shots, shots
+from lib.animation_evidence import inspection_plan, verify_export
+from lib.animation_scene import sample
+from lib.animation_stream import paint_shots, shots
 from lib.visual_workflow import _index, _load, _read, _write, advance, phases, require_render
 
-ENGINE = REPO_ROOT / "revideo-composer"
+ENGINE = REPO_ROOT / "pixi-composer"
 TIMELINE = "artifacts/visual/timeline.json"
 
 
-BACKEND_PACKAGES = {"revideo": ("@revideo/2d", "@revideo/core"), "pixijs": ("pixi.js", "@pixi/3d")}
+BACKEND_PACKAGES = {"pixijs": ("pixi.js", "@pixi/3d")}
 
 
 def installed(runtime):
     return all((ENGINE / "node_modules" / package).is_dir() for package in BACKEND_PACKAGES[runtime])
 
 
-def runtime_id(runtime="revideo"):
+def runtime_id(runtime="pixijs"):
     if runtime not in BACKEND_PACKAGES:
         raise ValueError(f"Unknown animation backend {runtime}")
     paths = [ENGINE / "package-lock.json", ENGINE / "render.mjs", ENGINE / "physics.mjs"]
     for path in sorted((ENGINE / "src").rglob("*.ts")):
-        if runtime == "revideo" and path.stem.startswith("pixi"):
-            continue
-        if runtime == "pixijs" and path.stem in {"view", "timeline", "graphics", "particles", "effects"}:
-            continue
         paths.append(path)
     paths.extend(
         Path(__file__).with_name(name)
         for name in (
-            "revideo_media.py",
-            "revideo_design.py",
-            "revideo_direction.py",
-            "revideo_animatic.py",
-            "revideo_scene.py",
-            "revideo_camera.py",
-            "revideo_space.py",
-            "revideo_dynamics.py",
+            "animation_media.py",
+            "animation_design.py",
+            "animation_direction.py",
+            "animation_animatic.py",
+            "animation_scene.py",
+            "animation_camera.py",
+            "animation_space.py",
+            "animation_dynamics.py",
             "rigid_body.py",
             "pbr.py",
             "pixi_assets.py",
             "animation_render.py",
-            "revideo_evidence.py",
-            "revideo_stream.py",
+            "animation_evidence.py",
+            "animation_stream.py",
             "visual_actions.py",
         )
     )
@@ -109,7 +105,7 @@ def verify_entry(project, plan, payload):
 
 def still_input(project, plan):
     if not plan.animation_tool:
-        raise ValueError("Select runtime revideo or pixijs")
+        raise ValueError("Select runtime pixijs")
     n = phases(plan).index("keyframes")
     records = _index(project)[:n]
     if len(records) != n:
@@ -130,7 +126,7 @@ def verify_receipt(project, token, mode, paths):
 
 
 def _paint(
-    folder, scenes, fps, mode, audio, *, runtime="revideo", project=None, profile="h264", supersample=1
+    folder, scenes, fps, mode, audio, *, runtime="pixijs", project=None, profile="h264", supersample=1
 ):
     if profile not in ("h264", "prores422", "prores4444") or supersample not in (1, 2, 3):
         raise ValueError("Invalid output profile or supersampling")
@@ -146,7 +142,7 @@ def _paint(
     if w * h * supersample**2 > 33554432 or max(w, h) * supersample > 16384:
         raise ValueError("Reduce supersampling to stay under 32 megapixels")
     still = mode == "stills"
-    scenes = [dict(s, revideo=dict(s["revideo"], supersample=supersample)) for s in scenes]
+    scenes = [dict(s, rig=dict(s["rig"], supersample=supersample)) for s in scenes]
     movie = "movie.mp4" if profile == "h264" else "movie.mov"
     probes, actions = ({}, []) if still else inspection_plan(scenes, fps)
     jobs = shots(scenes, fps, still, runtime_id(runtime), probes)
@@ -267,7 +263,7 @@ def render(project, mode, fps, profile="h264", supersample=1):
     ident = uuid4().hex
     with TemporaryDirectory(dir=project, prefix=f".{plan.runtime}-") as tmp:
         folder = Path(tmp)
-        from lib.revideo_media import resolve, mix
+        from lib.animation_media import resolve, mix
 
         cues = resolve(project, plan, scenes)
         track = None
@@ -294,10 +290,10 @@ def render(project, mode, fps, profile="h264", supersample=1):
         if any(
             part.get("pbr")
             for scene in scenes
-            for node in scene["revideo"]["nodes"].values()
+            for node in scene["rig"]["nodes"].values()
             for part in node["parts"]
         ):
-            report["shading"] = "pbr" if plan.runtime == "pixijs" else "vector_fallback"
+            report["shading"] = "pbr"
         models = {asset for scene in scenes for asset in scene.get("model_inventory", {})}
         if models:
             report["models"] = sorted(models)
@@ -316,7 +312,7 @@ def render(project, mode, fps, profile="h264", supersample=1):
                     in_transition = any(
                         s.get("transition")
                         and s["at"] <= beat["at"] < s["at"] + s["transition"]["duration"]
-                        for s in scene["revideo"]["shots"]
+                        for s in scene["rig"]["shots"]
                     )
                     revealing = (
                         not item["visible"] and sample(scene, beat["at"])[beat["focus"]]["reveal"] == 0
@@ -361,7 +357,7 @@ def run_stage(project, mode, *, audio=None, fps=30, profile="h264", supersample=
 
     plan = load_plan(project)
     if not plan.animation_tool:
-        raise ValueError("Select runtime revideo or pixijs")
+        raise ValueError("Select runtime pixijs")
     if mode == "bind":
         n = phases(plan).index("sources")
         records = _index(project)[:n]

@@ -354,7 +354,10 @@ class StageReview:
             packet["study_times"] = submission["study_times"]
             def sheet(study):
                 return f"artwork/{study['proof']}/sheet.png"
-            if self.plan.visual_process:
+            if self.plan.direct:
+                from lib.direct import review_evidence
+                packet.update(review_evidence(self.project))
+            elif self.plan.visual_process:
                 from lib.visual_workflow import require_render
                 data, _, _ = require_render(self.project, self.plan)
                 packet["scene_times"] = {k: [b["at"] for b in staging["beats"]]

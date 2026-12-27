@@ -7,10 +7,10 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 
-export async function openStage(executablePath, runtime = "revideo") {
-  if (runtime !== "revideo" && runtime !== "pixijs")
+export async function openStage(executablePath, runtime = "pixijs") {
+  if (runtime !== "pixijs")
     throw Error("Unknown animation backend");
-  const entry = runtime === "pixijs" ? "./src/pixi.ts" : "./src/view.ts";
+  const entry = "./src/pixi.ts";
   const bundle = await build({
     entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
     write: false,
@@ -20,10 +20,7 @@ export async function openStage(executablePath, runtime = "revideo") {
   });
   const browser = await chromium.launch({
     executablePath,
-    args:
-      runtime === "pixijs"
-        ? ["--enable-unsafe-swiftshader"]
-        : ["--disable-gpu"],
+    args: ["--enable-unsafe-swiftshader"],
   });
   try {
     const page = await browser.newPage({ serviceWorkers: "block" });

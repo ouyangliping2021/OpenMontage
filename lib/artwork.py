@@ -207,6 +207,9 @@ def verify_studies(project, outputs, studies):
     if not isinstance(studies, dict) or set(studies) != {o["path"] for o in outputs.values()}:
         raise ValueError("Submit artwork for every export using its exact output path")
     plan = load_plan(project)
+    if plan.direct:
+        from lib.direct import verify_delivery
+        return verify_delivery(project, plan, outputs, studies)
     if plan.visual_process:
         from lib.visual_workflow import verify_film
         return verify_film(project, plan, outputs, studies)

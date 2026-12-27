@@ -1,4 +1,4 @@
-"""Offline PixiJS 3D acceptance film. Run with python -m examples.revideo.melanoma FOLDER."""
+"""Offline PixiJS 3D acceptance film. Run with python -m examples.pixijs.melanoma FOLDER."""
 
 import argparse
 import json
@@ -6,13 +6,13 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
-from examples.revideo.cells import build
-from examples.revideo.studies import Study, backend_inputs, shot
+from examples.pixijs.cells import build
+from examples.pixijs.studies import Study, backend_inputs, shot
 from lib.animation_render import _paint
 from lib.preproduction import assemble, contract
 from lib.production_plan import Plan
-from lib.revideo_media import media_files, resolve
-from lib.revideo_scene import compile_scene, resolve_cues
+from lib.animation_media import media_files, resolve
+from lib.animation_scene import compile_scene, resolve_cues
 
 DURATION = [8, 8.5, 9, 10, 7.5, 9, 9, 10]
 STORY = [

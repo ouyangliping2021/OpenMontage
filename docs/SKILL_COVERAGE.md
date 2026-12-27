@@ -252,7 +252,7 @@ Select a method and its rejection condition from the [registry](../skills/techni
 
 ## Tool operations
 
-166 registered tools expose 345 operation contracts.
+165 registered tools expose 341 operation contracts.
 Inspect one with `python -m lib.production contract TOOL OPERATION`.
 See [independent work](ATOMIC_WORK.md) for instructions and limitations.
 Required fields are listed below. / separates alternatives. Inspect the schema for conditional rules.
@@ -502,10 +502,6 @@ Required fields are listed below. / separates alternatives. Inspect the schema f
 | realtime_audio | run | model, provider | output |
 | recraft_image | run | prompt | output |
 | remotion_caption_burn | run | input_path, output_path | output |
-| revideo_compose | final | mode, project_dir | master, video |
-| revideo_compose | master | mode, project_dir | master, video |
-| revideo_compose | preview | mode, project_dir | master, video |
-| revideo_compose | stills | mode, project_dir | inspection, keyframes |
 | runway_video | image_to_video | operation, prompt, (image_url / reference_image_urls) | output |
 | runway_video | text_to_video | operation, prompt | output |
 | runway_video | video_to_video | operation, prompt, (video_url) | output |

@@ -1,10 +1,8 @@
 # Bespoke Composition (Atelier Mode)
 
-> For original event-driven Auto animation, follow the [animation workflow](../../docs/revideo.md).
-> Use `revideo_compose` for `runtime: revideo` or `pixijs_compose` for `runtime: pixijs`.
-> PixiJS combines 2D layers with native 3D meshes for objects with depth.
-> Both share events, source binding and render commands that
-> replace the browser and React entry instructions below.
+> For original MG use [PixiJS Direct](../../docs/direct.md) and `pixijs_compose`.
+> Use the following guidance only for other composition tasks.
+
 
 
 > When `artwork.per_scene` is set, follow [the visual workflow](../../docs/visual-workflow.md)

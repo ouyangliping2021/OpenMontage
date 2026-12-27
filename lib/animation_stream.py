@@ -1,4 +1,4 @@
-"""Shot boundaries, Revideo tracks and a bounded, receipt-checked frame cache."""
+"""Shot boundaries, PixiJS tracks and a bounded, receipt-checked frame cache."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ from lib.artwork import _local
 from lib.execution_limits import _event, _journal
 from lib.file_digest import fingerprint
 from lib.production_plan import digest
-from lib.revideo_camera import _faces
+from lib.animation_camera import _faces
 from lib.pbr import face_attributes, Lighting
-from lib.revideo_scene import reference_frame
+from lib.animation_scene import reference_frame
 
 BUDGET = 512 * 1024**2
 
@@ -66,7 +66,7 @@ def shots(scenes, fps, still, engine, probes):
     """Keep absolute frame indices across cuts, including off-grid scene starts."""
     outgoing = None
     for scene in scenes:
-        rig, board = scene["revideo"], scene["board"]
+        rig, board = scene["rig"], scene["board"]
         start, end = (scene["scene"][k] for k in ("start_seconds", "end_seconds"))
         if _ceil(end, fps) <= _ceil(start, fps):
             raise ValueError("No frame in a scene. Increase fps")
@@ -94,14 +94,14 @@ def shots(scenes, fps, still, engine, probes):
             key = digest([common, shot, prior, frames, [probes.get(round(t * fps)) for t, _ in frames]])
             if previous:
                 old_scene, old_shot, old_common = previous
-                key = digest([key, old_common, old_scene["revideo"]["shots"]])
+                key = digest([key, old_common, old_scene["rig"]["shots"]])
                 yield key, dict(scene, outgoing=(old_scene, old_shot)), shot, frames
             else:
                 yield key, scene, shot, frames
 
 
 def _setup(scene, shot, frames, fps, still):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     style = rig["style"]
     native = native_tracks(rig)
     index = rig["shots"].index(shot)
@@ -180,29 +180,29 @@ def _samples(file, scene, shot, frames, fps, still, probes):
 def _cached(project, key):
     if not project:
         return None
-    path = _local(project, f".revideo-cache/{key}.bin")
+    path = _local(project, f".animation-cache/{key}.bin")
     if not path.is_file():
         return None
     receipt = digest(["frames", key, fingerprint(path)])
     with _journal(project, readonly=True) as db:
-        if db.execute("SELECT 1 FROM events WHERE id=? AND kind='revideo_frames'", (receipt,)).fetchone():
+        if db.execute("SELECT 1 FROM events WHERE id=? AND kind='animation_frames'", (receipt,)).fetchone():
             return path
     return None
 
 
 def _save(project, key, temp):
-    target = _local(project, f".revideo-cache/{key}.bin")
+    target = _local(project, f".animation-cache/{key}.bin")
     target.parent.mkdir(exist_ok=True)
     receipt = digest(["frames", key, fingerprint(temp)])
     temp.replace(target)
     with _journal(project) as db:
-        _event(db, receipt, "revideo_frames", dict(key=key))
+        _event(db, receipt, "animation_frames", dict(key=key))
 
 
 def _prune(project, protected=()):
     if not project:
         return
-    folder = _local(project, ".revideo-cache")
+    folder = _local(project, ".animation-cache")
     # Keep scheduled hits until they have been read. Evict older data as each
     # shot is published rather than accumulating an entire feature on disk.
     total = 0

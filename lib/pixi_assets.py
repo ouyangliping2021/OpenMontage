@@ -18,7 +18,7 @@ from PIL import Image
 from pydantic import Field, model_validator
 
 from lib.production_plan import Contract, Name, Text, digest
-from lib.revideo_design import Cue, Hex, Unit
+from lib.animation_design import Cue, Hex, Unit
 
 XYZ = Annotated[list[float], Field(min_length=3, max_length=3)]
 Positive = Annotated[float, Field(gt=0)]
@@ -220,14 +220,14 @@ class Spray(Contract):
 
 
 def direct(scene):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     start = scene["scene"]["start_seconds"]
     duration = scene["scene"]["end_seconds"] - start
 
     def local(value):
         if not isinstance(value, dict):
             return value
-        from lib.revideo_direction import cue_time
+        from lib.animation_direction import cue_time
 
         return cue_time(scene["timing"]["events"], value) - start
 

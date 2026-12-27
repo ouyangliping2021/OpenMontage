@@ -2,16 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openStage } from "./render.mjs";
 
-function both(name, check) {
-  for (const backend of ["revideo", "pixijs"]) {
-    test(backend + " " + name, async () =>
-      check(
-        await openStage(process.env.CHROMIUM || "/usr/bin/chromium", backend),
-      ),
-    );
-  }
+function browserTest(name, check) {
+  test(name, async () =>
+    check(await openStage(process.env.CHROMIUM || "/usr/bin/chromium")),
+  );
 }
-both(
+browserTest(
   "real nodes: seek determinism, movement, occlusion and focus masks",
   async (stage) => {
     try {
@@ -64,54 +60,63 @@ both(
   },
 );
 
-test("volume masks follow face order across objects even when layer indices are fixed", async () => {
-  const stage = await openStage(process.env.CHROMIUM || "/usr/bin/chromium");
+const solid = (id, z, tilt, fill, moves = []) => ({
+  id,
+  z,
+  origin: [80, 45],
+  pivot: [0.5, 0.5],
+  size: [80, 40],
+  worldDepth: 0,
+  angle: 0,
+  opacity: 1,
+  moves,
+  mesh: [
+    {
+      vertices: [
+        [-40, -20, -tilt],
+        [40, -20, tilt],
+        [40, 20, tilt],
+        [-40, 20, -tilt],
+      ],
+      light: 1,
+      alpha: 1,
+      fill,
+    },
+  ],
+});
+
+browserTest("volume masks respect mesh depth with fixed layer indices", async (stage) => {
   try {
-    const solid = { spatial: true, parts: [], size: [40, 40] };
+    const art = { spatial: true, parts: [], size: [80, 40] };
     await stage.setup({
       canvas: [160, 90],
       volume: true,
       effects: { middle: { contrast: 1.05 } },
       background: "#ddeeff",
       grain: 0,
-      objects: { parcel: solid, panel: solid },
+      objects: { parcel: art, panel: art },
+      timeline: {
+        first: 0, last: 1, fps: 24, still: true, depthRange: [-30, 30],
+        tracks: [
+          { ...solid("parcel", 1, 0, "#cc3311", [{
+            from: 0, to: 1, delta: [0, 0], depth_delta: -20, ease: "linear",
+            turn: 0, hop: 0, squash: 0, scale: 1, fade: 0,
+          }]), worldDepth: 10 },
+          solid("panel", 2, 0, "#008811"),
+        ],
+      },
     });
-    const face = (order, fill, pad = 0) => ({
-      xy: [
-        [40 - pad, 20 - pad],
-        [80 + pad, 20 - pad],
-        [80 + pad, 60 + pad],
-        [40 - pad, 60 + pad],
-      ],
-      order,
-      fill,
-      light: 1,
-      width: 0,
-      alpha: 1,
-    });
-    const frame = (front) =>
-      stage.sample({
-        focus: "parcel",
-        poses: {
-          parcel: { z: 1, opacity: 1, paths: [face(front ? 1 : 0, "#cc3311")] },
-          panel: {
-            z: 2,
-            opacity: 1,
-            paths: [face(front ? 0 : 1, "#008811", 5)],
-          },
-        },
-      });
-    const first = await frame(true);
+    const frame = (at) => stage.sample({ at, poses: {}, focus: "parcel" });
+    const first = await frame(0);
     assert.ok(first.fraction > 0.95);
-    const behind = await frame(false);
-    assert.equal(behind.visible, 0);
-    assert.deepEqual(await frame(true), first);
+    assert.equal((await frame(1)).visible, 0);
+    assert.deepEqual(await frame(0), first);
   } finally {
     await stage.close();
   }
 });
 
-both(
+browserTest(
   "native clock drives nodes without per-frame boxes and can seek exact stills",
   async (stage) => {
     try {
@@ -192,7 +197,7 @@ both(
   },
 );
 
-both(
+browserTest(
   "native layer filters, animated defocus and WebGL bloom change actual pixels without shifting focus",
   async (stage) => {
     try {
@@ -281,34 +286,10 @@ both(
   },
 );
 
-both(
+browserTest(
   "crossing solids split at contact and an invalid seek cannot replay a cached pose",
   async (stage) => {
     try {
-      const solid = (id, z, tilt, fill, moves = []) => ({
-        id,
-        z,
-        origin: [80, 45],
-        pivot: [0.5, 0.5],
-        size: [80, 40],
-        worldDepth: 0,
-        angle: 0,
-        opacity: 1,
-        moves,
-        mesh: [
-          {
-            vertices: [
-              [-40, -20, -tilt],
-              [40, -20, tilt],
-              [40, 20, tilt],
-              [-40, 20, -tilt],
-            ],
-            light: 1,
-            alpha: 1,
-            fill,
-          },
-        ],
-      });
       const advance = {
         from: 0,
         to: 1,
@@ -355,7 +336,7 @@ both(
   },
 );
 
-both(
+browserTest(
   "directed graphics preserve masks, subframes, clipped cuts and deterministic emitters",
   async (stage) => {
     const size = [48, 32],

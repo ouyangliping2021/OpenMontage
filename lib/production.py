@@ -5,6 +5,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import subprocess
 
 import yaml
 
@@ -123,8 +124,8 @@ def run(args):
         if args.skill:
             return {**catalog()[args.skill], "techniques": available(args.skill)}
         return {key: entry["use"] for key, entry in catalog().items()}
-    if args.command in {"revideo-schema", "pixijs-schema", "animation-schema"}:
-        from lib.revideo_scene import Animation
+    if args.command in {"pixijs-schema", "animation-schema"}:
+        from lib.animation_scene import Animation
         from lib.preproduction import contract
         from pydantic import TypeAdapter
         if args.phase == "motion":
@@ -145,13 +146,18 @@ def run(args):
     project = PROJECTS_DIR / args.project
     if args.command != "init" and (project / "project.json").exists():
         load_plan(project)
+    if args.command == "direct":
+        from lib.direct import run as direct
+        return direct(project, args.operation, args.input, args.scene)
+    if args.command in {"animation", "pixijs", "visual"} and load_plan(project).direct:
+        raise ValueError("Use python -m lib.production direct ID for scene production")
     if args.command == "model-info":
-        from lib.revideo_media import inspect_model
+        from lib.animation_media import inspect_model
         return inspect_model(project, load_plan(project), args.asset)
     if args.command == "reference":
         from lib.reference import analyze
         return analyze(project, args.source, depth=args.depth, save=args.save)
-    if args.command in {"revideo", "pixijs", "animation"}:
+    if args.command in {"pixijs", "animation"}:
         if args.command != "animation" and load_plan(project).runtime != args.command:
             raise ValueError("Use the selected project runtime or the animation command")
         from lib.animation_render import run_stage
@@ -219,7 +225,7 @@ def run(args):
         keep = {"review_policy", "action", "stage", "reason", "next", "gate", "review",
                 "blind", "final_review", "visual", "level", "mode", "materials", "usage", "delivery"}
         return {k: v for k, v in info.items() if k in keep}
-    if args.command == "start" and info["action"] == "resume" and "director" in info:
+    if args.command == "start" and info["action"] == "resume" and "director" in info and not load_plan(project).direct:
         # Recover an interrupted or damaged task handoff without restarting work or review.
         from lib.visual_workflow import start_director
         start_director(project, load_plan(project))
@@ -245,7 +251,12 @@ def main():
     sub.add_parser("catalog").add_argument("--skill")
     sub.add_parser("schema")
     from lib.preproduction import DRAFTS, PHASES, REVIEWS
-    sub.add_parser("animation-schema", aliases=["revideo-schema", "pixijs-schema"]).add_argument(
+    direct = sub.add_parser("direct", help="PixiJS scene production and local repairs")
+    direct.add_argument("project")
+    direct.add_argument("operation", choices=["plan", "design", "render", "review", "finish", "status"])
+    direct.add_argument("input", nargs="?", help="Plan, design or review file, or - for stdin")
+    direct.add_argument("--scene", help="Render only this design")
+    sub.add_parser("animation-schema", aliases=["pixijs-schema"]).add_argument(
         "phase", choices=sorted(DRAFTS | set(REVIEWS) | {"motion", "legacy-motion", "legacy-blocking"}))
     op = sub.add_parser("contract", help="List tool operations or inspect one complete contract")
     op.add_argument("tool")
@@ -266,7 +277,7 @@ def main():
     reference.add_argument("source", help="Local video path or permitted URL")
     reference.add_argument("--depth", choices=("standard", "deep"), default="standard")
     reference.add_argument("--save", action="store_true", help="Save local analysis, respecting human gates")
-    animation = sub.add_parser("animation", aliases=["revideo", "pixijs"], help="Render with the selected animation backend")
+    animation = sub.add_parser("animation", aliases=["pixijs"], help="Render a frozen staged animation project")
     animation.add_argument("project")
     animation.add_argument("mode", choices=("stills", "bind", "preview", "master", "final"))
     animation.add_argument("--audio", help="Existing project-relative final mix (bind only)")
@@ -329,7 +340,7 @@ def main():
             cmd.add_argument("path")
     try:
         print(json.dumps(run(parser.parse_args()), ensure_ascii=False, indent=2, default=str))
-    except (OSError, ValueError, KeyError, yaml.YAMLError) as exc:
+    except (OSError, ValueError, KeyError, yaml.YAMLError, subprocess.SubprocessError) as exc:
         parser.error(str(exc))
 
 

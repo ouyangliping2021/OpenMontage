@@ -6,11 +6,13 @@ on:
       - main
       - feature/auto-standalone
       - feature/auto-pixijs
+      - feature/pixi-direct-production
   push:
     branches:
       - main
       - feature/auto-standalone
       - feature/auto-pixijs
+      - feature/pixi-direct-production
 
 permissions:
   contents: read
@@ -50,11 +52,7 @@ jobs:
         run: make test
 
   animation:
-    name: ${{ matrix.backend }} browser and export checks
-    strategy:
-      fail-fast: false
-      matrix:
-        backend: [revideo, pixijs]
+    name: PixiJS browser and export checks
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -66,17 +64,11 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-          cache-dependency-path: revideo-composer/package-lock.json
+          cache-dependency-path: pixi-composer/package-lock.json
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: python -m venv .venv && make install-dev install-animation install-reference
       - run: |
           export CHROMIUM="$(command -v google-chrome)"
           test -x "$CHROMIUM"
-          if [ "${{ matrix.backend }}" = pixijs ]; then
-            npm --prefix revideo-composer test
-            .venv/bin/python -m pytest tests/lib/test_revideo.py -k pixijs -v
-            .venv/bin/python -m pytest tests/lib/test_pixi_assets.py -v
-          else
-            .venv/bin/python -m pytest tests/lib/test_revideo.py -k 'not pixijs' -v
-            .venv/bin/python -m pytest tests/lib/test_reference_generation.py -v
-          fi
+          npm --prefix pixi-composer test
+          .venv/bin/python -m pytest tests/lib/test_{animation,pixi_assets,reference_generation,direct}.py -v

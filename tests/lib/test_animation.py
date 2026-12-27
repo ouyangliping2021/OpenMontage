@@ -7,16 +7,16 @@ from math import dist
 
 import pytest
 
-from examples.revideo.studies import apple, backend_inputs, descent, impact, lever, shot, transfer, water
-from examples.revideo.studies import capture as capture_study
-from lib.checkpoint import init_project, write_checkpoint
+from examples.pixijs.studies import apple, backend_inputs, descent, impact, lever, shot, transfer, water
+from examples.pixijs.studies import capture as capture_study
+from lib.checkpoint import write_checkpoint
 from lib.export_probe import probe_output
 from lib.production import execute_tool, next_action
 from lib.production_plan import Plan, load_plan
 from lib.production_policy import PolicyDenied
-from lib.revideo_camera import camera_model
-from lib.revideo_render import ENGINE, browser, run_stage
-from lib.revideo_scene import (
+from lib.animation_camera import camera_model
+from lib.animation_render import ENGINE, browser, run_stage
+from lib.animation_scene import (
     Animation,
     EventDesign,
     _camera,
@@ -27,6 +27,21 @@ from lib.revideo_scene import (
 )
 from lib.visual_actions import point
 from lib.visual_workflow import advance, capture, require_render
+
+
+def frozen_project(project_id, *, title, production_plan, pipeline_dir):
+    """Exercise only the resume path for a saved 1.7 project. New films use Direct."""
+    from lib.checkpoint import init_project
+    from lib.production_plan import PLAN, digest
+
+    project = init_project(project_id, title=title, production_plan=production_plan, pipeline_dir=pipeline_dir)
+    saved = json.loads((project / PLAN).read_text())
+    saved["version"] = "1.7"
+    marker = json.loads((project / "project.json").read_text())
+    marker["plan_id"] = digest(saved)
+    (project / PLAN).write_text(json.dumps(saved))
+    (project / "project.json").write_text(json.dumps(marker))
+    return project
 
 
 def build(study, previous=None):
@@ -42,35 +57,28 @@ def build(study, previous=None):
     return compile_scene(key, data["scenes"]["scenes"][0], data, [960, 540], previous)
 
 
-def test_revideo_policy():
+def test_animation_policy():
     plan = lever().plan
     with pytest.raises(ValueError, match="code animation"):
         Plan.model_validate(dict(plan, permissions={"allow_code_animation": False}))
     with pytest.raises(ValueError, match="mode"):
         Plan.model_validate(dict(plan, mode="direct"))
     plan["steps"][0]["tools"] = ["video_compose"]
-    with pytest.raises(ValueError, match="revideo_compose"):
+    with pytest.raises(ValueError, match="pixijs_compose"):
         Plan.model_validate(plan)
 
 
 def test_backend_selection_and_isolation():
     from lib.animation_render import runtime_id
-    from lib.production_policy import _check_composition
-    from lib.revideo_stream import shots
+    from lib.animation_stream import shots
 
     scene = build(transfer())
-    keys = []
-    for runtime, other in [("pixijs", "revideo"), ("revideo", "pixijs")]:
-        plan = backend_inputs(transfer(), runtime)["plan"]
-        parsed = Plan.model_validate(plan)
-        assert parsed.version == "1.7" and parsed.staged
-        assert parsed.animation_tool == runtime + "_compose"
-        with pytest.raises(ValueError, match=other + "_compose"):
-            Plan.model_validate(dict(plan, runtime=other))
-        with pytest.raises(PolicyDenied, match="select runtime"):
-            _check_composition(parsed, other + "_compose", {})
-        keys.append({j[0] for j in shots([scene], 24, True, runtime_id(runtime), {})})
-    assert all(keys) and keys[0].isdisjoint(keys[1])
+    plan = backend_inputs(transfer(), "pixijs")["plan"]
+    parsed = Plan.model_validate(plan)
+    assert parsed.animation_tool == "pixijs_compose"
+    with pytest.raises(ValueError, match="runtime"):
+        Plan.model_validate(dict(plan, runtime="removed-backend"))
+    assert list(shots([scene], 24, True, runtime_id(), {}))
     with pytest.raises(ValueError, match="Unknown animation backend"):
         runtime_id("unrecognized")
 
@@ -195,13 +203,13 @@ def submit_fixture(project, drafts):
     return current
 
 
-def prepare(tmp_path, factory, reference=None, runtime="revideo"):
-    from examples.revideo.prepare import apply_reference, reference_inputs
+def prepare(tmp_path, factory, reference=None, runtime="pixijs"):
+    from examples.pixijs.prepare import apply_reference, reference_inputs
 
     data = backend_inputs(factory(), runtime)
     if reference:
         reference_inputs(data)
-    p = init_project("film", title="Test", production_plan=data.pop("plan"), pipeline_dir=tmp_path)
+    p = frozen_project("film", title="Test", production_plan=data.pop("plan"), pipeline_dir=tmp_path)
     if reference:
         before = data["direction"]["treatments"]["lever"]["style"]["materials"]["jade"]["fill"]
         cues = apply_reference(p, data, reference)
@@ -217,7 +225,7 @@ def test_stages_and_stale_receipts(tmp_path):
     with pytest.raises(ValueError, match="Inspect"):
         run_stage(p, "bind")
     with pytest.raises(PolicyDenied, match="keyframes"):
-        execute_tool(p, "revideo_compose", {"mode": "preview", "visual_purpose": "preview"})
+        execute_tool(p, "pixijs_compose", {"mode": "preview", "visual_purpose": "preview"})
     with pytest.raises(ValueError, match="Missing or stale"):
         advance(p, "keyframes", {"lever": []})
     # A declared phase can be re-submitted directly. No compiled state leaks into it.
@@ -234,7 +242,7 @@ requires_browser = pytest.mark.skipif(
         browser()
         and shutil.which("ffmpeg")
         and shutil.which("ffprobe")
-        and (ENGINE / "node_modules/@revideo/2d").is_dir()
+        and (ENGINE / "node_modules/@pixi/3d").is_dir()
     ),
     reason="Run make install-animation with Chromium",
 )
@@ -270,7 +278,7 @@ def test_auto_flat_preview(tmp_path, factory):
 
 
 @requires_browser
-@pytest.mark.parametrize("runtime", ["revideo", "pixijs"])
+@pytest.mark.parametrize("runtime", ["pixijs"])
 @pytest.mark.parametrize(
     "factory,reference",
     [
@@ -281,7 +289,7 @@ def test_auto_flat_preview(tmp_path, factory):
         (capture_study, None),
         (transfer, None),
         (impact, None),
-        (lever, ENGINE.parent / "examples/revideo/water.mp4"),
+        (lever, ENGINE.parent / "examples/pixijs/water.mp4"),
     ],
 )
 def test_export(tmp_path, factory, reference, runtime):
@@ -299,7 +307,7 @@ def test_export(tmp_path, factory, reference, runtime):
     output = run_stage(p, "master" if master else "preview", fps=20)
     assert output["next"] == "ready"
     if factory == impact:
-        expected = "pbr" if runtime == "pixijs" else "vector_fallback"
+        expected = "pbr"
         assert stills["shading"] == output["shading"] == expected
     advance(
         p, "ready", {study.name: "Fixture assertion: decoded action landmarks match at beats and midpoints."}
@@ -341,7 +349,7 @@ def test_export(tmp_path, factory, reference, runtime):
 
 
 def test_narration_retiming_and_ambiguity():
-    from lib.revideo_scene import resolve_cues
+    from lib.animation_scene import resolve_cues
 
     events = {
         "s1": {"cues": {"landing": 4.5}, "narration": {"leap": dict(section="verb", edge="end", offset=-0.2)}}
@@ -358,7 +366,7 @@ def test_narration_retiming_and_ambiguity():
 
 
 def test_semantic_actions():
-    from lib.revideo_scene import Movement
+    from lib.animation_scene import Movement
 
     leap = Movement(behavior="jump", delta=[150, 0])
     assert leap.via[1] < -60
@@ -378,10 +386,10 @@ def test_alternating_steps_keep_support_foot_on_plank():
 
 
 def test_release_carries_velocity_and_free_fall_has_no_plume():
-    from lib.revideo_dynamics import evaluate
+    from lib.animation_dynamics import evaluate
 
     scene = build(descent())
-    plan = scene["revideo"]["nodes"]["pod"]["dynamics"]
+    plan = scene["rig"]["nodes"]["pod"]["dynamics"]
     assert evaluate(plan, 0.8)[1] == pytest.approx([80, 40])
     assert evaluate(plan, 1.8)[1] == pytest.approx([80, 100])
     assert world_at(scene, 1.3)["jet"]["opacity"] == 0
@@ -396,10 +404,10 @@ def test_release_carries_velocity_and_free_fall_has_no_plume():
 
 
 def test_steering_braking_and_secondary_motion_share_one_clock():
-    from lib.revideo_dynamics import evaluate
+    from lib.animation_dynamics import evaluate
 
     scene = build(descent())
-    plan = scene["revideo"]["nodes"]["pod"]["dynamics"]
+    plan = scene["rig"]["nodes"]["pod"]["dynamics"]
     assert evaluate(plan, 2.55)[1] == pytest.approx([50, 100])
     assert evaluate(plan, 3.3)[1] == pytest.approx([20, 100])
     assert evaluate(plan, 4.05)[1] == pytest.approx([10, 50])
@@ -476,7 +484,7 @@ def test_feet_lock_and_bad_hinge_is_caught_between_beats():
 
 def test_camera_guard_preserves_rotated_group_and_rejects_exposed_edges():
     scene = build(descent())
-    scene["revideo"]["shots"][0].update(center=[710, 150], zoom=3, angle=13)
+    scene["rig"]["shots"][0].update(center=[710, 150], zoom=3, angle=13)
     poses = sample(scene, 1.4)
     for name in ("carrier", "pod"):
         for uv in ((0, 0), (0, 1), (1, 0), (1, 1)):
@@ -542,7 +550,7 @@ def test_spatial_contact_fits_projected_geometry_and_rejects_false_depth():
         part = dict(kind="rect", material="coral", position=[x / 2 for x in size])
         study.motion["nodes"][name].update(parts=[part], depth=180)
     scene = build(study)
-    insert = scene["revideo"]["shots"][1]
+    insert = scene["rig"]["shots"][1]
     assert insert["keep"] == ["apple", "head"]
     for at in [1.2, 2.2, 2.45, 3.59]:
         poses = sample(scene, at)
@@ -613,7 +621,7 @@ def test_unpowered_drift_and_wrong_exhaust_attachment():
 
 def test_physical_guidance_and_review_survive_resume(tmp_path):
     data = descent().inputs()
-    p = init_project("valley", title="Motion", production_plan=data.pop("plan"), pipeline_dir=tmp_path)
+    p = frozen_project("valley", title="Motion", production_plan=data.pop("plan"), pipeline_dir=tmp_path)
     write_checkpoint(tmp_path, "valley", "compose", "in_progress", {})
     result = submit_fixture(p, data)
     compiled = json.loads((p / "artifacts/scenes/descent.json").read_text())
@@ -736,7 +744,7 @@ def test_planner_does_not_need_authored_shot_list_or_explicit_emphasis():
     assert [s["pitch"] for s in shots[:4]] == [0, -34, 56, 0]
     study = descent()
     del study.motion["shots"]
-    shots = build(study)["revideo"]["shots"]
+    shots = build(study)["rig"]["shots"]
     assert shots[1]["keep"] == ["pod", "carrier"]
     assert all(s["pitch"] == 0 and s["framing"] not in ("low", "high") for s in shots)
     assert not any(s["start"] == 5 for s in shots)
@@ -745,7 +753,7 @@ def test_planner_does_not_need_authored_shot_list_or_explicit_emphasis():
 def test_explicit_pitch_blend_and_locked_camera_compatibility(recovery):
 
     copy = deepcopy(recovery)
-    shot2 = copy["revideo"]["shots"][1]
+    shot2 = copy["rig"]["shots"][1]
     shot2["blend"] = 1
     at = shot2["at"] + 0.5
     assert _camera(copy, at, world_at(copy, at))[4] == pytest.approx(-17)
@@ -756,9 +764,9 @@ def test_explicit_pitch_blend_and_locked_camera_compatibility(recovery):
 
 def test_follow_accounts_for_subject_depth(recovery):
     scene = deepcopy(recovery)
-    shot = scene["revideo"]["shots"][1]
+    shot = scene["rig"]["shots"][1]
     shot.update(lag=0, offset=[0, 0])
-    scene["revideo"]["nodes"][shot["target"]]["depth"] = 80
+    scene["rig"]["nodes"][shot["target"]]["depth"] = 80
     frames = world_at(scene, 3)
     target = frames[shot["target"]]
     project = camera_model(_camera(scene, 3, frames), (960, 540))
@@ -814,7 +822,7 @@ def test_depth_anchors_parent_motion_release_and_tracking():
     assert world_at(scene, 1.1)["tag"]["depth"] == pytest.approx(-39.5)
     assert world_at(scene, 2.6)["tag"]["depth"] == pytest.approx(223)
     assert world_at(scene, 2.6)["tag"]["x"] == world_at(scene, 0)["tag"]["x"]
-    scene["revideo"]["shots"][0].update(target="parcel", center=None)
+    scene["rig"]["shots"][0].update(target="parcel", center=None)
     for t in (0, 0.5, 1.9):
         camera = camera_at(scene, t)
         state = world_at(scene, t)["parcel"]
@@ -833,7 +841,7 @@ def test_depth_anchors_parent_motion_release_and_tracking():
 
 
 def test_visibility_splits_crossing_faces_and_ignores_authored_order():
-    from lib.revideo_space import resolve_visibility
+    from lib.animation_space import resolve_visibility
 
     def polygon(z, left, right):
         vertices = [(0, 0, left), (10, 0, right), (10, 10, right), (0, 10, left)]
@@ -855,7 +863,7 @@ def test_visibility_splits_crossing_faces_and_ignores_authored_order():
 
 def test_follow_and_small_rotation_need_no_tracking_paint():
     from io import StringIO
-    from lib.revideo_stream import _samples
+    from lib.animation_stream import _samples
 
     study = lever()
     shot = study.motion["shots"][0]
@@ -867,7 +875,7 @@ def test_follow_and_small_rotation_need_no_tracking_paint():
     scene = build(study)
     times = [b["at"] for b in scene["board"]["beats"]]
     assert sample(scene, times[1])["bird"]["box"] == sample(scene, times[2])["bird"]["box"]
-    rig = scene["revideo"]
+    rig = scene["rig"]
     output = StringIO()
     _samples(output, scene, rig["shots"][0], [(i / 24, None) for i in range(5)], 24, False, {})
     setup, *frames = map(json.loads, output.getvalue().splitlines())
@@ -879,30 +887,28 @@ def test_follow_and_small_rotation_need_no_tracking_paint():
 
 
 @requires_browser
-def test_pixijs_and_revideo_share_projection_and_coverage(tmp_path):
+def test_pixijs_repeatable_projection_and_coverage(tmp_path):
     from lib.animation_render import _paint
 
     scene = build(transfer())
     count = len(scene["board"]["beats"])
     rendered = {}
-    for runtime in ("pixijs", "revideo"):
+    for runtime in ("first", "repeat"):
         folder = tmp_path / runtime
         folder.mkdir()
-        _paint(folder, [scene], 24, "stills", None, runtime=runtime)
+        _paint(folder, [scene], 24, "stills", None, runtime="pixijs")
         rendered[runtime] = [json.loads((folder / f"{i}.json").read_text()) for i in range(count)]
-    for a, b in zip(rendered["pixijs"], rendered["revideo"], strict=True):
+    for a, b in zip(rendered["first"], rendered["repeat"], strict=True):
         assert a["focus"] == b["focus"]
         assert a["world"] == b["world"]
         assert a["camera"] == b["camera"]
         assert a["subject"] == pytest.approx(b["subject"])
-        # Compare rendered pixels as well as projected geometry. The two
-        # rasterizers differ at anti-aliased edges and subpixel seams.
         assert dist(a["centroid"], b["centroid"]) < 2
         assert a["fraction"] == pytest.approx(b["fraction"], abs=0.04)
 
 
 @requires_browser
-@pytest.mark.parametrize("runtime", ["revideo", "pixijs"])
+@pytest.mark.parametrize("runtime", ["pixijs"])
 def test_reuses_shots_and_rejects_changed_cache(tmp_path, runtime):
     project = prepare(tmp_path, apple, runtime=runtime)
     before = run_stage(project, "stills")
@@ -917,7 +923,7 @@ def test_reuses_shots_and_rejects_changed_cache(tmp_path, runtime):
     assert (project / before["keyframes"]["apple"][0]).read_bytes() == (
         project / after["keyframes"]["apple"][0]
     ).read_bytes()
-    for path in (project / ".revideo-cache").glob("*.bin"):
+    for path in (project / ".animation-cache").glob("*.bin"):
         path.write_bytes(b"corrupt")
     repaired = run_stage(project, "stills")
     assert repaired["cache"]["reused"] == 0
@@ -948,7 +954,7 @@ def test_real_tracking_shot_survives_compression_without_color_marks(tmp_path):
 
 def test_decoded_check_rejects_frozen_composite_and_invisible_action(tmp_path, monkeypatch):
     from PIL import Image
-    from lib import revideo_evidence as evidence
+    from lib import animation_evidence as evidence
 
     scene = build(lever())
     probes, actions = evidence.inspection_plan([scene], 20)
@@ -972,10 +978,10 @@ def test_decoded_check_rejects_frozen_composite_and_invisible_action(tmp_path, m
 
 def test_native_volume_stream_uses_reference_samples_only_for_checks():
     from io import StringIO
-    from lib.revideo_stream import _samples
+    from lib.animation_stream import _samples
 
     scene = build(transfer())
-    rig = scene["revideo"]
+    rig = scene["rig"]
     output = StringIO()
     _samples(output, scene, rig["shots"][0], [(0, None), (1, None), (2, None)], 24, False, {})
     setup, first, middle, last = map(json.loads, output.getvalue().splitlines())
@@ -1013,7 +1019,7 @@ def test_native_ik_pin_and_tracking_with_real_optics(tmp_path):
     [f"{family}_{kind}" for family in ("quint", "expo", "circ") for kind in ("in", "out", "in_out")],
 )
 def test_directed_easing_endpoints(curve):
-    from lib.revideo_design import ease
+    from lib.animation_design import ease
 
     samples = [ease(i / 32, curve, {}) for i in range(33)]
     assert samples == sorted(samples)
@@ -1042,11 +1048,11 @@ def test_window_bezier_and_event_cut_are_independent_of_frame_rate():
 
 
 @requires_browser
-@pytest.mark.parametrize("runtime", ["revideo", "pixijs"])
+@pytest.mark.parametrize("runtime", ["pixijs"])
 def test_directed_mixed_media_master(tmp_path, runtime):
     import subprocess
     import wave
-    from examples.revideo.studies import COLORS
+    from examples.pixijs.studies import COLORS
     from lib.export_probe import probe_output
 
     s = apple()
@@ -1090,7 +1096,7 @@ def test_directed_mixed_media_master(tmp_path, runtime):
     del s.events["cues"]["cue1"]
     s.events["sounds"] = [dict(event="drop", edge="contact", asset="assets/hit.wav")]
     drafts = backend_inputs(s, runtime)
-    p = init_project("film", title="Test", production_plan=drafts.pop("plan"), pipeline_dir=tmp_path)
+    p = frozen_project("film", title="Test", production_plan=drafts.pop("plan"), pipeline_dir=tmp_path)
     assets = p / "assets"
     assets.mkdir(exist_ok=True)
     (assets / "identity.cube").write_text(
@@ -1166,12 +1172,12 @@ def test_reject_missing_editorial_sources_and_invalid_cut_times():
 
 
 def test_cross_scene_match_uses_outgoing_art_and_revision_identity():
-    from lib.revideo_revision import scene_input
+    from lib.animation_revision import scene_input
 
     s = apple()
     s.motion["style"]["transition"] = dict(kind="shape_match", source="sun", target="branch", duration=0.3)
     compiled = build(s, previous=build(apple()))
-    assert compiled["revideo"]["shots"][0]["transition"]["source"] == "sun"
+    assert compiled["rig"]["shots"][0]["transition"]["source"] == "sun"
     inputs = s.inputs()
     inputs["staging"]["apple"]["carry"] = []
     inputs["art"]["apple"]["match_world"] = []
@@ -1199,11 +1205,11 @@ requires_solver = pytest.mark.skipif(
 
 @requires_solver
 def test_rigid_impact_is_repeatable_and_cues_follow_the_contact_pair():
-    from lib.revideo_direction import cue_time
+    from lib.animation_direction import cue_time
     from lib.rigid_body import turn
 
     scene = build(impact())
-    rig = scene["revideo"]
+    rig = scene["rig"]
     assert rig["simulation"]["dimension"] == 3
     assert rig["simulation"]["steps"] == 480
     events = scene["timing"]["events"]
@@ -1215,7 +1221,7 @@ def test_rigid_impact_is_repeatable_and_cues_follow_the_contact_pair():
     assert abs(before["angle"]) < 0.1
     # Seek in reverse and evaluate between integration steps on a fresh bake.
     repeat = build(impact())
-    assert rig["simulation"] == repeat["revideo"]["simulation"]
+    assert rig["simulation"] == repeat["rig"]["simulation"]
     for at in (3.2, t, 0.155, 1.625):
         assert world_at(scene, at) == world_at(repeat, at)
     altered = impact()
@@ -1226,7 +1232,7 @@ def test_rigid_impact_is_repeatable_and_cues_follow_the_contact_pair():
 
 @requires_solver
 def test_rigid_2d_compound_body_and_kinematic_driver():
-    from lib.revideo_scene import Rig, Movement
+    from lib.animation_scene import Rig, Movement
     from lib.rigid_body import Physics, bake, sample_body, changes_motion
 
     def actor(**params):
@@ -1255,7 +1261,7 @@ def test_rigid_2d_compound_body_and_kinematic_driver():
         channels={n: [] for n in nodes},
         moves={},
     )
-    scene = {"scene": dict(start_seconds=2, end_seconds=4), "revideo": rig}
+    scene = {"scene": dict(start_seconds=2, end_seconds=4), "rig": rig}
 
     def world(scene, t):
         return {
@@ -1285,7 +1291,7 @@ def test_rigid_2d_compound_body_and_kinematic_driver():
 def test_rigid_invalid_inputs_and_pbr_limits():
     from lib.pbr import Light, Surface
     from lib.rigid_body import rotate3
-    from lib.revideo_scene import _solve
+    from lib.animation_scene import _solve
 
     q = [0.5**0.5, 0, 0, 0.5**0.5]
     assert rotate3(q, 0, 5, 0) == pytest.approx((0, 0, 5))
@@ -1316,7 +1322,7 @@ def test_rigid_invalid_inputs_and_pbr_limits():
 def test_pixijs_pbr_local_texture_and_hdr_change_actual_pixels(tmp_path):
     from PIL import Image, ImageChops
     from lib.animation_render import _paint
-    from lib.revideo_media import media_files, resolve
+    from lib.animation_media import media_files, resolve
 
     s = transfer()
     plan = Plan.model_validate(backend_inputs(s, "pixijs")["plan"])
@@ -1359,7 +1365,7 @@ def test_pixijs_pbr_local_texture_and_hdr_change_actual_pixels(tmp_path):
 @requires_solver
 @pytest.mark.parametrize("dim", [2, 3])
 def test_rigid_joints_hold_in_local_space(dim):
-    from lib.revideo_scene import Rig
+    from lib.animation_scene import Rig
     from lib.rigid_body import Physics, bake, sample_body
 
     def actor(**params):
@@ -1407,7 +1413,7 @@ def test_rigid_joints_hold_in_local_space(dim):
         depth_range=[-100, 100],
         physics=Physics(gravity=vector(0, 200), joints=joints).model_dump(),
     )
-    bake(dict(scene=dict(start_seconds=0, end_seconds=1), revideo=rig), lambda scene, t: initial)
+    bake(dict(scene=dict(start_seconds=0, end_seconds=1), rig=rig), lambda scene, t: initial)
     for i, kind in enumerate(kinds):
         pose = {}
         sample_body(pose, nodes[kind]["baked"], 0.45)

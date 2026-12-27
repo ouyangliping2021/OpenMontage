@@ -52,7 +52,7 @@ def _check_intent(label, kind, v, end, a, drive):
 
 
 def compile_body(scene, name, previous, world_at):
-    rig = scene["revideo"]
+    rig = scene["rig"]
     node = rig["nodes"][name]
     steps = rig["channels"][name]
     commands = sorted((s for s in steps if s.get("intent")), key=lambda s: s["from"])
@@ -78,7 +78,7 @@ def compile_body(scene, name, previous, world_at):
         y0 = samples[0]["y"]
         start = at
     elif name in rig["match_world"] and previous:
-        prior = previous["revideo"]["nodes"].get(name, {}).get("dynamics")
+        prior = previous["rig"]["nodes"].get(name, {}).get("dynamics")
         if prior:
             inherited = evaluate(prior, previous["scene"]["end_seconds"])[1]
             if v is not None and math.dist(v, inherited) > 1e-5:

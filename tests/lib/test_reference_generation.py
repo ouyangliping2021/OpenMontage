@@ -16,7 +16,7 @@ from lib.reference import analyze
 
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
-CLIP = EXAMPLES / "revideo/apple.mp4"
+CLIP = EXAMPLES / "pixijs/apple.mp4"
 
 
 def start(tmp_path, *, online=False, gate=False, critical=False):

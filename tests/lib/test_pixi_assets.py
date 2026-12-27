@@ -8,14 +8,14 @@ from math import dist
 import pytest
 from PIL import Image, ImageChops
 
-from examples.revideo.cells import build as make_assets
-from examples.revideo.studies import backend_inputs, transfer
+from examples.pixijs.cells import build as make_assets
+from examples.pixijs.studies import backend_inputs, transfer
 from lib.animation_render import ENGINE, browser
 from lib.pixi_assets import Model, Shader, Spray, _document
 from lib.production_plan import Plan
-from lib.revideo_media import inspect_model, media_files, resolve
-from lib.revideo_stream import _samples
-from tests.lib.test_revideo import build, requires_browser
+from lib.animation_media import inspect_model, media_files, resolve
+from lib.animation_stream import _samples
+from tests.lib.test_animation import build, requires_browser
 
 
 def plan_for(study, runtime="pixijs"):
@@ -110,7 +110,7 @@ def test_pixi_event_bindings_and_limits():
     s = rigged()
     s.motion["moves"]["feed"]["performance"] = {"clip": "walk", "speed": 0.7}
     scene = build(s)
-    rig = scene["revideo"]
+    rig = scene["rig"]
     assert rig["style"]["lighting"]["lights"][0]["keys"][0]["at"] == 2.2
     assert rig["nodes"]["plunger"]["socket3d"]["end"] == 2.2
     assert rig["nodes"]["parcel"]["model3d"]["clips"][0]["duration"] == 2.2
@@ -162,7 +162,7 @@ def test_pixi_assets_approval_and_dependency_hashes(tmp_path):
     assert info["clips"] == ["float", "dock"] and "leftArm" in info["nodes"]
     assert scene["model_inventory"]["assets/cell.gltf"]["morphs"] == [1, 1, 1]
     with pytest.raises(ValueError, match="PixiJS"):
-        media_files(tmp_path, plan_for(transfer(), "revideo"), scene)
+        media_files(tmp_path, plan.model_copy(update={"runtime": "ffmpeg"}), scene)
     Image.new("RGB", (16, 16), "#000000").save(model.parent / "cell texture.png")
     with pytest.raises(ValueError, match="Changed animation assets"):
         resolve(tmp_path, plan, [scene])
@@ -190,13 +190,13 @@ def test_pixi_native_seek_and_particle_pixels(tmp_path):
     with path.open("w") as f:
 
         def samples(s, frames):
-            _samples(f, s, s["revideo"]["shots"][0], frames, 24, True, {})
+            _samples(f, s, s["rig"]["shots"][0], frames, 24, True, {})
 
         samples(scene, [(0.63, "plunger"), (0.21, "plunger"), (0.63, "plunger")])
         other = deepcopy(scene)
-        other["revideo"]["moves"]["feed"]["gpu_particles"] = None
+        other["rig"]["moves"]["feed"]["gpu_particles"] = None
         samples(other, [(0.63, "plunger")])
-        other["revideo"]["nodes"]["plunger"]["socket3d"] = None
+        other["rig"]["nodes"]["plunger"]["socket3d"] = None
         samples(other, [(0.63, "plunger")])
     subprocess.run(
         ["node", str(ENGINE / "render.mjs"), browser(), str(path), "stills", "pixijs"],
@@ -227,15 +227,15 @@ def test_pixi_native_seek_and_particle_pixels(tmp_path):
 
 
 def test_pixijs_art_catalog_precedes_layout_and_survives_assembly(tmp_path):
-    from lib.checkpoint import init_project, write_checkpoint
+    from lib.checkpoint import write_checkpoint
     from lib.production import next_action
-    from tests.lib.test_revideo import submit_fixture
+    from tests.lib.test_animation import frozen_project, submit_fixture
 
     study = transfer()
     study.motion["nodes"]["parcel"]["model3d"] = {"asset": "assets/antibody.glb", "units": 1.1}
     study.motion["moves"]["feed"]["performance"] = {"clip": "float", "loop": True}
     data = backend_inputs(study, "pixijs")
-    p = init_project("film", title="Model", production_plan=data.pop("plan"), pipeline_dir=tmp_path)
+    p = frozen_project("film", title="Model", production_plan=data.pop("plan"), pipeline_dir=tmp_path)
     make_assets(p / "assets")
     write_checkpoint(tmp_path, "film", "compose", "in_progress", {})
     submit_fixture(p, data)
@@ -244,8 +244,8 @@ def test_pixijs_art_catalog_precedes_layout_and_survives_assembly(tmp_path):
     after = p / "artifacts/05_layout_staging/transfer/models.json"
     assert before.read_bytes() == after.read_bytes()
     scene = json.loads((after.parent / "scene.json").read_text())
-    assert scene["revideo"]["nodes"]["parcel"]["model3d"]["clips"][0]["clip"] == "float"
-    assert "models" not in scene["revideo"]
+    assert scene["rig"]["nodes"]["parcel"]["model3d"]["clips"][0]["clip"] == "float"
+    assert "models" not in scene["rig"]
 
 
 @requires_browser
@@ -253,7 +253,7 @@ def test_pixi_depth_passes_and_light_tracks_preserve_foreground(tmp_path):
     """A 2D overlay sits above a semi-transparent solid and two crossing rails."""
     from io import BytesIO
 
-    from lib.revideo_stream import _read_frame
+    from lib.animation_stream import _read_frame
 
     study = transfer()
     study.add(
@@ -294,7 +294,7 @@ def test_pixi_depth_passes_and_light_tracks_preserve_foreground(tmp_path):
     with path.open("w") as f:
         for feature in ("baseline", "ssao", "dof", "lighting", "toon", "shader"):
             trial = deepcopy(scene)
-            rig = trial["revideo"]
+            rig = trial["rig"]
             shot = rig["shots"][0]
             if feature in ("ssao", "dof"):
                 shot[feature] = None
@@ -322,8 +322,8 @@ def test_pixi_depth_passes_and_light_tracks_preserve_foreground(tmp_path):
 
 
 def test_example_reuses_saved_chapter_design(tmp_path):
-    from examples.revideo.melanoma import STORY, compile_study, run, validate_drafts
-    from examples.revideo.melanoma_finish import CUES, DURATION, FPS, captions
+    from examples.pixijs.melanoma import STORY, compile_study, run, validate_drafts
+    from examples.pixijs.melanoma_finish import CUES, DURATION, FPS, captions
 
     make_assets(tmp_path / "assets")
     assert len(STORY) == len(CUES) == len(DURATION)
@@ -341,6 +341,6 @@ def test_example_reuses_saved_chapter_design(tmp_path):
         assert len(scene["shot_list"]) == 2
         assert scene["model_inventory"]
         if entry[0] == "block":
-            clips = scene["revideo"]["nodes"]["antibody"]["model3d"]["clips"]
+            clips = scene["rig"]["nodes"]["antibody"]["model3d"]["clips"]
             assert [clip["clip"] for clip in clips] == ["float", "dock"]
             assert clips[1]["start"] == scene["timing"]["events"]["reply"]["marks"]["start"]

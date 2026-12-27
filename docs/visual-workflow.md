@@ -1,9 +1,8 @@
 # Auto animation from an empty canvas
 
-> For Auto with `runtime: revideo` or `runtime: pixijs`, follow the [animation workflow](revideo.md).
-> Select `revideo_compose` or `pixijs_compose` respectively.
-> The shared events, source binding and render commands
-> replace the browser and React entry instructions below.
+> For original MG use [PixiJS Direct](direct.md) and `pixijs_compose`.
+> Use the following guidance only for other composition tasks.
+
 
 
 When the assignment has `artwork.per_scene`, follow this sequence in both Standard and Pro. For plan 1.5 the first stage that constructs the animation owns the visual workflow.
