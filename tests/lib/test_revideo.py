@@ -1285,8 +1285,17 @@ def test_rigid_2d_compound_body_and_kinematic_driver():
 def test_rigid_invalid_inputs_and_pbr_limits():
     from lib.pbr import Light, Surface
     from lib.rigid_body import rotate3
+    from lib.revideo_scene import _solve
 
-    assert rotate3([0.5**0.5, 0, 0, 0.5**0.5], 0, 5, 0) == pytest.approx((0, 0, 5))
+    q = [0.5**0.5, 0, 0, 0.5**0.5]
+    assert rotate3(q, 0, 5, 0) == pytest.approx((0, 0, 5))
+    ref = dict(x=5, y=7, depth=10, angle=0, rotation=q, pivot=[0.5, 0.5], sx=10, sy=10)
+    pin = dict(
+        pin=dict(target="ball", anchor=[0.5, 1], radius=0), ground=None, arm=None, look_at=None, limits=None
+    )
+    marker = dict(x=0, y=0)
+    _solve(pin, marker, {"ball": ref}, {}, "marker")
+    assert marker == pytest.approx(dict(x=5, y=7))
     with pytest.raises(ValueError):
         Light(position=[0, 0, 0])
     with pytest.raises(ValueError):

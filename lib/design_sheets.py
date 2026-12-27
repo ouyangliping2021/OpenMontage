@@ -46,7 +46,7 @@ def draw(group, part, size, material):
     )
     attrs["stroke-width"] = str(material["width"])
     kind = part["kind"]
-    if kind == "ellipse":
+    if kind in ("ellipse", "sphere"):
         SubElement(group, "ellipse", rx=str(w / 2), ry=str(h / 2), **attrs)
     elif kind == "path":
         SubElement(group, "path", d=part["data"], **attrs)

@@ -381,6 +381,9 @@ def check_design(phase, data, scenes):
                         raise ValueError(f"{key}/{name}: unapproved material")
                     if node["depth"] is not None and part["kind"] not in ("rect", "cylinder", "sphere"):
                         raise ValueError(f"{name}: spatial art needs solids")
+                    material = style["materials"][part["material"]]
+                    if material.get("pbr") and (node["depth"] is None or node["cable"]):
+                        raise ValueError(f"{name}: PBR requires a solid with depth")
                     if part["kind"] in ("cylinder", "sphere") and node["depth"] is None:
                         raise ValueError(f"{name}: cylinder or sphere needs depth")
             files[f"artifacts/04_art_design/{key}.svg"] = art_sheet(art, style)

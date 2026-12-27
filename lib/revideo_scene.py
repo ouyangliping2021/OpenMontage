@@ -413,11 +413,7 @@ def _solve(node, state, frames, elbows, name):
     """Kinematic constraints in world space, before camera projection."""
     if link := node["pin"]:
         ref = frames[link["target"]]
-        a, b = link["anchor"]
-        u, v = ref["pivot"]
-        x, y = _rotate((a - u) * ref["sx"], (b - v) * ref["sy"], ref["angle"])
-        x += ref["x"]
-        y += ref["y"]
+        x, y = _world_point(ref, link["anchor"])
         angle = math.atan2(state["y"] - y, state["x"] - x)
         state.update(x=x + link["radius"] * math.cos(angle), y=y + link["radius"] * math.sin(angle))
     if node["ground"] is not None and not node.get("dynamic"):
@@ -1102,12 +1098,15 @@ def compile_scene(key, scene, data, canvas, previous):
         before = world_at(previous, previous["scene"]["end_seconds"])[name]
         after = world_at(compiled, scene["start_seconds"])[name]
         if (
-            any(
+            before.keys() != after.keys()
+            or any(
                 not math.isclose(value, after[field], abs_tol=1e-6, rel_tol=0)
                 if isinstance(value, (float, int))
                 else value != after[field]
                 for field, value in before.items()
+                if field != "rotation"
             )
+            or (before.get("rotation") and rigid_body.turn(before, after) > 1e-4)
             or previous["revideo"]["nodes"][name]["parts"] != nodes[name]["parts"]
             or (previous["revideo"]["nodes"][name].get("depth") is None) != (nodes[name]["depth"] is None)
         ):

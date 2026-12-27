@@ -1398,7 +1398,7 @@ def impact():
         0,
         "Blackened steel with a gold pinstripe",
         [
-            box("base", 460, 28, 920, 56, 305),
+            box("base", 460, 32, 920, 48, 305),
             box("deck", 460, 5, 922, 10, 307),
             box("brass", 460, 18, 920, 3, 306),
             box("base", 460, 60, 854, 12, 275),
