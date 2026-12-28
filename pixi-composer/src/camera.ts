@@ -36,6 +36,25 @@ export type Pose = {
   quad?: Vertex[];
 };
 const radians = Math.PI / 180;
+// Both native renderers orbit in Y-up space, in yaw/pitch/roll order.
+export function orbit(
+  [x, y, zoom, roll, pitch, distance, yaw, aim]: Camera,
+  height: number,
+) {
+  return {
+    x,
+    y: -y,
+    z: aim,
+    yaw: yaw * radians,
+    pitch: -pitch * radians,
+    roll: -roll * radians,
+    distance,
+    fov: (2 * Math.atan(height / (2 * distance * zoom))) / radians,
+    near: distance * 0.025,
+    far: distance * 1000,
+  };
+}
+
 export function lens(
   [cx, cy, zoom, roll, pitch, distance, yaw, aim]: Camera,
   [w, h]: Pair,

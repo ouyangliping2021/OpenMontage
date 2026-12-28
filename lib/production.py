@@ -251,7 +251,7 @@ def main():
     sub.add_parser("catalog").add_argument("--skill")
     sub.add_parser("schema")
     from lib.preproduction import DRAFTS, PHASES, REVIEWS
-    direct = sub.add_parser("direct", help="PixiJS scene production and local repairs")
+    direct = sub.add_parser("direct", help="PixiJS and Three.js scene production and local repairs")
     direct.add_argument("project")
     direct.add_argument("operation", choices=["plan", "design", "render", "review", "finish", "status"])
     direct.add_argument("input", nargs="?", help="Plan, design or review file, or - for stdin")

@@ -24,4 +24,4 @@ python -m lib.production status orchard --brief
 - 用 `python -m backlot open savings` 查看项目。进度保存在 `projects/项目名`，用 `python -m lib.production status savings` 恢复。
 - 运行 `make lint`、`make test` 和 `make test-animation` 验证环境。其他可选渲染器包括 Remotion、HyperFrames 和 FFmpeg。外部生成服务需要单独配置和授权。
 
-本分支保留已有 Auto 项目的计划版本和审批记录。新建 MG 动画统一使用 PixiJS Direct。使用已移除引擎的项目请在原分支继续制作。
+本分支保留已有 Auto 项目的计划版本和审批记录。[Direct](docs/direct.md) 支持逐场或逐镜头选择 PixiJS、PixiJS 3D 和 Three.js。用 `python -m examples.pixijs.prepare transfer conveyor3d --renderer threejs` 试渲染。使用已移除引擎的项目请在原分支继续制作。

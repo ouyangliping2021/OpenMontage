@@ -1,6 +1,9 @@
 # Animation Runtime Selector
 
-> For original MG use [PixiJS Direct](../../docs/direct.md) and `pixijs_compose`.
+> For original MG use [Direct](../../docs/direct.md) and `pixijs_compose`.
+> Keep the project runtime `pixijs`. Choose `renderer` per scene or camera shot:
+> `pixijs` for graphics and basic 3D, `threejs` for complex shared-depth scenes
+> and procedural geometry, or `auto` to defer to the compiled shot's capabilities.
 > Use the following guidance only for other composition tasks.
 
 

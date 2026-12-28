@@ -12,7 +12,7 @@ import yaml
 from examples.pixijs.relay import relay
 from examples.pixijs.studies import transfer
 from lib.artifact_audit import audit
-from lib.direct import STEPS, run
+from lib.direct import STEPS, Scene, run
 from lib.direct_scene import compile_design
 from lib.export_probe import probe_output
 from lib.production import next_action
@@ -66,8 +66,6 @@ def test_direct_local_timing_and_plan_limits(tmp_path):
         run(project, "plan", dict(data, audio="../external.wav"))
     assert not project.exists()
     run(project, "plan", data)
-    from lib.direct import Scene
-
     s = Scene.model_validate(scene)
     design = relay()
     design["staging"]["beats"][-1]["at"] = 6
@@ -76,7 +74,8 @@ def test_direct_local_timing_and_plan_limits(tmp_path):
 
 
 @requires_browser
-def test_two_scenes_repair_review_and_stream_copy(tmp_path):
+@pytest.mark.parametrize("mixed", [False, True])
+def test_two_scenes_repair_review_and_stream_copy(tmp_path, mixed):
     p = tmp_path / "two"
     source = transfer()
     # Native depth and a separate flat design share the same output canvas and local clock.
@@ -92,12 +91,21 @@ def test_two_scenes_repair_review_and_stream_copy(tmp_path):
             film()["scenes"][0],
         ],
     )
+    if mixed:
+        data["scenes"][0]["renderer"] = "threejs"
+        shots = draft["layout"]["transfer"]["shots"]
+        shots[1]["renderer"] = "pixijs"
+        shots[2]["transition"] = dict(kind="wipe", duration=0.15)
     run(p, "plan", data)
     with wave.open(str(p / data["audio"]), "w") as wav:
         wav.setparams((1, 2, 48000, 0, "NONE", ""))
         wav.writeframes(bytes(2 * 48000 * 9))
     first = run(p, "design", draft)["transfer"]
     assert first["next"] == "review" and (p / first["sheet"]).is_file()
+    expected = ["threejs", "pixijs", "threejs"] if mixed else ["pixijs"] * 3
+    assert first["shot_renderers"] == expected
+    timing = json.loads((p / first["clip"]).with_name("timing.json").read_text())
+    assert [shot["renderer"] for shot in timing["shots"]] == expected
     assert run(p, "render", scene_id="transfer")["transfer"]["reused"]
     saved = (p / first["clip"]).stat().st_mtime_ns
     note = dict(
@@ -115,6 +123,7 @@ def test_two_scenes_repair_review_and_stream_copy(tmp_path):
         obj["box"][0] += 240
         obj["box"][1] += 135
     info = run(p, "design", second)["relay"]
+    assert set(info["shot_renderers"]) == {"pixijs"}
     feedback = dict(
         id="relay",
         revision=info["revision"],
@@ -145,6 +154,13 @@ def test_two_scenes_repair_review_and_stream_copy(tmp_path):
     assert result["next"] == "finish"
     assert all(v["reused"] for v in run(p, "render").values())
     assert saved == (p / first["clip"]).stat().st_mtime_ns
+    if mixed:
+        # Changing the default must only invalidate the scene that owns it.
+        changed = deepcopy(data)
+        changed["scenes"][0]["renderer"] = "pixijs"
+        state = run(p, "plan", changed)
+        assert state["completed"] == ["relay"] and state["next"] == "render"
+        assert run(p, "plan", data)["next"] == "finish"
     output = run(p, "finish")
     assert next_action(p)["action"] == "finished"
     path = p / output["video"]
@@ -171,3 +187,123 @@ def test_two_scenes_repair_review_and_stream_copy(tmp_path):
     resume = next_action(p)
     assert resume["action"] == "start"
     assert resume["visual"]["scene"] == "transfer" and resume["visual"]["next"] == "render"
+
+
+def test_renderer_selection_and_constraints(tmp_path):
+    source = transfer()
+    plan = Plan.model_validate(source.plan)
+    scene = Scene(id="transfer", duration=6, script=plan.request, shot=plan.intent, renderer="auto")
+
+    def choices():
+        compiled = compile_design(tmp_path, plan, scene, source.inputs())
+        return [s["renderer"] for s in compiled["shot_list"]]
+
+    assert choices() == ["pixijs"] * 3
+    source.motion["style"]["materials"]["coral"]["pbr"] = {"clearcoat": 0.8}
+    shots = source.motion["shots"]
+    shots[0]["ssao"] = {}
+    shots[2]["renderer"] = "pixijs"
+    assert choices() == ["pixijs", "threejs", "pixijs"]
+    shots[0]["renderer"] = "threejs"
+    with pytest.raises(ValueError, match="ssao"):
+        choices()
+    shots[0]["renderer"] = "unknown"
+    with pytest.raises(ValueError, match="renderer"):
+        choices()
+    flat = Scene.model_validate(dict(film()["scenes"][0], renderer="threejs"))
+    with pytest.raises(ValueError, match="depth_range"):
+        compile_design(tmp_path, Plan.model_validate(film()["production"]), flat, relay())
+
+
+@requires_browser
+def test_three_procedural_glb_and_layers_seek(tmp_path):
+    from tests.lib.test_pixi_assets import external
+    from lib.animation_media import resolve
+    from lib.animation_render import ENGINE, browser
+    from lib.animation_stream import _samples
+
+    source = transfer()
+    plan = Plan.model_validate(source.plan)
+    entry = Scene(id="transfer", duration=6, script=plan.request, shot=plan.intent, renderer="auto")
+    # The second model uses a local BIN, a percent-encoded image path and morph weights.
+    base, _, _, _ = external(tmp_path)
+    source.motion["nodes"]["socket"]["model3d"] = base["rig"]["nodes"]["parcel"]["model3d"]
+    source.motion["nodes"]["parcel"]["model3d"] = dict(
+        asset="assets/antibody.glb",
+        units=1.25,
+        clips=[dict(clip="float", start=0, duration=2.2)],
+        channels=[
+            dict(
+                node="hinge",
+                bone=True,
+                property="rotation",
+                keys=[dict(at=0, value=[0, 0, 0]), dict(at=1, value=[0, 5, 20])],
+            )
+        ],
+    )
+    source.motion["style"]["materials"]["blue"]["pbr"] = {"clearcoat": 0.7}
+    source.add(
+        "pipe",
+        [370, 120, 180, 90],
+        10,
+        "A curved tube",
+        [dict(kind="rect", material="blue", position=[90, 45], thickness=20)],
+        depth=120,
+        geometry3d=dict(kind="tube", radius=10, points=[[-80, 30, 0], [0, -30, 0], [80, 30, 0]]),
+    )
+    source.add(
+        "vase",
+        [450, 230, 70, 80],
+        11,
+        "Turned spindle",
+        [dict(kind="rect", material="gold", position=[35, 40], thickness=70)],
+        depth=120,
+        geometry3d=dict(kind="lathe", profile=[[0, 40], [35, 30], [20, -40], [0, -40]]),
+    )
+    source.add(
+        "overlay",
+        [380, 60, 30, 30],
+        12,
+        "Flat registration mark",
+        [dict(kind="ellipse", material="ink", position=[15, 15], size=[30, 30])],
+        layer="near",
+    )
+    data = source.inputs()
+    with pytest.raises(ValueError, match="geometry3d"):
+        compile_design(tmp_path, plan, entry.model_copy(update={"renderer": "pixijs"}), data)
+    scene = compile_design(tmp_path, plan, entry, data)
+    assert scene["shot_list"][0]["renderer"] == "threejs"
+    assert set(scene["media"]) == {
+        "assets/antibody.glb",
+        "assets/cell.gltf",
+        "assets/parts.bin",
+        "assets/cell texture.png",
+    }
+    resolve(tmp_path, plan, [scene])
+    path = tmp_path / "frames.jsonl"
+    with path.open("w") as file:
+        frames = [
+            (0.6, "parcel"),
+            (1.8, "parcel"),
+            (0.6, "parcel"),
+            (0.6, "pipe"),
+            (0.6, "vase"),
+            (0.6, "overlay"),
+        ]
+        _samples(file, scene, scene["rig"]["shots"][0], frames, 24, True, {})
+    subprocess.run(
+        ["node", str(ENGINE / "render.mjs"), browser(), str(path), "stills", "threejs"],
+        cwd=tmp_path,
+        check=True,
+        timeout=120,
+    )
+    stats = [json.loads((tmp_path / f"{i}.json").read_text()) for i in range(len(frames))]
+    assert stats[0]["native3d"]["clip"] == "float"
+    assert stats[0]["native3d"]["asset"] == "assets/antibody.glb"
+    assert stats[0]["native3d"]["screen"] != stats[1]["native3d"]["screen"]
+    assert (tmp_path / "0.png").read_bytes() == (tmp_path / "2.png").read_bytes()
+    assert (tmp_path / "0.png").read_bytes() != (tmp_path / "1.png").read_bytes()
+    assert all(s["visible"] > 40 for s in stats)
+    (tmp_path / "assets/parts.bin").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="buffer|GLB|glTF"):
+        resolve(tmp_path, plan, [scene])

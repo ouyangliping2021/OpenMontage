@@ -8,9 +8,9 @@ import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 
 export async function openStage(executablePath, runtime = "pixijs") {
-  if (runtime !== "pixijs")
+  if (runtime !== "pixijs" && runtime !== "threejs")
     throw Error("Unknown animation backend");
-  const entry = "./src/pixi.ts";
+  const entry = runtime === "threejs" ? "./src/three.ts" : "./src/index.ts";
   const bundle = await build({
     entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
     write: false,

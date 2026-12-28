@@ -77,6 +77,11 @@ animation step. Complete any reference, script and voice preparation first.
 Read only the current scene, its local error or review, and the relevant controls.
 Use the short [Python example](examples/pixijs/relay.py) for new designs.
 Use [3D controls](docs/pixi3d.md) for glTF, optics, light and particles.
+Choose `scenes[].renderer` when planning. Use `pixijs` for graphics, basic solids,
+or Pixi-specific effects. Use `threejs` with `art.depth_range` for procedural
+geometry, complex glTF or physical materials. Use `auto` when the choice depends
+on the finished design. Override at a camera cut with `layout.shots[].renderer`.
+Check the resolved renderers in timing.json and inspect cuts for continuity.
 
 1. Save the film script, narration, art direction and shot list with
    `python -m lib.production direct ID plan FILE`. Use measured reference evidence if supplied.

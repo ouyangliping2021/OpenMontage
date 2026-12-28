@@ -16,6 +16,7 @@ from pydantic import Field, model_validator
 
 from lib import animation_camera as lens, rigid_body, pixi_assets
 from lib.pbr import Lighting, Surface
+from lib.scene_renderers import Lathe, Renderer, Tube, route_shots
 from lib.animation_space import resolve_visibility
 from lib.artwork import Board
 from lib.production_plan import Contract, Name, Text
@@ -226,6 +227,7 @@ class Arm(Contract):
 
 
 class Rig(Contract):
+    geometry3d: Tube | Lathe | None = None
     model3d: pixi_assets.Model | None = None
     socket3d: pixi_assets.Socket | None = None
     body: rigid_body.Body | None = None
@@ -315,6 +317,7 @@ class Movement(Timing):
 
 
 class Shot(Contract):
+    renderer: Renderer | None = None
     dof: pixi_assets.Dof | None = None
     ssao: pixi_assets.Occlusion | None = None
     cut_on: Cue | None = None
@@ -928,7 +931,7 @@ def _check_contacts(scene):
             raise ValueError(f"{name}: contact fails at {t:g}s, world gap {gap:g}px")
 
 
-def compile_scene(key, scene, data, canvas, previous):
+def compile_scene(key, scene, data, canvas, previous, *, renderer: Renderer | None = None):
     """Resolve event windows, drawing parts and camera shots before any stills."""
     setting = data["sets"][key]
     layout = data["layout"][key]
@@ -1143,6 +1146,7 @@ def compile_scene(key, scene, data, canvas, previous):
     compiled["motion_review"] = review_motion(compiled)
     lens.validate_coverage(compiled)
     compiled["shot_list"] = lens.coverage(compiled, camera_at, sample)
+    route_shots(compiled, renderer)
     return compiled
 
 

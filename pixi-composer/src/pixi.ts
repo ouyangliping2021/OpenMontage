@@ -111,11 +111,65 @@ function layer(parent: Container, name: Layer, setup: Setup) {
   };
 }
 
-async function pixi(setup: Setup, raster: CanvasRenderingContext2D) {
+export type VolumePass = {
+  canvas: HTMLCanvasElement;
+  sync: (frame: Evaluation, at: number, only?: string, omit?: string) => void;
+  inspect: (id: string, frame: Evaluation, at: number) => unknown;
+  dispose: () => void;
+};
+
+async function compose(
+  setup: Setup,
+  raster: CanvasRenderingContext2D,
+  external?: VolumePass,
+) {
   const [width, height] = setup.canvas,
     resolution = setup.supersample ?? 1;
-  const studio = await lighting(setup);
-  const sources = await load(setup);
+
+  const spec = setup.timeline;
+  const evaluate = spec && evaluator(spec, setup.canvas, false);
+  let at = 0,
+    frame: Evaluation,
+    legacy: Camera | undefined;
+  function seek(t: number) {
+    at = t;
+    frame = evaluate!(at, legacy);
+    return frame.poses;
+  }
+  const clock = {
+    async update(sample: Sample) {
+      if (!spec) return sample.poses;
+      legacy = sample.camera ? [...sample.camera, 0, 1600, 0, 0] : undefined;
+      const poses = seek(sample.at!);
+      verifySample(sample, frame);
+      return poses;
+    },
+    seek: evaluate ? seek : undefined,
+    current: evaluate ? () => frame : undefined,
+  };
+  // Pure Three.js shots can go straight to the common output stage. For flat
+  // overlays and layer filters, composite the rendered volume in the middle plane.
+  if (
+    external &&
+    spec &&
+    spec.tracks.every(
+      (t) => t.worldDepth != null && !t.moves.some((m) => m.emitter),
+    ) &&
+    !Object.keys(setup.effects ?? {}).length &&
+    !Object.keys(spec.shot?.focus_blur ?? {}).length &&
+    !Object.keys(spec.previous?.focus_blur ?? {}).length
+  ) {
+    return {
+      ...clock,
+      inspect3d: (id: string) => external.inspect(id, frame, at),
+      async draw(_poses: Record<string, Pose>, only?: string, omit?: string) {
+        external.sync(frame, at, only, omit);
+        raster.clearRect(0, 0, raster.canvas.width, raster.canvas.height);
+        raster.drawImage(external.canvas, 0, 0);
+      },
+      dispose: external.dispose,
+    };
+  }
   const app = new Application();
   await app.init({
     width,
@@ -127,16 +181,6 @@ async function pixi(setup: Setup, raster: CanvasRenderingContext2D) {
     backgroundAlpha: 0,
     preserveDrawingBuffer: true,
   });
-  const spec = setup.timeline;
-  const evaluate = spec && evaluator(spec, setup.canvas, false);
-  let at = 0,
-    frame: Evaluation,
-    legacy: Camera | undefined;
-  function seek(t: number) {
-    at = t;
-    frame = evaluate!(at, legacy);
-    return frame.poses;
-  }
   const planes = new Map(
     (["far", "middle", "near"] as const).map((name) => [
       name,
@@ -158,7 +202,17 @@ async function pixi(setup: Setup, raster: CanvasRenderingContext2D) {
   const spatial = tracks.filter((t) => t.worldDepth != null);
   // Only depth_range scenes merge all objects into one Z buffer. Existing
   // fixed-depth stages allow flat artwork between independently stacked solids.
-  for (const group of setup.volume ? [spatial] : spatial.map((t) => [t])) {
+  const studio = external ? undefined : await lighting(setup);
+  const sources = external ? new Map() : await load(setup);
+  const plate =
+    external &&
+    planes
+      .get("middle")!
+      .node.addChild(new Sprite(Texture.from(external.canvas, true)));
+  plate?.scale.set(1 / resolution);
+  if (plate) plate.zIndex = spatial[0].z;
+  const groups = setup.volume ? [spatial] : spatial.map((t) => [t]);
+  for (const group of external ? [] : groups) {
     if (!group.length) continue;
     const space = volume(setup.canvas, group, studio, sources, spec!);
     space.view.zIndex = group[0].z;
@@ -216,17 +270,10 @@ async function pixi(setup: Setup, raster: CanvasRenderingContext2D) {
         inverse: !!t.invert_matte,
       });
   return {
-    async update(sample: Sample) {
-      if (!spec) return sample.poses;
-      legacy = sample.camera ? [...sample.camera, 0, 1600, 0, 0] : undefined;
-      const poses = seek(sample.at!);
-      verifySample(sample, frame);
-      return poses;
-    },
-    seek: evaluate ? seek : undefined,
-    current: evaluate ? () => frame : undefined,
+    ...clock,
     inspect3d(id: string) {
       if (!frame) return;
+      if (external) return external.inspect(id, frame, at);
       for (const space of volumes) {
         const report = space.inspect(id, frame, at);
         if (report) return report;
@@ -239,6 +286,8 @@ async function pixi(setup: Setup, raster: CanvasRenderingContext2D) {
           masks.has(id) || ((!only || only === id) && id !== omit);
         picture.sync(poses[id]);
       }
+      external?.sync(frame, at, only, omit);
+      plate?.texture.source.update();
       for (const space of volumes) space.sync(frame, at, only, omit);
       for (const spray of sprays) spray(!!only);
       app.render();
@@ -250,6 +299,7 @@ async function pixi(setup: Setup, raster: CanvasRenderingContext2D) {
     dispose() {
       for (const space of volumes) space.dispose();
       studio?.dispose();
+      external?.dispose();
       app.destroy(
         { removeView: true },
         { children: true, texture: true, textureSource: true, context: true },
@@ -258,4 +308,14 @@ async function pixi(setup: Setup, raster: CanvasRenderingContext2D) {
     },
   };
 }
-Object.assign(globalThis, { stage: (setup: Setup) => stage(pixi, setup) });
+export function register(three?: (setup: Setup) => Promise<VolumePass>) {
+  const factory = async (setup: Setup, raster: CanvasRenderingContext2D) => {
+    const name =
+      setup.timeline?.shot?.renderer ?? (three ? "threejs" : "pixijs");
+    if (name === "pixijs") return compose(setup, raster);
+    if (name !== "threejs" || !three)
+      throw Error("Unsupported renderer " + name);
+    return compose(setup, raster, await three(setup));
+  };
+  Object.assign(globalThis, { stage: (setup: Setup) => stage(factory, setup) });
+}

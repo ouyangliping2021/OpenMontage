@@ -18,7 +18,7 @@ type Key = {
   intensity?: number;
   color?: string;
 };
-function lightTrack(lamp: Lighting["lights"][number]) {
+export function lightTrack(lamp: Lighting["lights"][number]) {
   const initial = {
     at: 0,
     position: lamp.position,
@@ -139,7 +139,14 @@ function studio() {
   return { width, height, data };
 }
 
-function bytes(encoded: string) {
+export function radiance(setup: Setup) {
+  const path = setup.lighting!.environment;
+  return path === "studio"
+    ? studio()
+    : parseRadianceHdr(bytes(setup.textures![path]).buffer);
+}
+
+export function bytes(encoded: string) {
   return Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
 }
 
@@ -163,10 +170,7 @@ export async function lighting(setup: Setup) {
   function environment() {
     if (config!.environment === "none" || !config!.environment_strength)
       return null;
-    const image =
-      config!.environment === "studio"
-        ? studio()
-        : parseRadianceHdr(bytes(setup.textures![config!.environment]).buffer);
+    const image = radiance(setup);
     for (let i = 0; i < image.data.length; i++)
       image.data[i] *= config!.environment_strength;
     return equirectToCube(image, 128, "OpenMontage IBL");

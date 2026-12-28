@@ -1,4 +1,4 @@
-"""One local clock, one editable design and one independently renderable PixiJS scene."""
+"""One local clock, one editable design and one independently renderable Direct scene."""
 
 from __future__ import annotations
 
@@ -81,7 +81,7 @@ def compile_design(project, plan, entry, design):
     if {s["id"] for s in events} != data["choreography"][key].keys():
         raise ValueError("Give each event one choreography entry")
     data["motion"] = assemble(data)
-    scene = compile_scene(key, window, data, _canvas(plan), None)
+    scene = compile_scene(key, window, data, _canvas(plan), None, renderer=entry.renderer)
     scene["media"] = media_files(project, plan, scene)
     return scene
 
@@ -89,13 +89,14 @@ def compile_design(project, plan, entry, design):
 def render_clip(folder: Path, project, plan, film, scene):
     """Render once at delivery quality. Inspect decoded pixels from the same clip used at the cut."""
     cues = resolve(project, plan, [scene])
+    renderers = [shot["renderer"] for shot in scene["shot_list"]]
     result = _paint(
         folder,
         [scene],
         film.fps,
         "master",
         None,
-        runtime="pixijs",
+        runtime="threejs" if "threejs" in renderers else "pixijs",
         supersample=film.supersample,
         profile=film.profile,
     )
@@ -138,5 +139,9 @@ def render_clip(folder: Path, project, plan, film, scene):
         ),
     )
     return dict(
-        media=scene["media"], cues=cues, motion=result["motion_check"], times=[b["at"] for b in beats]
+        shot_renderers=renderers,
+        media=scene["media"],
+        cues=cues,
+        motion=result["motion_check"],
+        times=[b["at"] for b in beats],
     )

@@ -23,7 +23,7 @@ The command analyzes local reference colors and renders the first editable scene
 - [Host instructions](AGENT_GUIDE.md) cover intake, existing materials, independent review and recovery.
 - Inspect a plan with `python -m lib.production check examples/production/auto.yaml`. Initialize with `python -m lib.production init savings --plan examples/production/auto.yaml`, then run `python -m lib.production start savings`.
 - Follow the returned task. Use [the production guide](skills/meta/adaptive-production.md) for submissions and [Backlot](backlot/README.md) for the board. Source media and work live under `projects/ID`.
-- New MG films use PixiJS, @pixi/3d, Rapier 2D/3D and [PBR lighting](docs/pixi3d.md). Editing and other formats retain FFmpeg, Remotion and HyperFrames. Install the renderer required by the chosen plan. External providers require their own [setup and permissions](docs/PROVIDERS.md).
+- Direct films select PixiJS (including @pixi/3d) or Three.js per scene or shot, with shared Rapier 2D/3D and [PBR lighting](docs/pixi3d.md). Editing and other formats retain FFmpeg, Remotion and HyperFrames. Install the renderer required by the chosen plan. External providers require their own [setup and permissions](docs/PROVIDERS.md).
 - Run `make lint`, `make test` and `make test-animation`. See [architecture](docs/ARCHITECTURE.md) for the project layout.
 
 The Auto plan is the only production entry point. Existing Auto plans keep their saved versions. Open older projects on their originating branch if their engine is unavailable. Never change the project marker to convert an existing project.

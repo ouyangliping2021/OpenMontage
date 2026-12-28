@@ -1319,7 +1319,8 @@ def test_rigid_invalid_inputs_and_pbr_limits():
 
 
 @requires_browser
-def test_pixijs_pbr_local_texture_and_hdr_change_actual_pixels(tmp_path):
+@pytest.mark.parametrize("renderer", ["pixijs", "threejs"])
+def test_pbr_local_texture_and_hdr_change_actual_pixels(tmp_path, renderer):
     from PIL import Image, ImageChops
     from lib.animation_render import _paint
     from lib.animation_media import media_files, resolve
@@ -1355,7 +1356,7 @@ def test_pixijs_pbr_local_texture_and_hdr_change_actual_pixels(tmp_path):
         resolve(tmp_path, plan, [scene])
         folder = tmp_path / str(i)
         folder.mkdir()
-        _paint(folder, [scene], 24, "stills", None, runtime="pixijs")
+        _paint(folder, [scene], 24, "stills", None, runtime=renderer)
         frames.append(Image.open(folder / "0.png").convert("RGB"))
     diff = ImageChops.difference(*frames)
     assert sum(diff.getchannel("R").histogram()[30:]) > 1000

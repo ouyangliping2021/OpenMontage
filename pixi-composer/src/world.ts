@@ -27,6 +27,9 @@ export type Move = {
   ease: string;
 };
 export type Track = {
+  geometry3d?:
+    | { kind: "tube"; points: Vertex[]; radius: number; closed: boolean }
+    | { kind: "lathe"; profile: Pair[] };
   socket3d?: import("./pixiModel").Socket;
   model3d?: import("./pixiModel").Model;
   baked?: { start: number; hz: number; values: number[][] };
@@ -124,6 +127,7 @@ type Dynamics = {
   }[];
 };
 export type Shot = {
+  renderer?: "pixijs" | "threejs";
   dof?: import("./pixiFx").Dof;
   ssao?: import("./pixiFx").Occlusion;
   transition?: import("./composite").Transition;

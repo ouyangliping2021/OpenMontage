@@ -26,7 +26,8 @@ ENGINE = REPO_ROOT / "pixi-composer"
 TIMELINE = "artifacts/visual/timeline.json"
 
 
-BACKEND_PACKAGES = {"pixijs": ("pixi.js", "@pixi/3d")}
+PIXI_PACKAGES = ("pixi.js", "@pixi/3d")
+BACKEND_PACKAGES = {"pixijs": PIXI_PACKAGES, "threejs": (*PIXI_PACKAGES, "three")}
 
 
 def installed(runtime):
@@ -47,6 +48,7 @@ def runtime_id(runtime="pixijs"):
             "animation_direction.py",
             "animation_animatic.py",
             "animation_scene.py",
+            "scene_renderers.py",
             "animation_camera.py",
             "animation_space.py",
             "animation_dynamics.py",

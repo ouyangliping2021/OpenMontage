@@ -7,8 +7,9 @@ import {
   Vector3,
   View3D,
 } from "@pixi/3d";
-import type { Studio, Surface } from "./pixiPbr";
-import { cable, lens } from "./camera";
+import type { Studio } from "./pixiPbr";
+import { batchesFor } from "./mesh";
+import { cable, lens, orbit } from "./camera";
 import type { Evaluation } from "./evaluation";
 import { instance, attachment, type Sources } from "./pixiModel";
 import { animateShader, optics, spray } from "./pixiFx";
@@ -16,44 +17,6 @@ import type { Pair, Track, Vertex, Timeline } from "./world";
 
 const radians = Math.PI / 180;
 
-// Decorative plates often sit flush with a larger face of the same solid.
-// Bias only later coplanar faces, in authoring order, to avoid depth flicker.
-type Plate = { min: number[]; max: number[]; order: number };
-function separate(vertices: Vertex[], planes: Map<string, Plate[]>): Vertex[] {
-  if (vertices.length < 3) return vertices;
-  const [a, b, c] = vertices;
-  const u = b.map((v, i) => v - a[i]),
-    v = c.map((v, i) => v - a[i]);
-  const n = [
-    u[2] * v[1] - u[1] * v[2],
-    u[0] * v[2] - u[2] * v[0],
-    u[1] * v[0] - u[0] * v[1],
-  ];
-  const length = Math.hypot(...n);
-  if (!length) return vertices;
-  const normal = n.map((k) => -k / length);
-  const plane = [...normal, normal.reduce((s, k, i) => s + k * a[i], 0)]
-    .map((k) => Math.round(k * 1e5))
-    .join(",");
-  const min = a.map((_, i) => Math.min(...vertices.map((v) => v[i])));
-  const max = a.map((_, i) => Math.max(...vertices.map((v) => v[i])));
-  const plates = planes.get(plane) ?? [];
-  let order = 0;
-  for (const p of plates) {
-    if (min.every((lo, i) => lo <= p.max[i] && max[i] >= p.min[i]))
-      order = Math.max(order, p.order + 1);
-  }
-  plates.push({ min, max, order });
-  planes.set(plane, plates);
-  return order
-    ? vertices.map(
-        (p) => p.map((x, i) => x + normal[i] * order * 0.02) as Vertex,
-      )
-    : vertices;
-}
-
-// The art director supplies baked face lighting. Preserve it across engines,
-// while letting the hardware depth buffer resolve visibility per fragment.
 function solid(
   track: Track,
   parent: Container3D,
@@ -65,59 +28,8 @@ function solid(
   const model = track.model3d
     ? instance(node, track, sources, studio, spec)
     : null;
-  const planes = new Map<string, Plate[]>();
-  const batches = new Map<
-    string,
-    {
-      color: number;
-      alpha: number;
-      positions: number[];
-      indices: number[];
-      pbr?: Surface;
-      normals: number[];
-      uvs: number[];
-    }
-  >();
-  for (const { vertices, fill, alpha, light, pbr, normals, uv } of model
-    ? []
-    : track.mesh) {
-    const color = [1, 3, 5].reduce(
-      (rgb, i) =>
-        rgb * 256 +
-        Math.min(
-          255,
-          Math.round(parseInt(fill.slice(i, i + 2), 16) * (pbr ? 1 : light)),
-        ),
-      0,
-    );
-    const opacity =
-      alpha * (fill.length === 9 ? parseInt(fill.slice(7), 16) / 255 : 1);
-    const key = color + "/" + opacity + (pbr ? JSON.stringify(pbr) : "");
-    if (!batches.has(key))
-      batches.set(key, {
-        color,
-        alpha: opacity,
-        positions: [],
-        indices: [],
-        pbr,
-        normals: [],
-        uvs: [],
-      });
-    const batch = batches.get(key)!;
-    if (pbr) {
-      batch.normals.push(...normals!.flat());
-      batch.uvs.push(...uv!.flat());
-    }
-    const { positions, indices } = batch;
-    const base = positions.length / 3;
-    for (const [x, y, z] of separate(vertices, planes))
-      positions.push(x, -y, z);
-    // Inverting screen Y reverses winding. Compiler faces are convex.
-    for (let i = 2; i < vertices.length; i++)
-      indices.push(base, base + i, base + i - 1);
-  }
   const meshes = Array.from(
-    batches.values(),
+    model ? [] : batchesFor(track),
     ({ color, alpha, positions, indices, pbr, normals, uvs }) => {
       if (track.cable) {
         // 33 uniform samples plus three grip samples. Collapse unused quads.
@@ -242,19 +154,23 @@ export function volume(
     eye = new Vector3();
   const { camera } = view;
   function sync(frame: Evaluation, at: number, only?: string, omit?: string) {
-    const [x, y, zoom, r, p, d, a, z] = frame.camera;
+    const viewPose = orbit(frame.camera, height);
     // Invert the shared view transform on the camera so that lights and
     // the radiance map stay fixed in world space during an orbit.
     orientation
-      .setFromAxisAngle({ x: 0, y: 1, z: 0 }, a * radians)
-      .multiply(axis.setFromAxisAngle({ x: 1, y: 0, z: 0 }, -p * radians))
-      .multiply(axis.setFromAxisAngle({ x: 0, y: 0, z: 1 }, -r * radians));
-    eye.set(0, 0, d).applyQuaternion(orientation);
+      .setFromAxisAngle({ x: 0, y: 1, z: 0 }, viewPose.yaw)
+      .multiply(axis.setFromAxisAngle({ x: 1, y: 0, z: 0 }, viewPose.pitch))
+      .multiply(axis.setFromAxisAngle({ x: 0, y: 0, z: 1 }, viewPose.roll));
+    eye.set(0, 0, viewPose.distance).applyQuaternion(orientation);
     camera.quaternion = orientation;
-    camera.position.set(x + eye.x, -y + eye.y, z + eye.z);
-    camera.fov = (2 * Math.atan(height / (2 * d * zoom))) / radians;
-    camera.near = d * 0.025;
-    camera.far = d * 1000;
+    camera.position.set(
+      viewPose.x + eye.x,
+      viewPose.y + eye.y,
+      viewPose.z + eye.z,
+    );
+    camera.fov = viewPose.fov;
+    camera.near = viewPose.near;
+    camera.far = viewPose.far;
     lights?.(at - spec.start);
     pose(frame, at, only, omit);
     for (const fx of sprays) fx.sync(frame, at, !!only);

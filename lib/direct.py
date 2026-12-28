@@ -1,4 +1,4 @@
-"""PixiJS production. One film plan, durable independent scenes, review and lossless joins."""
+"""Direct production. One film plan, durable independent scenes, review and lossless joins."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from lib.export_probe import verify_output
 from lib.file_digest import fingerprint
 from lib.material_inventory import check_media_inputs
 from lib.production_plan import Contract, Name, Plan, Text, digest, load_plan
+from lib.scene_renderers import Renderer
 from lib.visual_workflow import _canvas, _read, _write
 
 STEPS = ("plan", "design", "render", "review", "finish")
@@ -34,6 +35,8 @@ class Scene(Contract):
     duration: float = Field(gt=0)
     script: Text
     shot: Text
+    # Keep the serialized identity of existing Pixi-only films and frozen receipts.
+    renderer: Renderer = Field(default="pixijs", exclude_if=lambda value: value == "pixijs")
     narration: str = ""
     sections: list[dict] = Field(default_factory=list)
 
@@ -174,6 +177,7 @@ def _state(project, plan, film, scene, engine):
         "clip": f"{ROOT}/{key}/{film.movie}",
         "sheet": f"{ROOT}/{key}/sheet.png",
         "warnings": record["motion"]["notes"],
+        "shot_renderers": record.get("shot_renderers", ["pixijs"]),
     }
 
 
@@ -182,7 +186,7 @@ def status(project, plan):
         return {"next": "plan", "guide": "docs/direct.md"}
     film = _film(project, plan)
     engine = _engine()
-    states = {s.id: _state(project, plan, film, s, engine) for s in film.scenes}
+    states = {s.id: dict(renderer=s.renderer, **_state(project, plan, film, s, engine)) for s in film.scenes}
     complete = [key for key, row in states.items() if row["next"] == "done"]
     # Keep resume context limited to the next useful action, even for long films.
     for scene, row in states.items():
@@ -200,7 +204,7 @@ def _render(project, plan, film, scene, engine):
         raise ValueError(f"{key}: submit a new design before rendering")
     root = _path(project, key, "design.json").parent
     signature = _identity(project, plan, film, scene, engine)
-    ticket = reserve(project, "compose", label=f"pixijs:{key}")
+    ticket = reserve(project, "compose", label=f"direct:{key}")
     try:
         compiled = compile_design(project, plan, scene, _read(root / "design.json"))
         with TemporaryDirectory(dir=root) as tmp:
@@ -327,7 +331,7 @@ def _finish(project, plan, film):
         raise ValueError("The film requires audio")
     video = "renders/final" + Path(film.movie).suffix
     target = _local(project, video)
-    ticket = reserve(project, "compose", label="pixijs:join")
+    ticket = reserve(project, "compose", label="direct:join")
     try:
         _join(project, film, audio, cues, target)
         output = dict(

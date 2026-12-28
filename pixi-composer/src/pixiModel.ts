@@ -71,7 +71,7 @@ export async function load(setup: Setup) {
   return sources;
 }
 
-function sample(channel: Channel, at: number) {
+export function sampleChannel(channel: Channel, at: number) {
   const { keys, ease } = channel;
   const i = keys.findIndex((k) => k.at > at);
   if (i < 0) return keys[keys.length - 1].value;
@@ -93,7 +93,7 @@ function bind(model: Model3D, channel: Channel) {
       i = s.indexOf(name);
     const q = new Quaternion();
     return (at: number) => {
-      const v = sample(channel, at);
+      const v = sampleChannel(channel, at);
       if (prop === "rotation") {
         q.setFromEuler({ x: v[0] * rad, y: v[1] * rad, z: v[2] * rad });
         s.localRotation.set([q.x, q.y, q.z, q.w], i * 4);
@@ -115,12 +115,12 @@ function bind(model: Model3D, channel: Channel) {
     )
       throw Error(name + ": morph weight count mismatch");
     return (at: number) => {
-      const values = sample(channel, at);
+      const values = sampleChannel(channel, at);
       for (const mesh of meshes) mesh.weights!.set(values);
     };
   }
   return (at: number) => {
-    const [x, y, z] = sample(channel, at);
+    const [x, y, z] = sampleChannel(channel, at);
     if (prop === "rotation")
       node.rotation = { x: x * rad, y: y * rad, z: z * rad };
     else node[prop].set(x, y, z);

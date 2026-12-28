@@ -358,7 +358,13 @@ class Plan(Contract):
                 direction["artwork"] = {
                     "process": list(STEPS), "guide": "docs/direct.md", "stage": "compose",
                     "role": "scene_author", "proof_per_export": True, "canvas": self.resolution or "1920x1080",
-                    "workflow": "Save one design per scene, watch its clip, then join accepted scenes.",
+                    "renderers": ["pixijs", "threejs", "auto"],
+                    "workflow": (
+                        "Choose scenes[].renderer for each design. Use pixijs for 2D and ordinary solids, "
+                        "threejs for complex depth_range scenes, or auto for capability-based selection. "
+                        "Override with layout.shots[].renderer at camera cuts. "
+                        "Watch each clip, then join accepted scenes."
+                    ),
                 }
             elif self.authored and (final or planning or owner or CREATION.intersection(craft)):
                 extra = ("motion", "cinematography") if self.visual_process else ()
