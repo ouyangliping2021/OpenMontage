@@ -1,0 +1,96 @@
+{
+  "$defs": {
+    "Panel": {
+      "additionalProperties": false,
+      "properties": {
+        "scene": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Scene",
+          "type": "string"
+        },
+        "at": {
+          "minimum": 0,
+          "title": "At",
+          "type": "number"
+        },
+        "film_at": {
+          "minimum": 0,
+          "title": "Film At",
+          "type": "number"
+        },
+        "focus": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Focus",
+          "type": "string"
+        },
+        "action": {
+          "minLength": 1,
+          "title": "Action",
+          "type": "string"
+        },
+        "shot": {
+          "minimum": 0,
+          "title": "Shot",
+          "type": "integer"
+        },
+        "renderer": {
+          "enum": [
+            "pixijs",
+            "threejs"
+          ],
+          "title": "Renderer",
+          "type": "string"
+        },
+        "framing": {
+          "minLength": 1,
+          "title": "Framing",
+          "type": "string"
+        },
+        "purpose": {
+          "minLength": 1,
+          "title": "Purpose",
+          "type": "string"
+        },
+        "box": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Box",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scene",
+        "at",
+        "film_at",
+        "focus",
+        "action",
+        "shot",
+        "renderer",
+        "framing",
+        "purpose",
+        "box"
+      ],
+      "title": "Panel",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "panels": {
+      "items": {
+        "$ref": "#/$defs/Panel"
+      },
+      "minItems": 1,
+      "title": "Panels",
+      "type": "array"
+    }
+  },
+  "required": [
+    "panels"
+  ],
+  "title": "Storyboard",
+  "type": "object"
+}

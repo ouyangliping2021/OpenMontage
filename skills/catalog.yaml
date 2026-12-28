@@ -1041,3 +1041,106 @@ render_study:
   output: Bound contact sheet and specific observations
   verify: Match each observation to an exported frame and verify repairs in a fresh render
   revise: Keep the previous proof and compare the affected time in a new export
+
+creative_director:
+  input_fields: [request, audience, success_test]
+  fields: [premise, viewer_change, visual_strategy, alternatives_rejected, success_test, avoid]
+  revise: Rewrite the first unsupported inference and state which competing cue to suppress
+  skill: director/creative-director
+  use: Translate the desired viewer change into an observable visual strategy
+  category: capability
+  inputs: request, audience, success test
+  output: premise, viewer change, visual strategy, alternatives rejected, success test, avoid
+  verify: Compare two treatments at the same duration and remove the cue assumed to carry the explanation.
+
+visual_research:
+  input_fields: [question, constraints]
+  fields: [question, observations]
+  revise: Replace speculation with a timed observation or label the study as authored
+  skill: director/visual-research
+  use: Build an attributed visual study for a specific design uncertainty
+  category: capability
+  inputs: question, constraints
+  output: question, observations
+  verify: Contrast a successful example and a counterexample using the same measurement and intended display size.
+  tools: [palette_analyzer, composition_analyzer]
+
+reference_deconstruction:
+  input_fields: [question, sources]
+  fields: [observations, pacing]
+  revise: Resample the event window and separate camera motion from local action
+  skill: director/reference-deconstruction
+  use: Recover timing, hierarchy and motion from timed local reference evidence
+  category: capability
+  inputs: question, sources
+  output: observations, pacing
+  verify: Compare an incoming frame, the visual handoff and the first stable outgoing frame at each plausible cut.
+  tools: [shot_analyzer, motion_analyzer, composition_analyzer, palette_analyzer]
+
+visual_storytelling:
+  input_fields: [scenes, viewer_change]
+  fields: [nodes]
+  revise: Restage the missing mechanism and recheck downstream consequences
+  skill: director/visual-storytelling
+  use: Bind visual cause and consequence to editable scene events
+  category: capability
+  inputs: scenes, viewer change
+  output: nodes
+  verify: Map every necessary inference to a visible state change and test each causal edge against the beat order.
+
+art_direction:
+  input_fields: [visual_strategy, observations]
+  fields: [shape_language, typography, materials, lighting, motion, palette, forbidden]
+  revise: Change the offending silhouette or value group and retest its entry and exit frames
+  skill: director/art-direction
+  use: Define consistent shape, material, light and type rules
+  category: capability
+  inputs: visual strategy, observations
+  output: shape language, typography, materials, lighting, motion, palette, forbidden
+  verify: Check three representative frames as silhouettes, grayscale values and full-color frames at delivery and phone size.
+
+color_script:
+  input_fields: [scenes, palette]
+  fields: [scenes]
+  revise: Rebind the affected material and compare both adjacent scenes in grayscale
+  skill: director/color-script
+  use: Assign a color role and contrast progression to each scene
+  category: capability
+  inputs: scenes, palette
+  output: scenes
+  verify: Assign stable semantic roles to named materials and plot background and focal luminance across consecutive shots.
+  tools: [palette_analyzer]
+
+storyboard:
+  input_fields: [scenes, nodes]
+  fields: [panels]
+  revise: Change the responsible beat or shot duration and check the whole rhythm again
+  skill: director/storyboard
+  use: Design readable panels with local and film time
+  category: capability
+  inputs: scenes, nodes
+  output: panels
+  verify: Scrub each state change and watch the full proxy at speed with dialogue muted before committing to the master.
+
+director_cinematography:
+  input_fields: [visual_intent, blocking]
+  fields: [axis, safe_margin]
+  revise: Adjust the manual target, keep list, lag or lens and check projected coverage on both sides of the cut
+  skill: director/cinematography
+  use: Solve motivated shot size, screen direction and lens geometry
+  category: capability
+  inputs: visual intent, blocking
+  output: axis, safe margin
+  verify: Track the focus in normalized screen coordinates through entry, action and exit while comparing to a stationary landmark.
+
+visual_review:
+  input_fields: [revision, evidence]
+  fields: [scope, id, revision, accepted, at, observation]
+  revise: Describe the visible failure, choose one local correction, and inspect the resulting evidence again
+  skill: director/visual-review
+  use: Review the actual revision and direct a timed local repair
+  category: capability
+  inputs: revision, evidence
+  output: scope, id, revision, accepted, at, observation
+  verify: Watch the proof before reading the explanation, then compare a timecoded observation with the intended visual inference.
+  tools: [visual_qa, revision_compare]

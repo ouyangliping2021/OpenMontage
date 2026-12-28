@@ -42,6 +42,9 @@ class Scene(Contract):
 
 
 class Film(Contract):
+    workflow: Literal["standard", "director"] = Field(
+        default="standard", exclude_if=lambda v: v == "standard"
+    )
     direction: Text
     scenes: list[Scene] = Field(min_length=1, max_length=512)
     audio: Text | None = None
@@ -84,6 +87,9 @@ def _path(project, key, name):
 
 def _film(project, plan, data=None):
     film = Film.model_validate(data if data is not None else _read(_local(project, FILM)))
+    operations = plan.steps[-1].operations.get(plan.animation_tool)
+    if film.workflow == "director" and operations and "stills" not in operations:
+        raise ValueError("Include stills in pixijs_compose operations for Director style frames")
     if plan.duration_seconds and not math.isclose(plan.duration_seconds, film.duration, abs_tol=0.001):
         raise ValueError("Planned scene durations must cover the project duration")
     if film.audio and (
@@ -109,6 +115,11 @@ def _engine():
 
 
 def _identity(project, plan, film, scene, engine):
+    extras = []
+    if film.workflow == "director":
+        from lib.director.workflow import context
+
+        extras.append(context(project, scene.id))
     return digest(
         [
             engine,
@@ -119,6 +130,7 @@ def _identity(project, plan, film, scene, engine):
             film.supersample,
             scene.model_dump(),
             fingerprint(_path(project, scene.id, "design.json")),
+            *extras,
         ]
     )
 
@@ -185,8 +197,14 @@ def status(project, plan):
     if not _local(project, FILM).exists():
         return {"next": "plan", "guide": "docs/direct.md"}
     film = _film(project, plan)
+    if film.workflow == "director":
+        from lib.director.workflow import Director
+
+        return Director(project, plan, film).status()
     engine = _engine()
-    states = {s.id: dict(renderer=s.renderer, **_state(project, plan, film, s, engine)) for s in film.scenes}
+    states = {
+        s.id: dict(renderer=s.renderer, **_state(project, plan, film, s, engine)) for s in film.scenes
+    }
     complete = [key for key, row in states.items() if row["next"] == "done"]
     # Keep resume context limited to the next useful action, even for long films.
     for scene, row in states.items():
@@ -206,7 +224,13 @@ def _render(project, plan, film, scene, engine):
     signature = _identity(project, plan, film, scene, engine)
     ticket = reserve(project, "compose", label=f"direct:{key}")
     try:
-        compiled = compile_design(project, plan, scene, _read(root / "design.json"))
+        design = _read(root / "design.json")
+        if film.workflow == "director":
+            from lib.director.workflow import compile_scene
+
+            compiled = compile_scene(project, plan, scene, design)
+        else:
+            compiled = compile_design(project, plan, scene, design)
         with TemporaryDirectory(dir=root) as tmp:
             folder = Path(tmp)
             result = render_clip(folder, project, plan, film, compiled)
@@ -236,6 +260,10 @@ def _render(project, plan, film, scene, engine):
 
 def _accepted(project, plan, film, *, frozen=False):
     engine = None if frozen else _engine()
+    if film.workflow == "director" and not frozen:
+        from lib.director.workflow import Director
+
+        engine = Director(project, plan, film).engine
     rows, cues, times = {}, [], {}
     start = 0
     for scene in film.scenes:
@@ -261,7 +289,7 @@ def _audio(project, plan, film):
     return path
 
 
-def _join(project, film, audio, cues, dest):
+def _join(project, film, audio, cues, dest, *, parts=None):
     """Re-use reviewed video packets. Only audio is mixed and encoded here."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=dest.parent) as tmp:
@@ -269,7 +297,7 @@ def _join(project, film, audio, cues, dest):
         lines = []
         for i, scene in enumerate(film.scenes):
             name = f"part{i}{dest.suffix}"
-            (folder / name).hardlink_to(_path(project, scene.id, film.movie))
+            (folder / name).hardlink_to(parts[i] if parts else _path(project, scene.id, film.movie))
             lines.extend([f"file {name}", f"duration {scene.duration:.9f}"])
         (folder / "list.txt").write_text("\n".join(lines) + "\n")
         track = mix(folder, project, audio, cues, film.duration)
@@ -289,7 +317,7 @@ def _join(project, film, audio, cues, dest):
                 "-t",
                 str(film.duration),
                 "-c:a",
-                "aac" if film.profile == "h264" else "pcm_s24le",
+                "aac" if dest.suffix == ".mp4" else "pcm_s24le",
             ]
         command += ["-c:v", "copy", "-movflags", "+faststart", dest.name]
         subprocess.run(command, cwd=folder, timeout=300, check=True)
@@ -319,8 +347,17 @@ def _join(project, film, audio, cues, dest):
 
 
 def _delivery(project, film, rows, audio, video):
+    extra = {}
+    if film.workflow == "director":
+        from lib.director.workflow import Director
+
+        extra["director"] = Director(project, load_plan(project), film, frozen=True).receipt()
     return dict(
-        film=digest(film.model_dump()), reviews=rows, mix=fingerprint(audio) if audio else None, video=video
+        **extra,
+        film=digest(film.model_dump()),
+        reviews=rows,
+        mix=fingerprint(audio) if audio else None,
+        video=video,
     )
 
 
@@ -333,7 +370,20 @@ def _finish(project, plan, film):
     target = _local(project, video)
     ticket = reserve(project, "compose", label="direct:join")
     try:
-        _join(project, film, audio, cues, target)
+        if film.workflow == "director":
+            # Deliver the exact approved cut, including the mix. Do not remux it.
+            import shutil
+
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with TemporaryDirectory(dir=target.parent) as tmp:
+                staged = Path(tmp) / film.movie
+                approved = _local(project, "artifacts/review/" + film.movie)
+                shutil.copyfile(approved, staged)
+                if fingerprint(staged) != fingerprint(approved):
+                    raise ValueError("Reviewed cut changed during delivery")
+                staged.replace(target)
+        else:
+            _join(project, film, audio, cues, target)
         output = dict(
             path=video,
             format=target.suffix[1:],
@@ -342,7 +392,10 @@ def _finish(project, plan, film):
         )
         verify_output(plan, target, output)
         stamp = _stamp(
-            project, "direct_delivery", _delivery(project, film, rows, audio, fingerprint(target)), write=True
+            project,
+            "direct_delivery",
+            _delivery(project, film, rows, audio, fingerprint(target)),
+            write=True,
         )
     finally:
         settle(project, ticket, cost=0, tokens=0)
@@ -377,10 +430,12 @@ def review_evidence(project):
 def run(project, operation, source=None, scene_id=None):
     from lib.production import _read as read_input
 
-    if (operation in {"plan", "design", "review"}) != (source is not None):
-        raise ValueError("Only plan, design and review take an input file")
-    if scene_id and operation != "render":
-        raise ValueError("--scene selects a stored design for render")
+    from lib.director import INPUTS, SCOPED, STEPS as DIRECTOR_STEPS
+
+    if (operation in {"plan", "design", "review", "repair", *INPUTS}) != (source is not None):
+        raise ValueError(f"Unexpected or missing input file for {operation}")
+    if scene_id and operation not in SCOPED:
+        raise ValueError("--scene selects a stored design for render, style-frames, inspect or compare")
     data = read_input(source) if isinstance(source, (str, Path)) else source
     if project.is_symlink():
         raise ValueError("Expected a project directory")
@@ -392,7 +447,9 @@ def run(project, operation, source=None, scene_id=None):
             if not plan.direct or len(plan.steps) != 1 or plan.materials:
                 raise ValueError("Use init and finish upstream steps before planning this film")
             _film(project, plan, data)
-            init_project(project.name, title=project.name, production_plan=plan, pipeline_dir=project.parent)
+            init_project(
+                project.name, title=project.name, production_plan=plan, pipeline_dir=project.parent
+            )
         elif load_plan(project) != Plan.model_validate(production):
             raise ValueError("Project brief is frozen")
     plan = load_plan(project)
@@ -405,7 +462,7 @@ def run(project, operation, source=None, scene_id=None):
         if info.get("action") in {"finished", "paused", "wait_for_user"} or info.get("stage") != "compose":
             return info
         return info["visual"]
-    if operation not in STEPS:
+    if operation not in (*DIRECTOR_STEPS, "compare", "repair"):
         raise ValueError("Unsupported production action")
     if get_next_stage(project.parent, project.name) != "compose":
         raise ValueError("Finish upstream steps first or use an open project")
@@ -426,10 +483,22 @@ def run(project, operation, source=None, scene_id=None):
             raise ValueError("Submitted film is sealed")
     if operation == "plan":
         film = _film(project, plan, data)
+        if _local(project, FILM).exists():
+            old = Film.model_validate(_read(_local(project, FILM)))
+            if film.workflow == "director" and old == film:
+                return status(project, plan)
+            if old.workflow != film.workflow:
+                raise ValueError("Keep the original workflow when revising the film")
         _write(_local(project, FILM), film.model_dump())
         return status(project, plan)
     film = _film(project, plan)
     scenes = {s.id: s for s in film.scenes}
+    if film.workflow == "director":
+        from lib.director.workflow import Director
+
+        return Director(project, plan, film).run(operation, data, scene_id)
+    if operation not in STEPS:
+        raise ValueError("Use workflow: director in a new film to enable this action")
     if operation == "finish":
         if status(project, plan)["next"] != "finish":
             raise ValueError("Review every current scene before delivery")

@@ -1,0 +1,25 @@
+production:
+  request: Explain how a rolling disc can turn a second wheel.
+  audience: Curious science students
+  intent: Follow the impact into the opposite spin.
+  core_strength: Two asymmetric marks reveal the rotation.
+  success_test: The change in direction is clear without a caption.
+  method: code_only
+  runtime: pixijs
+  research: none
+  duration_seconds: 3
+  resolution: 480x270
+  steps:
+    - name: compose
+      skills: [code, compose]
+      tools: [pixijs_compose]
+      goal: Show contact and spin on the same rail.
+workflow: director
+direction: Place a warm moving disc against cool steel. Cut closer at contact.
+fps: 24
+scenes:
+  - id: relay
+    duration: 3
+    script: The rolling disc contacts the fixed wheel and transfers its spin.
+    narration: ""
+    shot: Start wide and cut closer when the blue wheel starts turning.

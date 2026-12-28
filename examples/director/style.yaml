@@ -1,0 +1,7 @@
+shape_language: Flat circles with a single eccentric marker
+typography: No onscreen text during the experiment
+materials: Painted steel and ivory enamel
+lighting: Soft overhead fill
+motion: Accelerate to contact then ease out on the axle
+palette: ["#112338", "#38506A", "#46B8CB", "#FBFBED", "#FFC362", "#65E4D0"]
+forbidden: [Reflections that look like additional markers]

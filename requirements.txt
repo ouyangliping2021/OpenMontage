@@ -5,6 +5,7 @@ jsonschema>=4.20
 python-dotenv>=1.0
 Pillow>=10.0
 numpy>=1.24
+opencv-python-headless>=4.10   # Director reference flow and decoded frame analysis
 requests>=2.31
 certifi>=2026.10.19    # Updated trust roots after the eMudhra intermediate CA compromise
 google-auth>=2.0       # service-account auth for Google TTS + Imagen (Vertex AI)

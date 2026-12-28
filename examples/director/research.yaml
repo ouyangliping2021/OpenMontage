@@ -1,0 +1,5 @@
+question: How can the viewer see the reversal without arrows?
+observations:
+  - evidence: A uniform disc looks stationary even as it spins. A single off-axis dot travels a visible arc.
+    retain: Show two off-axis marks on circles of equal size.
+    change: Keep the rail and axle still so movement has a reference.

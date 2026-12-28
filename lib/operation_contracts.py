@@ -198,6 +198,9 @@ _RESULT = {
     "fal_3d": dict.fromkeys(("text_to_3d", "image_to_3d", "reconstruct_objects"), "outputs"),
     "ideogram_image": {"quote": "price_quote"},
     "frame_sampler": {"run": "frames frame_count"},
+    **{name: {"run": "measurements"} for name in (
+        "shot_analyzer", "motion_analyzer", "composition_analyzer", "palette_analyzer", "revision_compare",
+    )},
     "scene_detect": {"run": "scenes scene_count"},
     "subtitle_gen": {"run": "output cue_count"},
     **{name: {"rank": "rankings"} for name in SELECTORS},

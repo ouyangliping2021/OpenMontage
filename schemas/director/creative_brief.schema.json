@@ -1,0 +1,53 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "premise": {
+      "minLength": 1,
+      "title": "Premise",
+      "type": "string"
+    },
+    "viewer_change": {
+      "minLength": 1,
+      "title": "Viewer Change",
+      "type": "string"
+    },
+    "visual_strategy": {
+      "minLength": 1,
+      "title": "Visual Strategy",
+      "type": "string"
+    },
+    "alternatives_rejected": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Alternatives Rejected",
+      "type": "array"
+    },
+    "success_test": {
+      "minLength": 1,
+      "title": "Success Test",
+      "type": "string"
+    },
+    "avoid": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Avoid",
+      "type": "array"
+    }
+  },
+  "required": [
+    "premise",
+    "viewer_change",
+    "visual_strategy",
+    "alternatives_rejected",
+    "success_test",
+    "avoid"
+  ],
+  "title": "CreativeBrief",
+  "type": "object"
+}

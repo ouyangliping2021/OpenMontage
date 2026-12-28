@@ -5,6 +5,8 @@ import {
   getJSON, mediaURL, subscribe, thumbURL, waveBars,
 } from "/ui/lib.js";
 
+import { directorDesk } from "/ui/director.js";
+
 const rawProjectPath = location.pathname.split("/p/")[1] || "";
 const projectId = decodeURIComponent(rawProjectPath);
 const encodedProjectId = encodeURIComponent(projectId);
@@ -1269,6 +1271,7 @@ function render() {
   if (!replay && (s.production_plan || s.execution?.paused)) app.append(renderPlan(s));
   if (!replay && (s.material_summary || s.material_error)) app.append(renderMaterials(s));
   app.append(renderRail(s));
+  if (!replay && s.director) app.append(directorDesk(s));
   const replayBar = renderReplayBar(state);
   if (replayBar) app.append(replayBar);
   const drawer = renderDrawer(s);

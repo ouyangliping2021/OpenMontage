@@ -83,6 +83,15 @@ geometry, complex glTF or physical materials. Use `auto` when the choice depends
 on the finished design. Override at a camera cut with `layout.shots[].renderer`.
 Check the resolved renderers in timing.json and inspect cuts for continuity.
 
+For a professional directing pass with preproduction and whole-film review,
+choose [Director mode](docs/director.md) by setting `workflow: director` on
+the film. Follow `direct ID status`, loading its named skills and evidence.
+Save designs before rendering. Inspect the animatic, native style frames,
+decoded scenes and final cut at the requested revisions. Check Backlot notes.
+A note or metric never approves a proof. Retain existing human and independent gates.
+
+For the standard workflow follow these steps.
+
 1. Save the film script, narration, art direction and shot list with
    `python -m lib.production direct ID plan FILE`. Use measured reference evidence if supplied.
 2. Submit one scene via `direct ID design FILE`. Its design.json is saved before compilation.

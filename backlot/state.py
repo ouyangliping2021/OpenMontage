@@ -697,6 +697,10 @@ def load_board_state(project_dir: Path) -> dict[str, Any]:
             state["material_summary"] = material_summary(project_dir, source_plan)
         except (KeyError, TypeError, OSError, ValueError, AttributeError):
             state["material_error"] = True
+    if (project_dir / "artifacts/film.json").is_file():
+        from backlot.director import snapshot
+        if director := snapshot(project_dir):
+            state["director"] = director
     state["poster"] = _find_poster(project_dir, state)
     return state
 

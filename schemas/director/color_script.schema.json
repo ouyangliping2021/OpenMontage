@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "Grade": {
+      "additionalProperties": false,
+      "properties": {
+        "purpose": {
+          "minLength": 1,
+          "title": "Purpose",
+          "type": "string"
+        },
+        "background": {
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "title": "Background",
+          "type": "string"
+        },
+        "focus": {
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "title": "Focus",
+          "type": "string"
+        },
+        "fills": {
+          "patternProperties": {
+            "^[a-z][a-z0-9_-]{0,63}$": {
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "type": "string"
+            }
+          },
+          "title": "Fills",
+          "type": "object"
+        }
+      },
+      "required": [
+        "purpose",
+        "background",
+        "focus"
+      ],
+      "title": "Grade",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "scenes": {
+      "minProperties": 1,
+      "patternProperties": {
+        "^[a-z][a-z0-9_-]{0,63}$": {
+          "$ref": "#/$defs/Grade"
+        }
+      },
+      "title": "Scenes",
+      "type": "object"
+    }
+  },
+  "required": [
+    "scenes"
+  ],
+  "title": "ColorScript",
+  "type": "object"
+}

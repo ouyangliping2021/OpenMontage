@@ -115,3 +115,42 @@ def test_backlot_material_confirmation_and_filter(staged_backlot_server):
                 page.get_by_label("Search materials").fill("")
         finally:
             browser.close()
+
+
+def test_director_desk_and_scene_notes(staged_backlot_server):
+    from lib.direct import run
+    from lib.director import INPUTS
+    from examples.pixijs.relay import relay
+
+    url, root = staged_backlot_server
+    project = root / "desk"
+    run(project, "plan", ROOT / "examples/production/director.yaml")
+    for op in INPUTS:
+        run(project, op, ROOT / f"examples/director/{op}.yaml")
+    run(project, "design", relay())
+    run(project, "storyboard")
+    run(project, "animatic")
+    errors = []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True, executable_path=os.getenv("CHROMIUM"))
+        page = browser.new_page()
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(f"{url}/p/desk", wait_until="domcontentloaded")
+        desk = page.locator(".director-desk")
+        desk.get_by_text("Creative brief").wait_for(timeout=10000)
+        for name in ("Research", "Causality", "Look", "Boards", "Camera", "Compare", "Quality", "Delivery", "Animatic"):
+            desk.get_by_role("button", name=name, exact=True).click()
+        assert desk.locator("video").count() == 2
+        desk.get_by_role("button", name="Scene", exact=True).click()
+        desk.get_by_label("Local seconds").fill("1.25")
+        desk.get_by_label("Creative note").fill("Hold the axle in frame")
+        with page.expect_response("**/director/notes") as response:
+            desk.get_by_text("Save note").click()
+        assert response.value.ok
+        page.set_viewport_size({"width":390,"height":820})
+        assert desk.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        assert not errors
+        browser.close()
+    note = run(project,"status")["feedback"][-1]
+    assert note["at"] == 1.25 and note["text"] == "Hold the axle in frame"
+    assert run(project,"status")["next"] == "review"

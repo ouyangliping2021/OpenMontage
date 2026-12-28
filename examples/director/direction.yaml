@@ -1,0 +1,6 @@
+premise: One collision reverses the direction of spin.
+viewer_change: Follow the gold mark to the rail contact and look for an opposite arc on blue.
+visual_strategy: Hold the world still until impact and move attention by changing which disc turns.
+alternatives_rejected: [An orbit would obscure the axis and the instant of contact.]
+success_test: Without narration a viewer can point to the cause of the blue rotation.
+avoid: [Animated arrows, camera movement that hides the contact]

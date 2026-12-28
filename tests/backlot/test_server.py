@@ -282,3 +282,25 @@ def test_material_decision_is_scoped_and_versioned(client, projects_root):
     assert client.post(url, json=payload, headers=headers).status_code == 409
     assert inventory(project)[0]["role"] == "brand"
     assert original.read_bytes() == before
+
+
+def test_director_note_requires_same_origin_and_current_design(client, projects_root):
+    from examples.pixijs.relay import relay
+    from lib.direct import run
+    from lib.director import INPUTS
+
+    project = projects_root / "film"
+    run(project, "plan", "examples/production/director.yaml")
+    for op in INPUTS:
+        run(project, op, f"examples/director/{op}.yaml")
+    run(project, "design", relay())
+    url = "/api/project/film/director/notes"
+    data = dict(scene="relay", at=0.25, revision="stale", text="Stay wide")
+    headers = {"Origin": "http://127.0.0.1:4750", "X-Backlot": "director-note"}
+    assert client.post(url, json=data).status_code == 403
+    assert client.post(url, json=data, headers=headers).status_code == 409
+    board = state_mod.load_board_state(project)["director"]
+    data["revision"] = board["scenes"][0]["revision"]
+    assert client.post(url, json=data, headers=headers).status_code == 200
+    assert state_mod.load_board_state(project)["director"]["notes"][-1] == data
+    assert client.post(url, json=dict(data, at=3), headers=headers).status_code == 409

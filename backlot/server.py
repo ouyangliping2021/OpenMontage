@@ -2,7 +2,7 @@
 
 The watcher observes ``projects/`` with watchfiles; on any change it bumps a
 per-project version and wakes SSE subscribers, who tell the browser to
-refetch state. Only same-origin material decisions can change project state.
+refetch state. Only same-origin material decisions and director notes can change project state.
 """
 
 from __future__ import annotations
@@ -23,10 +23,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 
+from lib.director.feedback import Note, annotate
 from backlot.state import (
     PROJECTS_DIR,
     REPO_ROOT,
-    list_projects,
     load_board_state,
     series_from_disk,
     summarize_project,
@@ -258,6 +258,22 @@ def create_app() -> FastAPI:
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",
         })
+
+    @app.post("/api/project/{project_id}/director/notes")
+    async def director_note(project_id: str, note: Note, request: Request):
+        origin = f"{request.url.scheme}://{request.url.netloc}"
+        if (request.headers.get("origin") != origin or request.headers.get("x-backlot") != "director-note"
+                or request.headers.get("content-type", "").split(";")[0] != "application/json"):
+            raise HTTPException(403, "Save director notes from the local board")
+        project = _safe_project_dir(project_id)
+        if project.is_symlink() or (project / "execution.sqlite3").is_symlink():
+            raise HTTPException(403, "Invalid project path")
+        try:
+            result = await asyncio.to_thread(annotate, project, note)
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            raise HTTPException(409, "Scene changed. Check the design and time, then save again.") from exc
+        hub.publish(project_id)
+        return result
 
     @app.get("/api/project/{project_id}/materials/{identity}/preview")
     async def material_preview(project_id: str, identity: str):

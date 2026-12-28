@@ -1,0 +1,123 @@
+# Direct 导演模式
+
+在新影片的分场表顶层写 `workflow: director`。适合需要研究参考片、统一全片美术、先看预演再渲染的项目。省略时仍走[标准 Direct](direct.md)。同一个项目保留原工作流。导演模式沿用 Auto 2.0 的 `compose`、项目权限、预算、素材和交付审批。
+
+宿主 AI 阅读当前 Skill、制定创意决策、选择渲染器、查看实际画面并提交带时间码的意见。Python 负责编译、测量、生成文件和校验版本。它不会调用第二个模型或替人签字。若客户端无法观看视频，应转交能播放证据的审看者。不要根据 JSON、程序退出码或截图代替动态审看。
+
+## 从三秒示例开始
+
+按[安装说明](direct.md)准备 Python、Node、Chromium 和 FFmpeg。在仓库根目录执行 `make install-dev install-animation` 并激活虚拟环境。旧环境需更新 `requirements.txt` 中的 OpenCV。下面的命令使用原创机械示例，不需要网络素材或模型密钥。
+
+```bash
+python -m lib.production direct wheel-study plan examples/production/director.yaml
+python -m lib.production direct wheel-study research examples/director/research.yaml
+python -m lib.production direct wheel-study direction examples/director/direction.yaml
+python -m lib.production direct wheel-study style examples/director/style.yaml
+python -m lib.production direct wheel-study color examples/director/color.yaml
+python -m lib.production direct wheel-study causality examples/director/causality.yaml
+python -m examples.pixijs.relay | python -m lib.production direct wheel-study design -
+python -m lib.production direct wheel-study storyboard
+python -m lib.production direct wheel-study animatic
+python -m lib.production direct wheel-study status
+```
+
+在 `projects/wheel-study/artifacts/` 下打开 `storyboard/storyboard.pdf` 与 `animatic/full_film.mp4`。用 `python -m backlot open wheel-study` 可在同一个工作台审看。命令只推进一步。中断后读取 `status`，按 `next` 和 `skills` 继续。每次审看使用本次返回的 `scope`、`id` 与 `revision`，由审看者填写实际观察。
+
+| 当前操作 | 主要产物（相对 artifacts） | 决策 |
+| --- | --- | --- |
+| `research FILE` | `research/reference_board.png`、`reference/来源ID/` | 核对来源、许可、时间点和要转化的原则 |
+| `direction FILE` | `direction/creative_brief.json`、`visual_strategy.json` | 明确观众会学会判断什么，说明为何舍弃其他处理 |
+| `style FILE`、`color FILE` | `art_direction/style_bible.json`、`color_script.png`、`contrast_report.json` | 统一造型、文字、材质、光照、运动和色值 |
+| `causality FILE` | `direction/causal_graph.svg`、`visual_explanation.json` | 排除逻辑环和先果后因，绑定本场真实动作 |
+| `design FILE` | `scenes/场景ID/design.json` | 保存单场设计，验证时间轴、摄影机和所选渲染器 |
+| `storyboard` | `storyboard/`、各场 `storyboard.svg`、`camera_plan.json`、`camera_paths.svg`、`framing_proof.json` | 按全片和局部时钟检查主体、构图、镜头目的与轴线 |
+| `animatic` → `review FILE` | `animatic/full_film.mp4`、各场 `animatic.mp4` | 先静音看因果，再带已有混音检查节奏。代理画面简化了材质、几何和特效 |
+| `style-frames --scene relay` → `review FILE` | `art_direction/style_frames/relay/` | 用最终渲染引擎出关键帧，查看对应遮挡掩码和可见比例。先完成各场风格审看 |
+| `render --scene relay` → `inspect --scene relay` → `review FILE` | `scenes/relay/movie.mp4`、`timing.json`、`sheet.png`、`quality.json` | 播放本场，核对实际动作和解码后抽帧。按场重复 |
+| `continuity` → `review FILE` | `review/movie.mp4`、`continuity_report.json`、`quality_report.json`、多场 `cuts.png` | 对照每个切点真实出入帧，播放整片，核对声音 |
+| `finish` | `delivery.json`、项目的 `renders/final.mp4` | 导出与已审看剪辑相同的字节，并执行已有交付校验。ProRes 使用 MOV |
+
+## 交付审看与局部修复
+
+下例展示退回意见的格式。只对实际观察到的问题填写。全片 `animatic`、`cut` 使用 `id: film` 和全片秒数。`style-frames`、`scene` 使用场景 ID 和场内秒数。时间范围包含起点，不含终点。通过时写 `accepted: true` 并去掉已解决的 `fix`。可以保留 `note`。旧版本、遗漏具体修复建议的退回或带未解决问题的通过都会被拒绝。
+
+```yaml
+scope: scene
+id: relay
+revision: "<复制 status 给出的 revision>"
+accepted: false
+at: 1.08
+observation: 两轮刚接触时，轴线上出现第三个亮点，容易被看成方向标记。
+findings:
+  - at: 1.08
+    severity: fix
+    category: color
+    symptom: 导轨反光与偏心标记亮度相近。
+    correction: 压低导轨明度，保持轮缘和轨道位置。
+```
+
+用 `python -m lib.production direct wheel-study review review.yaml` 提交。退回时 `status` 指向具体场景。可重新提交该场完整 `design`，也可对当前退回版本用 `repair FILE` 替换指定字段。路径由现有键和从零开始的数组下标组成，所有替换在一次提交中校验。不能改场景 ID。若色彩脚本已覆盖某材质，应修改 `color` 文件。
+
+```yaml
+id: relay
+revision: "<当前退回版本>"
+changes:
+  - path: [direction, treatments, relay, style, materials, rail, fill]
+    value: "#112338"
+```
+
+该示例只说明补丁结构。实际改色需保证导轨与背景能区分。再次按 `status` 生成全片分镜和预演，检查受影响的风格帧、场景、相邻剪辑和成片。未改动的场景复用现有成片和审看。修改全片简报或风格可能影响所有场景。仅改混音需重新听全片。已渲染两版时用 `compare --scene relay` 查看 `comparison.png` 和变化像素比例。它比较相同场景的两张解码抽帧图，动作时刻改变时需对照 `timing.json`。
+
+Backlot 的 Scene 页可定位播放位置并保存本场意见。意见绑定设计摘要，旧稿意见标注为历史记录。CLI 显示最近的意见。只有 `review` 可以记录审看决定。原有独立审看、人工关卡仍按生产计划执行。
+
+## 参考片、镜头与资产
+
+需要已批准的上游参考分析时，按[参考流程](reference.md)执行，`python -m lib.production status ID` 会给出 `reference` 摘要。要在导演工作台分析本地素材，先规划项目，再把有权分析的文件放在项目的 `assets/`。项目必须允许已有素材，已登记的素材受材料角色限制。示例 `research` 输入如下。
+
+```yaml
+question: 切近景时保留哪个静止物能解释转动？
+sources:
+  - id: bench
+    path: assets/bench.mp4
+    attribution: 项目组自摄
+    rights: 已获内部研究许可
+observations:
+  - source: bench
+    at: 0.8
+    evidence: 近景仍保留固定轴，轮缘运动相对于轴心可见。
+    retain: 固定一个屏幕参照点。
+    change: 用原创双轮结构替代原设备。
+```
+
+参考片只用于研究。每段最多一小时，按每秒最多 6 帧、全段最多 480 帧抽样。直方图和像素差提示切点，稀疏光流与仿射拟合估计画面运动，局部对比度重心提示纹理分布。极短镜头、闪光、低纹理和运动主体占满画面时要回看原片。焦点色对比值只针对指定色样。实际可读性看渲染后的边缘、大小和遮挡。没有外部参考时可以写原创观察，省略 `sources`，不要虚构来源。
+
+在已有 Direct 设计中，`direction.treatments` 引用本场。导演模式把统一色板、背景和 `fills` 写进实际编译输入。文字、光照、几何等创意规则仍需作者落实到场景。每个因果节点的 `event` 和 `subject` 必须与该场 `events.steps` 匹配。同场的 `after` 在图上引用节点 ID，在设计中引用动作 ID。跨场边按全片顺序验证。
+
+引擎选择见[逐镜头路由](direct.md)。摄影机沿用原有自动取景和手动机位。可在设计顶层附加 `camera_plan`，用 `axis` 指明期望屏幕方向。下例要求 `layout.shots` 中有起始拍为 0 的手动机位。自动摄影时省略 `lenses`。
+
+```yaml
+camera_plan:
+  axis: left-to-right
+  safe_margin: 0.06
+  lenses:
+    - start: 0
+      sensor_mm: 36
+      focal_mm: 50
+      motivation: 同时保留两段轨道的交点。
+```
+
+针孔相机的初始距离等于画布宽度乘以焦距，再除以传感器宽度和起始变焦倍率。`camera_paths.json` 记录每镜头入、中、出的实际投影、等效焦距和水平视场。保护性取景可能改变有效倍率。`camera_paths.svg` 绘制主体在屏幕上的位置。纯平面场景没有空间视差。
+
+## 接口与验证
+
+```bash
+python -m lib.production director-tools
+python -m lib.production director-schema causal_graph
+python -m lib.production catalog --skill visual_review
+python -m lib.production contract motion_analyzer run
+python -m pytest tests/lib/test_director.py -q
+```
+
+[九个 Skill](../skills/director/) 可通过现有 `catalog`、`packet`、`validate` 使用。`director-tools` 列出 12 项能力对应的 Direct 命令。其中 `shot_analyzer`、`motion_analyzer`、`composition_analyzer`、`palette_analyzer`、`revision_compare` 也是可单独声明的只读工具，返回 `measurements`。使用 `tool` 调用时需列入当前步骤，输入为项目内文件绝对路径 `input_path`，版本对比还需 `after_path`。已有 `visual_qa` 工具继续保留。Direct 的 `inspect` 使用同一套本地像素分析并读取渲染验证数据。会写入项目或渲染的操作由 Direct 负责。若显式限定 `pixijs_compose` 操作，请包括 `stills`、`master`、`final`。
+
+[八份 JSON Schema](../schemas/director/) 由 [Pydantic 协议](../lib/director/contracts.py) 生成。变更后运行 `python -m scripts.director_schemas`，修改目录后运行 `python -m lib.skill_audit > docs/SKILL_COVERAGE.md`。测试使用临时项目，审看记录只验证程序流转。

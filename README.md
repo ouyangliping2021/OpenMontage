@@ -1,6 +1,6 @@
 # OpenMontage Auto
 
-[中文使用说明](README_zh-CN.md) · [Reference video](docs/reference.md) · [PixiJS Direct](docs/direct.md) · [Skills and tools](docs/SKILL_COVERAGE.md)
+[中文使用说明](README_zh-CN.md) · [Reference video](docs/reference.md) · [PixiJS Direct](docs/direct.md) · [Director mode](docs/director.md) · [Skills and tools](docs/SKILL_COVERAGE.md)
 
 This branch runs Auto projects. A creator or host agent writes a plan, decides what to preserve from a reference and authors the work. Python enforces the selected tools, budgets, dependencies, approvals and export checks. The CLI does not call a planning model. Simple edits can use one compose step.
 

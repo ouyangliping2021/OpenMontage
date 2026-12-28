@@ -450,7 +450,9 @@ def check_media_inputs(project, name, inputs):
     version = _catalog_version(project)
     entries = {str(Path(p).resolve()): row for row in inventory(project)
                for p in [row["path"], *row.get("aliases", [])]}
-    inspect_only = name in {"audio_probe", "frame_sampler", "scene_detect", "transcriber", "video_analyzer"}
+    inspect_only = name in {"audio_probe", "frame_sampler", "scene_detect", "transcriber", "video_analyzer",
+                            "shot_analyzer", "motion_analyzer", "composition_analyzer", "palette_analyzer",
+                            "revision_compare"}
     def visit(value):
         if isinstance(value, dict):
             for item in value.values():

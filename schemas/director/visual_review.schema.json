@@ -1,0 +1,111 @@
+{
+  "$defs": {
+    "Finding": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "minimum": 0,
+          "title": "At",
+          "type": "number"
+        },
+        "severity": {
+          "enum": [
+            "note",
+            "fix"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "meaning",
+            "composition",
+            "color",
+            "camera",
+            "motion",
+            "continuity",
+            "type",
+            "audio",
+            "other"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "symptom": {
+          "minLength": 1,
+          "title": "Symptom",
+          "type": "string"
+        },
+        "correction": {
+          "minLength": 1,
+          "title": "Correction",
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "severity",
+        "category",
+        "symptom",
+        "correction"
+      ],
+      "title": "Finding",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "scope": {
+      "enum": [
+        "animatic",
+        "style-frames",
+        "scene",
+        "cut"
+      ],
+      "title": "Scope",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "revision": {
+      "minLength": 1,
+      "title": "Revision",
+      "type": "string"
+    },
+    "at": {
+      "minimum": 0,
+      "title": "At",
+      "type": "number"
+    },
+    "accepted": {
+      "title": "Accepted",
+      "type": "boolean"
+    },
+    "observation": {
+      "minLength": 1,
+      "title": "Observation",
+      "type": "string"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "maxItems": 80,
+      "title": "Findings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "scope",
+    "id",
+    "revision",
+    "at",
+    "accepted",
+    "observation"
+  ],
+  "title": "VisualReview",
+  "type": "object"
+}

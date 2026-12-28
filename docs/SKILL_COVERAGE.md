@@ -1,7 +1,7 @@
 # Auto skill coverage
 
 Generated with `python -m lib.skill_audit` after changes to the catalog or technique registry.
-Checked 96 guides and 140 independent techniques.
+Checked 105 guides and 149 independent techniques.
 This checks routing and dependencies. Creative quality and live provider availability require separate review.
 
 | Guide | Scope | ID or owner |
@@ -79,6 +79,15 @@ This checks routing and dependencies. Creative quality and live provider availab
 | [creative/video-gen-prompting](../skills/creative/video-gen-prompting.md) | capability | video |
 | [creative/video-stitching](../skills/creative/video-stitching.md) | capability | stitch |
 | [creative/video-understand-usage](../skills/creative/video-understand-usage.md) | capability | understand |
+| [director/art-direction](../skills/director/art-direction.md) | capability | art_direction |
+| [director/cinematography](../skills/director/cinematography.md) | capability | director_cinematography |
+| [director/color-script](../skills/director/color-script.md) | capability | color_script |
+| [director/creative-director](../skills/director/creative-director.md) | capability | creative_director |
+| [director/reference-deconstruction](../skills/director/reference-deconstruction.md) | capability | reference_deconstruction |
+| [director/storyboard](../skills/director/storyboard.md) | capability | storyboard |
+| [director/visual-research](../skills/director/visual-research.md) | capability | visual_research |
+| [director/visual-review](../skills/director/visual-review.md) | capability | visual_review |
+| [director/visual-storytelling](../skills/director/visual-storytelling.md) | capability | visual_storytelling |
 | [meta/acceptance-criteria](../skills/meta/acceptance-criteria.md) | protocol | design |
 | [meta/adaptive-production](../skills/meta/adaptive-production.md) | method | compose |
 | [meta/adaptive-research](../skills/meta/adaptive-research.md) | capability | research |
@@ -126,8 +135,10 @@ Select a method and its rejection condition from the [registry](../skills/techni
 | cinematography | axis_continuity |
 | caption_layout | batch_caption_fit |
 | feasibility_test | batch_isolation |
+| visual_review | blind_first_pass |
 | cinematography | camera_motivation |
 | join_check | canvas_continuity |
+| visual_storytelling | causal_coverage |
 | long_form | chapter_links |
 | short_form | character_excerpt |
 | playback_check | chart_sync |
@@ -138,7 +149,9 @@ Select a method and its rejection condition from the [registry](../skills/techni
 | overlay_layout | control_callout |
 | shot_slots | conversation_coverage |
 | transcript_fix | correction_dictionary |
+| creative_director | counterfactual_cut |
 | reuse_check | cross_act_overlap |
+| reference_deconstruction | cut_neighbourhood |
 | broll | cutaway_function |
 | feasibility_test | dense_example |
 | asset_binding | diagram_layers |
@@ -201,6 +214,7 @@ Select a method and its rejection condition from the [registry](../skills/techni
 | mix_balance | narration_headroom |
 | voice | number_read |
 | asset_binding | overlay_files |
+| visual_research | paired_visual_study |
 | character_identity | part_identity |
 | retime | pause_edit |
 | beat_grid | phrase_cut |
@@ -210,6 +224,7 @@ Select a method and its rejection condition from the [registry](../skills/techni
 | join_check | presenter_cuts |
 | asset_binding | presenter_versions |
 | long_form | procedure_chapters |
+| director_cinematography | projected_action_axis |
 | transcript_fix | proper_names |
 | audience_hook | question_payoff |
 | evidence_trace | quote_context |
@@ -225,6 +240,8 @@ Select a method and its rejection condition from the [registry](../skills/techni
 | grade | sequence_grade |
 | world | set_geometry |
 | motion | silent_acting |
+| storyboard | silent_animatic |
+| art_direction | silhouette_and_value |
 | feasibility_test | silhouette_test |
 | mix_balance | single_music_bed |
 | reframe | speaker_crop |
@@ -244,6 +261,7 @@ Select a method and its rejection condition from the [registry](../skills/techni
 | visual_system | transition_palette |
 | dub_alignment | translation_length |
 | playback_check | ui_readability |
+| color_script | value_arc |
 | dub_alignment | visible_speech |
 | strategy | visual_argument |
 | script | visual_turn |
@@ -252,7 +270,7 @@ Select a method and its rejection condition from the [registry](../skills/techni
 
 ## Tool operations
 
-165 registered tools expose 341 operation contracts.
+170 registered tools expose 346 operation contracts.
 Inspect one with `python -m lib.production contract TOOL OPERATION`.
 See [independent work](ATOMIC_WORK.md) for instructions and limitations.
 Required fields are listed below. / separates alternatives. Inspect the schema for conditional rules.
@@ -315,6 +333,7 @@ Required fields are listed below. / separates alternatives. Inspect the schema f
 | comfyui_music | run | prompt | output |
 | comfyui_video | image_to_video | operation, prompt, (reference_image_path / reference_image_url) | output |
 | comfyui_video | text_to_video | operation, prompt | output |
+| composition_analyzer | run | input_path | measurements |
 | composition_validator | run | composition_path | errors, valid, warnings |
 | corpus_builder | run | corpus_dir, queries | added_ids, corpus_dir |
 | dashscope_asr | run | audio_url | transcripts |
@@ -468,6 +487,7 @@ Required fields are listed below. / separates alternatives. Inspect the schema f
 | minimax_video | text_to_video | operation, (prompt) | output |
 | mistral_stt | run | audio_path | output |
 | mistral_tts | run | text | output |
+| motion_analyzer | run | input_path | measurements |
 | music_gen | run | duration_seconds, prompt | output |
 | music_library | run | library_dir | library_dir, track_count, tracks |
 | music_library | scan | library_dir, operation | library_dir, track_count, tracks |
@@ -476,6 +496,7 @@ Required fields are listed below. / separates alternatives. Inspect the schema f
 | openai_image | edit | generation_mode, prompt, (image_path / image_paths) | output |
 | openai_image | generate | generation_mode, prompt | output |
 | openai_tts | run | text | output |
+| palette_analyzer | run | input_path | measurements |
 | pexels_image | download | acquisition, query | output |
 | pexels_image | search | acquisition, query | candidates |
 | pexels_video | download | acquisition, query | output |
@@ -502,6 +523,7 @@ Required fields are listed below. / separates alternatives. Inspect the schema f
 | realtime_audio | run | model, provider | output |
 | recraft_image | run | prompt | output |
 | remotion_caption_burn | run | input_path, output_path | output |
+| revision_compare | run | after_path, input_path | measurements |
 | runway_video | image_to_video | operation, prompt, (image_url / reference_image_urls) | output |
 | runway_video | text_to_video | operation, prompt | output |
 | runway_video | video_to_video | operation, prompt, (video_url) | output |
@@ -522,6 +544,7 @@ Required fields are listed below. / separates alternatives. Inspect the schema f
 | seedance_video | reference_to_video | operation, prompt, (image_path / image_url / reference_image_paths / reference_image_urls / reference_video_urls) | output |
 | seedance_video | text_to_video | operation, prompt | output |
 | seedream_image | run | prompt | outputs |
+| shot_analyzer | run | input_path | measurements |
 | showcase_card | run | input_path, output_path, title | output |
 | silence_cutter | mark | input_path, mode | silence_segments, silences |
 | silence_cutter | remove | input_path, mode | output |

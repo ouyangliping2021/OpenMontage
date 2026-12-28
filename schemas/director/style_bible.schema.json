@@ -1,0 +1,60 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "shape_language": {
+      "minLength": 1,
+      "title": "Shape Language",
+      "type": "string"
+    },
+    "typography": {
+      "minLength": 1,
+      "title": "Typography",
+      "type": "string"
+    },
+    "materials": {
+      "minLength": 1,
+      "title": "Materials",
+      "type": "string"
+    },
+    "lighting": {
+      "minLength": 1,
+      "title": "Lighting",
+      "type": "string"
+    },
+    "motion": {
+      "minLength": 1,
+      "title": "Motion",
+      "type": "string"
+    },
+    "palette": {
+      "items": {
+        "pattern": "^#[0-9A-Fa-f]{6}$",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "minItems": 2,
+      "title": "Palette",
+      "type": "array"
+    },
+    "forbidden": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Forbidden",
+      "type": "array"
+    }
+  },
+  "required": [
+    "shape_language",
+    "typography",
+    "materials",
+    "lighting",
+    "motion",
+    "palette",
+    "forbidden"
+  ],
+  "title": "StyleBible",
+  "type": "object"
+}

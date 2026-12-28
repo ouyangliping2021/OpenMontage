@@ -58,7 +58,12 @@ def next_action(project: Path) -> dict:
     if plan.visual_process and stage in {plan.visual_stage, "compose"}:
         from lib.visual_workflow import status as visual_status
         result["visual"] = visual_status(project, plan)
-        if plan.directed and stage == plan.visual_stage:
+        if result["visual"].get("workflow") == "director":
+            from lib.director import STEPS
+            result["artwork"] = dict(result["artwork"], process=list(STEPS), guide="docs/director.md",
+                                     workflow="Follow visual.next and inspect the current revision before review")
+            result["director"] = result["visual"]
+        elif plan.directed and stage == plan.visual_stage:
             from lib.visual_workflow import director_task
             result["director"] = director_task(project, plan)
     if stage == "compose":
@@ -133,6 +138,12 @@ def run(args):
         if args.phase == "legacy-motion":
             return Animation.model_json_schema()
         return TypeAdapter(contract(args.phase)).json_schema()
+    if args.command == "director-tools":
+        from lib.director import TOOLS
+        return {tool: {"direct": operation} for tool, operation in TOOLS.items()}
+    if args.command == "director-schema":
+        from lib.director.contracts import SCHEMAS
+        return SCHEMAS[args.contract].model_json_schema()
     if args.command == "schema":
         return Plan.model_json_schema()
     if args.command == "probe":
@@ -250,12 +261,16 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("catalog").add_argument("--skill")
     sub.add_parser("schema")
+    from lib.director import STEPS as DIRECTOR_STEPS
+    from lib.director.contracts import SCHEMAS
+    sub.add_parser("director-tools")
+    sub.add_parser("director-schema").add_argument("contract", choices=sorted(SCHEMAS))
     from lib.preproduction import DRAFTS, PHASES, REVIEWS
     direct = sub.add_parser("direct", help="PixiJS and Three.js scene production and local repairs")
     direct.add_argument("project")
-    direct.add_argument("operation", choices=["plan", "design", "render", "review", "finish", "status"])
-    direct.add_argument("input", nargs="?", help="Plan, design or review file, or - for stdin")
-    direct.add_argument("--scene", help="Render only this design")
+    direct.add_argument("operation", choices=[*DIRECTOR_STEPS, "repair", "compare", "status"])
+    direct.add_argument("input", nargs="?", help="Director input, plan, design or review file, or - for stdin")
+    direct.add_argument("--scene", help="Select one scene for proofs, render, inspection or comparison")
     sub.add_parser("animation-schema", aliases=["pixijs-schema"]).add_argument(
         "phase", choices=sorted(DRAFTS | set(REVIEWS) | {"motion", "legacy-motion", "legacy-blocking"}))
     op = sub.add_parser("contract", help="List tool operations or inspect one complete contract")

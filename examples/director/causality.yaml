@@ -1,0 +1,12 @@
+nodes:
+  - id: approach
+    scene: relay
+    event: roll
+    subject: ball
+    visible_change: The gold disc closes the gap while its mark turns clockwise.
+  - id: transfer
+    scene: relay
+    event: spin
+    subject: wheel
+    after: [approach]
+    visible_change: The blue mark starts its counterclockwise arc only at contact.

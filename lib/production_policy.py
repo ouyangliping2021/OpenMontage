@@ -176,6 +176,13 @@ def check_tool(plan, tool, inputs, *, allowed=None, project=None):
                     _local_paths(project, plan, name, inputs)
             return
     _deny(cap == "publish", name)
+    if name in {"shot_analyzer", "motion_analyzer", "composition_analyzer", "palette_analyzer", "revision_compare"}:
+        _deny(not p.allow_existing_assets, name)
+        if project is not None:
+            for field in tool.input_schema["required"]:
+                raw = inputs.get(field)
+                _deny(not isinstance(raw, (str, Path)) or not raw
+                      or not Path(raw).resolve().is_relative_to(project.resolve()), "non-project media")
     if name == "video_analyzer" and inputs.get("source"):
         _deny(not p.allow_network and tool._is_url(inputs["source"]), "online source analysis")
     stock = cap in {"clip_acquisition", "clip_retrieval", "corpus_population", "music_search",

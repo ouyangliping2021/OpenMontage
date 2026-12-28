@@ -1,0 +1,6 @@
+scenes:
+  relay:
+    purpose: Warm cause and cool reaction on one continuous ground
+    focus: "#FFC362"
+    background: "#112338"
+    fills: {brass: "#FFC362", blue: "#65E4D0"}

@@ -2,6 +2,8 @@
 
 新建 MG 项目使用 Auto 2.0。宿主 Agent 可以在同一部影片中逐场、逐镜头选择 PixiJS 8（含官方 `@pixi/3d`）或 Three.js。宿主 Agent 写剧本、设计场景、观察实际动作，命令行负责保存、编译、检查、混音和合成。本地制作不需要模型 API 密钥。需要 Python 3.11、Node LTS、Chromium、FFmpeg 与 ffprobe。先执行 `make install-dev install-animation`，然后在仓库根目录激活虚拟环境。
 
+新项目可在分场表顶层设置 `workflow: director` 启用[导演模式](director.md)，先做预演和风格帧审看，再逐场渲染。下面的五步适用于标准模式。
+
 ## 1. 全片规划
 
 先读[三秒计划](../examples/production/relay.yaml)。新项目一次保存需求与分场表。写清全片视觉方向、每场时长、动作、镜头意图和旁白。静音片可留空旁白。每场时长乘帧率应为整数。

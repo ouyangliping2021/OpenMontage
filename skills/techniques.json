@@ -84,6 +84,11 @@
     "reject_when": "One failed variant forces unrelated accepted clips to be produced again.",
     "skill": "feasibility_test"
   },
+  "blind_first_pass": {
+    "method": "Watch the proof before reading the explanation, then compare a timecoded observation with the intended visual inference.",
+    "reject_when": "An approval is based on metadata, proxies for a final clip, or an older revision.",
+    "skill": "visual_review"
+  },
   "camera_motivation": {
     "method": "Assign a reason to each camera movement and a stable visual anchor against which motion can be judged.",
     "reject_when": "A movement has no relation to the character or obscures the story action.",
@@ -93,6 +98,11 @@
     "method": "Compare aspect handling at every change of source format. Inspect borders, cropping, title safety and transition frames.",
     "reject_when": "A crop removes evidence or a temporary black frame appears at a join.",
     "skill": "join_check"
+  },
+  "causal_coverage": {
+    "method": "Map every necessary inference to a visible state change and test each causal edge against the beat order.",
+    "reject_when": "An effect precedes its indispensable cause or a state can only be inferred from a caption.",
+    "skill": "visual_storytelling"
   },
   "chapter_links": {
     "method": "Derive chapter start times from the finished edit. Match titles and excerpt links back to the original discussion.",
@@ -144,10 +154,20 @@
     "reject_when": "Two versions disagree on a verified name or a correction lacks source support.",
     "skill": "transcript_fix"
   },
+  "counterfactual_cut": {
+    "method": "Compare two treatments at the same duration and remove the cue assumed to carry the explanation.",
+    "reject_when": "The audience can only explain the outcome by repeating the narration.",
+    "skill": "creative_director"
+  },
   "cross_act_overlap": {
     "method": "Compare source IDs and interval intersections across acts. Inspect renamed or mirrored clips and record deliberate motifs.",
     "reject_when": "An unmotivated duplicate survives under a different filename or crop.",
     "skill": "reuse_check"
+  },
+  "cut_neighbourhood": {
+    "method": "Compare an incoming frame, the visual handoff and the first stable outgoing frame at each plausible cut.",
+    "reject_when": "The motion label changes on a cut or is supported by too few tracked features.",
+    "skill": "reference_deconstruction"
   },
   "cutaway_function": {
     "method": "Identify which claim, transition or contrast a cutaway supports and where it returns to the speaker.",
@@ -459,6 +479,11 @@
     "reject_when": "The graphic refers to an absent file or blocks the demonstration.",
     "skill": "asset_binding"
   },
+  "paired_visual_study": {
+    "method": "Contrast a successful example and a counterexample using the same measurement and intended display size.",
+    "reject_when": "A source claim lacks a visible cue, time or permission record.",
+    "skill": "visual_research"
+  },
   "part_identity": {
     "method": "Name movable pieces independently of species. Separate permanent markings from expression changes and record front-to-back order.",
     "reject_when": "A changed view loses a named piece or reverses a defining asymmetry.",
@@ -503,6 +528,11 @@
     "method": "Place chapter links before the relevant interaction and name the visible result users should expect.",
     "reject_when": "A viewer following a chapter link misses the required setup.",
     "skill": "long_form"
+  },
+  "projected_action_axis": {
+    "method": "Track the focus in normalized screen coordinates through entry, action and exit while comparing to a stationary landmark.",
+    "reject_when": "Following the subject cancels the travel being explained or an unmotivated axis flip reverses the action.",
+    "skill": "director_cinematography"
   },
   "proper_names": {
     "method": "Verify ambiguous brand names, acronyms and names against the audio and supplied glossary. Apply replacements only in matching contexts.",
@@ -578,6 +608,16 @@
     "method": "Translate dialogue into a sequence of visible intentions, reactions and changes of balance.",
     "reject_when": "The character's motivation disappears when the line is muted.",
     "skill": "motion"
+  },
+  "silent_animatic": {
+    "method": "Scrub each state change and watch the full proxy at speed with dialogue muted before committing to the master.",
+    "reject_when": "There is no readable hold between a new spatial relationship and its consequence.",
+    "skill": "storyboard"
+  },
+  "silhouette_and_value": {
+    "method": "Check three representative frames as silhouettes, grayscale values and full-color frames at delivery and phone size.",
+    "reject_when": "The hero merges with a support or a reflection reads as a second actor.",
+    "skill": "art_direction"
   },
   "silhouette_test": {
     "method": "Test a distinctive movement in silhouette at the intended display size before detailing the character.",
@@ -673,6 +713,11 @@
     "method": "Read the smallest actionable label on the delivered recording and follow the pointer through the main interaction.",
     "reject_when": "Scaling, cropping or compression obscures the control or outcome.",
     "skill": "playback_check"
+  },
+  "value_arc": {
+    "method": "Assign stable semantic roles to named materials and plot background and focal luminance across consecutive shots.",
+    "reject_when": "A hue change implies a new actor or brightness alone conceals the critical state.",
+    "skill": "color_script"
   },
   "visible_speech": {
     "method": "Mark cue boundaries, breaths and visible lip closures. Reserve extra space for longer translations before adjusting speed.",

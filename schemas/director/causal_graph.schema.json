@@ -1,0 +1,68 @@
+{
+  "$defs": {
+    "Cause": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "scene": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Scene",
+          "type": "string"
+        },
+        "event": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Event",
+          "type": "string"
+        },
+        "subject": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Subject",
+          "type": "string"
+        },
+        "visible_change": {
+          "minLength": 1,
+          "title": "Visible Change",
+          "type": "string"
+        },
+        "after": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "title": "After",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "scene",
+        "event",
+        "subject",
+        "visible_change"
+      ],
+      "title": "Cause",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "nodes": {
+      "items": {
+        "$ref": "#/$defs/Cause"
+      },
+      "maxItems": 2048,
+      "minItems": 1,
+      "title": "Nodes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "nodes"
+  ],
+  "title": "CausalGraph",
+  "type": "object"
+}

@@ -1,0 +1,70 @@
+{
+  "$defs": {
+    "Lens": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "focal_mm": {
+          "maximum": 500,
+          "minimum": 8,
+          "title": "Focal Mm",
+          "type": "number"
+        },
+        "sensor_mm": {
+          "default": 36,
+          "maximum": 100,
+          "minimum": 4,
+          "title": "Sensor Mm",
+          "type": "number"
+        },
+        "motivation": {
+          "minLength": 1,
+          "title": "Motivation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "focal_mm",
+        "motivation"
+      ],
+      "title": "Lens",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "lenses": {
+      "items": {
+        "$ref": "#/$defs/Lens"
+      },
+      "maxItems": 24,
+      "title": "Lenses",
+      "type": "array"
+    },
+    "safe_margin": {
+      "default": 0.05,
+      "exclusiveMaximum": 0.5,
+      "minimum": 0,
+      "title": "Safe Margin",
+      "type": "number"
+    },
+    "axis": {
+      "default": "free",
+      "enum": [
+        "free",
+        "left-to-right",
+        "right-to-left",
+        "locked"
+      ],
+      "title": "Axis",
+      "type": "string"
+    }
+  },
+  "title": "CameraPlan",
+  "type": "object"
+}
