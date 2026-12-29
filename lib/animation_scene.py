@@ -332,6 +332,9 @@ class Shot(Contract):
     aim_depth: float = 0
     distance: float = Field(default=1600, gt=0)
     end_zoom: float | None = Field(default=None, gt=0, le=20)
+    zoom_ease: Literal["smooth", "linear", "in", "out"] = "smooth"
+    hold: float = Field(default=0, ge=0)
+    eye_offset: list[float] | None = Field(default=None,min_length=3,max_length=3)
     purpose: Text
     target: Name | None = None
     center: Pair | None = None
@@ -533,6 +536,9 @@ def _camera(scene, at, frames):
     shot = shots[i]
 
     def aim(s, t, states):
+        if s.get("hold") and t > s["until"] - s["hold"]:
+            t = s["until"] - s["hold"]
+            states = world_at(scene, t)
         aim_depth = s.get("aim_depth", 0)
         if s["target"]:
             follow = min(
@@ -546,6 +552,13 @@ def _camera(scene, at, frames):
                 x, y = subject["x"], subject["y"]
                 if rig.get("depth_range"):
                     aim_depth = subject["depth"]
+                    if eye := s.get("eye_offset"):
+                        # Convert a mounted eye position to the orbit model's aim point.
+                        pitch, yaw = math.radians(s["pitch"]), math.radians(s["yaw"])
+                        reach = s["distance"] * math.cos(pitch)
+                        x += eye[0] - reach * math.sin(yaw)
+                        y += eye[1] + s["distance"] * math.sin(pitch)
+                        aim_depth += eye[2] - reach * math.cos(yaw)
                 else:
                     y += node["depth"] * math.tan(math.radians(s["pitch"]))
             else:
@@ -559,7 +572,8 @@ def _camera(scene, at, frames):
         shake = s["shake"] * math.exp(-5 * age)
         zoom = s["zoom"]
         if s.get("end_zoom"):
-            u = _ease(min(1, age / (s["until"] - s["at"])), "smooth", rig["style"])
+            travel = s["until"] - s["at"] - s.get("hold", 0)
+            u = _ease(min(1, age / travel), s.get("zoom_ease", "smooth"), rig["style"])
             zoom += (s["end_zoom"] - zoom) * u
         return (
             x + s["offset"][0] + shake * math.sin(85 * age),
@@ -1063,6 +1077,11 @@ def compile_scene(key, scene, data, canvas, previous, *, renderer: Renderer | No
             raise ValueError(f"{key}: yaw and aim_depth require depth_range")
         if s["target"] and s.get("aim_depth"):
             raise ValueError(f"{key}: tracking supplies its own aim_depth")
+        if s.get("eye_offset") and (
+            not rig.get("depth_range") or not s["target"] or nodes[s["target"]]["depth"] is None
+            or s["keep"] or any(s["offset"])
+        ):
+            raise ValueError("Mount eye_offset on a spatial target without keep or a second offset")
         if any(n not in nodes or nodes[n]["layer"] != "middle" for n in s["keep"]):
             raise ValueError(f"{key}: keep requires known middle-plane subjects")
         s["at"] = beats[s["start"]]["at"] if index else scene["start_seconds"]
@@ -1071,6 +1090,10 @@ def compile_scene(key, scene, data, canvas, previous, *, renderer: Renderer | No
     for i, shot in enumerate(shots):
         following = shots[i + 1] if i + 1 < len(shots) else None
         shot["until"] = following["at"] if following else end
+        if shot.get("hold") and (
+            shot["hold"] + shot["blend"] >= shot["until"] - shot["at"] or shot["keep"]
+        ):
+            raise ValueError("Camera hold needs time after the blend and no automatic keep correction")
         if automatic and shot["target"] and not shot["end_zoom"] and not shot["keep"]:
             # Let small recoil or sway play against a stable set.
             a, b = shot["at"], math.nextafter(shot["until"], -math.inf)

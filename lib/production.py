@@ -104,7 +104,13 @@ def execute_tool(project: Path, name: str, inputs: dict):
 
 
 def _read(path):
-    return yaml.safe_load(sys.stdin if path == "-" else Path(path).read_text(encoding="utf-8"))
+    raw = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+    if raw.lstrip().startswith(("{", "[")):
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            pass  # Flow-style YAML can also start with a brace or bracket.
+    return yaml.safe_load(raw)
 
 
 def run(args):
@@ -160,7 +166,7 @@ def run(args):
     if args.command == "direct":
         from lib.direct import run as direct
         return direct(project, args.operation, args.input, args.scene,
-                      at=args.at, clip=args.clip)
+                      at=args.at, clip=args.clip, node=args.node, pixels=args.pixels)
     if args.command in {"animation", "pixijs", "visual"} and load_plan(project).direct:
         raise ValueError("Use python -m lib.production direct ID for scene production")
     if args.command == "model-info":
@@ -269,10 +275,12 @@ def main():
     from lib.preproduction import DRAFTS, PHASES, REVIEWS
     direct = sub.add_parser("direct", help="PixiJS and Three.js scene production and local repairs")
     direct.add_argument("project")
-    direct.add_argument("operation", choices=[*DIRECTOR_STEPS, "preview", "repair", "compare", "status"])
+    direct.add_argument("operation", choices=[*DIRECTOR_STEPS, "preview", "preflight", "query", "summary", "repair", "compare", "status"])
+    direct.add_argument("--node", help="Return only this node's placement and material summary for query")
     direct.add_argument("input", nargs="?", help="Director input, plan, design or review file, or - for stdin")
     direct.add_argument("--scene", help="Select one saved scene for preview, proofs, render, inspection or comparison")
     mode = direct.add_mutually_exclusive_group()
+    mode.add_argument("--pixels", action="store_true", help="Preflight all beat masks with the native renderer")
     mode.add_argument("--at", type=float, nargs="+", help="Preview at scene-local times in seconds")
     mode.add_argument("--clip", action="store_true", help="Preview a silent scene clip instead of stills")
     sub.add_parser("animation-schema", aliases=["pixijs-schema"]).add_argument(

@@ -206,6 +206,14 @@ def test_native_mixed_cut_and_local_repair(tmp_path):
         )
     for op, data in inputs.items():
         run(p, op, data)
+    # Mount the camera on the rail with a nonzero pitch and yaw. Native and
+    # Python projections must agree at sampled frames in the mixed clip.
+    from copy import deepcopy
+
+    mounted = deepcopy(design)
+    mounted["camera_plan"] = dict(coverage=[dict(start=0, observer="track")])
+    mounted["layout"]["transfer"]["shots"][0]["eye_offset"] = [-352.3, -924.4, 1290.4]
+    assert run(p, "preview", mounted, at=[0.5])["frames"][0]["visible_pixels"] > 0
     preview = run(p, "preview", design, at=[0.5, 3.6, 5.5])
     assert preview["shot_renderers"] == ["threejs", "pixijs", "threejs"]
     assert preview["cache"]["rendered_frames"] == 3

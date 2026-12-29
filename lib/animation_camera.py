@@ -415,13 +415,12 @@ def _local(state, project, depth, size):
 
 
 @cache
-def sphere_faces():
-    return tuple(_sphere_bands())
+def sphere_faces(proxy=False):
+    return tuple(_sphere_bands(8, 5) if proxy else _sphere_bands())
 
 
-def _sphere_bands():
+def _sphere_bands(columns=16, rows=10):
     # Latitude bands with shared poles and distinct UVs at the longitude seam.
-    columns, rows = 16, 10
     for j in range(rows):
         for i in range(columns):
             a, b = i / columns, (i + 1) / columns
@@ -442,7 +441,7 @@ def sphere_point(u, v):
     )
 
 
-def _faces(part, local):
+def _faces(part, local, *, proxy=False):
     """Project oriented cuboids and tapered cylinders, including both end caps."""
     x, y = part["position"]
     w, h = part["size"]
@@ -454,7 +453,7 @@ def _faces(part, local):
         return local(x + dx * c - dy * s, y + dx * s + dy * c, z + dz)
 
     if part["kind"] == "sphere":
-        for uv in sphere_faces():
+        for uv in sphere_faces(proxy):
             normals = [sphere_point(*p) for p in uv]
             light = sum(0.8 + 0.16 * n[0] - 0.3 * n[1] + 0.2 * n[2] for n in normals) / len(normals)
             yield [vertex(dx * w / 2, dy * h / 2, dz * thickness / 2) for dx, dy, dz in normals], light
@@ -537,7 +536,7 @@ def spatial_pose(name, frames, rig, at, project):
         add(_cable(node, rig, frames, at, project), node["parts"][0], 1, node["cable"]["width"])
     else:
         for part in node["parts"]:
-            for points, factor in _faces(part, local):
+            for points, factor in _faces(part, local, proxy=rig.get("proxy_geometry", False)):
                 area = sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(points, points[1:] + points[:1]))
                 if area > 0.001:
                     add(points, part, factor)

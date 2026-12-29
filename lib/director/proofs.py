@@ -17,16 +17,17 @@ from lib.visual_workflow import _read, _write
 
 from .analysis import grid, shot_analyzer
 from .contracts import Storyboard
+from .editing import edit_list
 from .planning import framing_proof
 
 
 def _dimensions(scene):
     w, h = scene["board"]["canvas"]
-    scale = min(480 / max(w, h), 1)
+    scale = min((360 if scene["rig"].get("proxy_geometry") else 480) / max(w, h), 1)
     return max(2, round(w * scale / 2) * 2), max(2, round(h * scale / 2) * 2), scale
 
 
-def storyboard_render(scene, folder, offset):
+def storyboard_render(scene, folder, offset=0):
     folder.mkdir(parents=True, exist_ok=True)
     framing_proof(scene, folder)
     _write(folder / "storyboard.svg", storyboard(scene), script=True)
@@ -58,30 +59,49 @@ def storyboard_render(scene, folder, offset):
             (_frame(scene, t, w, h, scale), f"{key} · {offset + t:.2f}s · {focus} · {shot['renderer']}")
         )
     grid(tiles, size=(360, 220)).save(folder / "storyboard.png")
-    return rows
+    cuts = {item["start"]: item for item in scene["director_camera"]["cuts"]}
+    sequence = [
+        dict(
+            shot,
+            start=setup["start"],
+            until=setup["until"],
+            hold=setup.get("hold", 0),
+            zoom_ease=setup.get("zoom_ease", "smooth"),
+            cut=cuts.get(setup["start"]),
+        )
+        for shot, setup in zip(shots, scene["rig"]["shots"], strict=True)
+    ]
+    _write(folder / "panels.json", dict(panels=rows, shots=sequence))
 
 
-def board_book(folder, scenes):
+def board_book(folder, film, measure):
     panels, shots, pages = [], [], []
+    edges = []
     offset = 0
-    for scene in scenes:
-        key = scene["scene"]["id"]
+    for scene in film.scenes:
+        key = scene.id
         out = folder / "scenes" / key
-        panels.extend(storyboard_render(scene, out, offset))
-        shots.extend(dict(scene=key, film_at=offset + s["at"], **s) for s in scene["shot_list"])
+        data = _read(out / "panels.json")
+        paths = _read(out / "camera_paths.json")
+        for i in range(len(data["shots"])):
+            first, last = paths[3 * i], paths[3 * i + 2]
+            edges.append([dict(node=v["focus"], center=v["screen"]) for v in (first, last)])
+        panels.extend(dict(p, film_at=offset + p["at"]) for p in data["panels"])
+        shots.extend(dict(scene=key, film_at=offset + s["at"], **s) for s in data["shots"])
         with Image.open(out / "storyboard.png") as page:
             page.thumbnail((1080, 1600))
             pages.append(page.copy())
-        offset += scene["scene"]["end_seconds"]
+        offset += scene.duration
     book = folder / "storyboard"
     _write(book / "storyboard.json", Storyboard(panels=panels).model_dump())
     _write(book / "shot_list.json", shots)
+    _write(book / "edit_list.json", edit_list(shots, measure, edges))
     pages[0].save(book / "storyboard.pdf", save_all=True, append_images=pages[1:], title="Shot sequence")
     # Keep the wall overview small. Every scene has its own full-size vector sheet.
     overview = (
         pages[0]
         if len(pages) == 1
-        else grid([(im, s["scene"]["id"]) for im, s in zip(pages, scenes)], size=(540, 300))
+        else grid([(im, s.id) for im, s in zip(pages, film.scenes)], size=(540, 300))
     )
     overview.save(book / "storyboard.png")
 
@@ -115,22 +135,36 @@ def animatic_render(scene, fps, dest):
         str(dest),
     ]
     with subprocess.Popen(args, stdin=subprocess.PIPE) as encoder:
-        for i in range(round(scene["scene"]["end_seconds"] * fps)):
-            encoder.stdin.write(_frame(scene, i / fps, w, h, scale).tobytes())
+        count = round(scene["scene"]["end_seconds"] * fps)
+        # Hold sampled images on the film clock, never skip a cut or a beat.
+        rate = min(12, fps) if scene["rig"].get("proxy_geometry") else fps
+        anchors = {0, count - 1}
+        for row in [*scene["board"]["beats"], *scene["rig"]["shots"]]:
+            frame = math.ceil(row["at"] * fps - 1e-8)
+            anchors.update([frame - 1, frame])
+        for i in range(count):
+            if i in anchors or i * rate // fps != (i - 1) * rate // fps:
+                pixels = _frame(scene, i / fps, w, h, scale).tobytes()
+            encoder.stdin.write(pixels)
         encoder.stdin.close()
         if encoder.wait(timeout=90):
             raise ValueError("Could not render animatic")
 
 
-def animatic_cut(project, plan, film, folder, scenes):
+def animatic_scene(project, plan, film, scene, folder):
+    cues = resolve(project, plan, [scene])
+    animatic_render(scene, film.fps, folder / "animatic.mp4")
+    _write(folder / "cues.json", cues)
+
+
+def animatic_cut(project, plan, film, folder):
     clips, cues = [], []
     offset = 0
-    for scene in scenes:
-        dest = folder / "scenes" / scene["scene"]["id"] / "animatic.mp4"
-        cues.extend(dict(c, at=c["at"] + offset) for c in resolve(project, plan, [scene]))
-        animatic_render(scene, film.fps, dest)
-        clips.append(dest)
-        offset += scene["scene"]["end_seconds"]
+    for scene in film.scenes:
+        root = folder / "scenes" / scene.id
+        cues.extend(dict(c, at=offset + c["at"]) for c in _read(root / "cues.json"))
+        clips.append(root / "animatic.mp4")
+        offset += scene.duration
     _join(project, film, _audio(project, plan, film), cues, folder / "animatic/full_film.mp4", parts=clips)
 
 
@@ -143,7 +177,16 @@ def style_frame_render(project, plan, film, scene, folder):
     rows, tiles = [], []
     with TemporaryDirectory(dir=out) as tmp:
         source = Path(tmp)
-        _paint(source, [scene], film.fps, "stills", None, runtime=runtime, supersample=film.supersample)
+        _paint(
+            source,
+            [scene],
+            film.fps,
+            "stills",
+            None,
+            runtime=runtime,
+            supersample=film.supersample,
+            project=project,
+        )
         for i, b in enumerate(scene["board"]["beats"]):
             name = b["focus"]
             stats = _read(source / f"{i}.json")

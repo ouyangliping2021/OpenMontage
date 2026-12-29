@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import sqlite3
 import subprocess
+from time import perf_counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
@@ -51,6 +52,7 @@ class Film(Contract):
     fps: int = Field(default=30, ge=12, le=60)
     profile: Literal["h264", "prores422", "prores4444"] = "h264"
     supersample: Literal[1, 2, 3] = 1
+    proxy_quality: Literal["fast", "full"] = Field(default="fast", exclude_if=lambda q: q == "fast")
 
     @property
     def duration(self):
@@ -62,6 +64,8 @@ class Film(Contract):
 
     @model_validator(mode="after")
     def timeline(self):
+        if self.workflow != "director" and self.proxy_quality != "fast":
+            raise ValueError("Proxy quality is a director setting")
         if len({s.id for s in self.scenes}) != len(self.scenes):
             raise ValueError("Use unique scene IDs")
         for scene in self.scenes:
@@ -291,6 +295,8 @@ def _audio(project, plan, film):
 
 def _join(project, film, audio, cues, dest, *, parts=None):
     """Re-use reviewed video packets. Only audio is mixed and encoded here."""
+    if any(not 0 <= c["at"] < film.duration for c in cues):
+        raise ValueError("Sound lead starts outside the film")
     dest.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=dest.parent) as tmp:
         folder = Path(tmp)
@@ -427,21 +433,28 @@ def review_evidence(project):
     return {"scene_times": times, "frame_studies": {k: f"{ROOT}/{k}/sheet.png" for k in times}}
 
 
-def run(project, operation, source=None, scene_id=None, *, at=None, clip=False):
+def run(project, operation, source=None, scene_id=None, *, at=None, clip=False, node=None, pixels=False):
     from lib.production import _read as read_input
 
     from lib.director import INPUTS, SCOPED, STEPS as DIRECTOR_STEPS
 
-    if operation == "preview":
+    started = perf_counter()
+    if pixels and operation != "preflight":
+        raise ValueError("--pixels applies only to preflight")
+    if node is not None and operation != "query":
+        raise ValueError("--node applies only to query")
+    if operation in ("preview", "preflight"):
         if (source is None) == (scene_id is None):
-            raise ValueError("Preview one draft file or one saved --scene")
+            raise ValueError("Select one draft file or one saved --scene")
+        if operation == "preflight" and (clip or at is not None):
+            raise ValueError("--at and --clip apply only to preview")
         if clip and at is not None:
             raise ValueError("Choose --clip or --at for a preview")
     elif at is not None or clip:
         raise ValueError("--at and --clip apply only to preview")
     elif (operation in {"plan", "design", "review", "repair", *INPUTS}) != (source is not None):
         raise ValueError(f"Unexpected or missing input file for {operation}")
-    if scene_id and operation not in (*SCOPED, "preview"):
+    if scene_id and operation not in (*SCOPED, "preview", "preflight", "query"):
         raise ValueError(
             "--scene selects a stored design for preview, render, style-frames, inspect or compare"
         )
@@ -471,7 +484,18 @@ def run(project, operation, source=None, scene_id=None, *, at=None, clip=False):
         if info.get("action") in {"finished", "paused", "wait_for_user"} or info.get("stage") != "compose":
             return info
         return info["visual"]
-    if operation not in (*DIRECTOR_STEPS, "preview", "compare", "repair"):
+    if operation in ("summary", "query"):
+        from lib.director.session import query, summary
+
+        film = _film(project, plan)
+        if film.workflow != "director":
+            raise ValueError("Use a director project")
+        if operation == "summary":
+            return summary(project)
+        if scene_id not in {s.id for s in film.scenes}:
+            raise ValueError("Select a known --scene")
+        return query(project, scene_id, node)
+    if operation not in (*DIRECTOR_STEPS, "preview", "preflight", "compare", "repair"):
         raise ValueError("Unsupported production action")
     if get_next_stage(project.parent, project.name) != "compose":
         raise ValueError("Finish upstream steps first or use an open project")
@@ -498,17 +522,33 @@ def run(project, operation, source=None, scene_id=None, *, at=None, clip=False):
                 return status(project, plan)
             if old.workflow != film.workflow:
                 raise ValueError("Keep the original workflow when revising the film")
-        _write(_local(project, FILM), film.model_dump())
-        return status(project, plan)
+
+        def save_plan():
+            _write(_local(project, FILM), film.model_dump())
+            return status(project, plan)
+
+        if film.workflow == "director":
+            from lib.director.session import measured
+
+            return measured(project, operation, None, started, save_plan)
+        return save_plan()
     film = _film(project, plan)
     scenes = {s.id: s for s in film.scenes}
     if film.workflow == "director":
         from lib.director.workflow import Director
+        from lib.director.session import measured
 
         director = Director(project, plan, film)
-        if operation == "preview":
-            return director.preview(data, scene_id, at=at, clip=clip)
-        return director.run(operation, data, scene_id)
+
+        def execute():
+            if operation in ("preview", "preflight"):
+                return director.preview(
+                    data, scene_id, at=at, clip=clip, check=operation == "preflight", pixels=pixels
+                )
+            return director.run(operation, data, scene_id)
+
+        key = scene_id or (data.get("id") if isinstance(data, dict) else None)
+        return measured(project, operation, key, started, execute)
     if operation not in STEPS:
         raise ValueError("Use workflow: director in a new film to enable this action")
     if operation == "finish":

@@ -1,5 +1,6 @@
 """Resumable director pass. Proofs are signed against their actual inputs and output bytes."""
 
+import json
 import shutil
 import sqlite3
 from contextlib import contextmanager
@@ -16,6 +17,9 @@ from lib.visual_workflow import _read, _write
 
 from . import INPUTS, SCOPED, SKILLS, TOOLS, proofs
 from .analysis import revision_compare, visual_reference_board
+from .cache import Entry, compiled_scene
+from .editing import track
+from .preflight import report
 from .contracts import SCHEMAS, CameraPlan, Repair, VisualReview
 from .planning import causal_graph_compile, color_board, compile_directed
 
@@ -46,10 +50,38 @@ def context(project, key):
     )
 
 
+def engine_id():
+    sources = (
+        "planning.py",
+        "proofs.py",
+        "analysis.py",
+        "editing.py",
+        "contracts.py",
+        "preflight.py",
+        "cache.py",
+    )
+    return digest(
+        [
+            d._engine(),
+            fingerprint(Path(__file__).parents[1] / "design_sheets.py"),
+            *[fingerprint(Path(__file__).with_name(name)) for name in sources],
+        ]
+    )
+
+
 def compile_scene(project, plan, scene, design):
     params = context(project, scene.id)
     params.pop("brief")
-    return compile_directed(project, plan, scene, design, **params)
+    signature = [
+        engine_id(),
+        d._canvas(plan),
+        scene.model_dump(),
+        params,
+        json.dumps(design, allow_nan=False),
+    ]
+    return compiled_scene(
+        project, plan, scene, signature, lambda: compile_directed(project, plan, scene, design, **params)
+    )
 
 
 def sources(project, plan, research):
@@ -74,19 +106,7 @@ class Director:
         self.p, self.plan, self.film = project, plan, film
         self.scenes = {s.id: s for s in film.scenes}
         self.frozen = frozen
-        self.engine = (
-            None
-            if frozen
-            else digest(
-                [
-                    d._engine(),
-                    *[
-                        fingerprint(Path(__file__).with_name(name))
-                        for name in ("planning.py", "proofs.py", "analysis.py")
-                    ],
-                ]
-            )
-        )
+        self.engine = None if frozen else engine_id()
 
     def record(self, name):
         return path(self.p, f"director/records/{name}.json")
@@ -188,6 +208,54 @@ class Director:
             self.p, self.plan, self.scenes[key], _read(d._path(self.p, key, "design.json"))
         )
 
+    def sequence(self, op):
+        """Reuse local pictures, always reassemble the current film clock and evidence."""
+        is_board = op == "storyboard"
+        inputs = self.inputs if is_board else self.animatic_inputs
+        media, rebuilt, reused = {}, [], []
+        signatures = {}
+
+        def measure(shot, node, entering):
+            key = shot["scene"]
+            stage = f"edge-{shot['start']}-{'in' if entering else 'out'}"
+            cache = Entry(self.p, self.plan, stage, "full", key, [signatures[key], node])
+            if cache.restore() is not None:
+                return _read(cache.root / "track.json")
+            row = track(self.compiled(key), node, shot["at"], shot["until"], self.film.fps, entering)
+            with TemporaryDirectory(dir=self.p) as tmp:
+                _write(Path(tmp) / "track.json", row)
+                cache.publish(Path(tmp), {})
+            return row
+
+        quality = self.film.proxy_quality
+        with self.produce(op, inputs, media) as folder:
+            for key in self.scenes:
+                scene_input = self.inputs[1][key]
+                cache = Entry(self.p, self.plan, op, quality, key, [self.engine, scene_input])
+                out = folder / "scenes" / key
+                assets = cache.restore(out)
+                if assets is None:
+                    scene = self.compiled(key)
+                    scene["rig"]["proxy_geometry"] = quality == "fast"
+                    if is_board:
+                        proofs.storyboard_render(scene, out)
+                    else:
+                        proofs.animatic_scene(self.p, self.plan, self.film, scene, out)
+                    assets = scene["media"]
+                    cache.publish(out, assets)
+                    rebuilt.append(key)
+                else:
+                    reused.append(key)
+                signatures[key] = [self.engine, scene_input, assets]
+                media.update(assets)
+            if is_board:
+                proofs.board_book(folder, self.film, measure)
+            else:
+                proofs.animatic_cut(self.p, self.plan, self.film, folder)
+            if any(self.identity(k) != v for k, v in self.inputs[1].items()):
+                raise ValueError("Scene changed while making director proofs")
+        return dict(quality=quality, rebuilt=len(rebuilt), reused=len(reused), changed=rebuilt[:12])
+
     def draft(self, data):
         if not isinstance(data, dict):
             raise ValueError("Expected one editable scene design")
@@ -200,7 +268,7 @@ class Director:
         design["camera_plan"] = request.model_dump(exclude_unset=True)
         return design
 
-    def preview(self, data, key, *, at, clip):
+    def preview(self, data, key, *, at, clip, check=False, pixels=False):
         """Check the same upstream choices as design, even while other scenes are missing."""
         if pending := self.pending_input():
             raise ValueError(f"Complete {pending} first")
@@ -208,18 +276,56 @@ class Director:
             if key not in self.scenes:
                 raise ValueError("Unknown scene ID")
             data = _read(d._path(self.p, key, "design.json"))
-        design = self.draft(data)
-        if key is not None and design["id"] != key:
-            raise ValueError("Saved scene ID does not match --scene")
-        scene = self.scenes[design["id"]]
+        try:
+            design = self.draft(data)
+            if key is not None and design["id"] != key:
+                raise ValueError("Saved scene ID does not match --scene")
+            scene = self.scenes[design["id"]]
+            if check:
+                compiled = self.check_design(design)
+                result = report(compiled, self.film.fps)
+                if not pixels:
+                    return result
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+            if check:
+                return dict(ok=False, error=str(exc)[:1300])
+            raise
         from .preview import render_preview
 
+        if check:
+            study = render_preview(
+                self.p, self.plan, self.film, scene, design, at=None, clip=False, checked_scene=compiled
+            )
+            result.update(sheet=study["path"], cache=study["cache"], frames=study["frames"])
+            for frame in study["frames"]:
+                if frame["visible_fraction"] < 0.2:
+                    result["warnings"].insert(0, dict(issue="focus_pixel_visibility", **frame))
+                    result["warning_count"] += 1
+            result["warnings"] = result["warnings"][:12]
+            return result
         return render_preview(self.p, self.plan, self.film, scene, design, at=at, clip=clip)
+
+    def check_design(self, design):
+        from lib.animation_direction import cue_time
+
+        key = design["id"]
+        scene = compile_scene(self.p, self.plan, self.scenes[key], design)
+        offset = 0
+        for item in self.film.scenes:
+            if item.id == key:
+                break
+            offset += item.duration
+        if offset == 0 and any(c["start"] == 0 for c in scene["director_camera"]["cuts"]):
+            raise ValueError("The first shot of the film has no incoming cut")
+        for sound in scene["events"].get("sounds", []):
+            if not -offset <= cue_time(scene["timing"]["events"], sound) < self.scenes[key].duration:
+                raise ValueError("Sound cue outside the film or after this scene")
+        return scene
 
     def save_design(self, data):
         design = self.draft(data)
         key = design["id"]
-        compile_scene(self.p, self.plan, self.scenes[key], design)
+        self.preflight = report(self.check_design(design), self.film.fps)
         dest = d._path(self.p, key, "design.json")
         if dest.is_file():
             if _read(dest) == design:
@@ -364,12 +470,20 @@ class Director:
         result["tools"] = [name for name, action in TOOLS.items() if action == op]
         if op == "design":
             result["preview"] = (
-                "Use direct ID preview FILE [--at SECONDS ... | --clip] in this project. Keep one project ID."
+                "Use direct ID query --scene KEY for constraints, preflight FILE before preview FILE. Keep one project ID."
             )
+        result["summary"] = "artifacts/director/summary.json"
         if op in DOCUMENTS:
             result["schema"] = Path(DOCUMENTS[op]).name
         if op == "review":
             result["schema"] = "visual_review"
+            if kwargs.get("scope") in ("animatic", "cut"):
+                edits = path(self.p, "storyboard/edit_list.json")
+                if edits.exists():
+                    times = [round(row["at"], 4) for row in _read(edits) if row["checks"]]
+                    result["edit_review"] = dict(
+                        path="artifacts/storyboard/edit_list.json", count=len(times), first_times=times[:12]
+                    )
             if kwargs.get("scope") == "cut":
                 cuts = _read(path(self.p, "continuity_report.json"))
                 flagged = [round(row["at"], 4) for row in cuts if row["check"]]
@@ -402,6 +516,8 @@ class Director:
             if not d._path(self.p, key, "design.json").exists():
                 return self.task("design", scene=key)
         self.inputs = [list(self.approvals), {k: self.identity(k) for k in self.scenes}]
+        if self.film.proxy_quality != "fast":
+            self.inputs.append(self.film.proxy_quality)
         self.board = self.check("storyboard", self.inputs)
         if not self.board:
             return self.task("storyboard")
@@ -415,6 +531,7 @@ class Director:
             animatic,
             clip="artifacts/animatic/full_film.mp4",
             board="artifacts/storyboard/storyboard.png",
+            proxy_quality=self.film.proxy_quality,
         ):
             return todo
         for key in self.scenes:
@@ -510,16 +627,9 @@ class Director:
             return self.compare(key)
         elif op != state["next"] or (op in SCOPED and key and key != state.get("scene")):
             raise ValueError(f"Complete {state['next']} for {state.get('scene', 'film')} first")
-        elif op == "storyboard":
-            scenes = [self.compiled(k) for k in self.scenes]
-            media = {p: sha for s in scenes for p, sha in s["media"].items()}
-            with self.produce(op, self.inputs, media) as folder:
-                proofs.board_book(folder, scenes)
-        elif op == "animatic":
-            with self.produce(op, self.animatic_inputs) as folder:
-                proofs.animatic_cut(
-                    self.p, self.plan, self.film, folder, [self.compiled(k) for k in self.scenes]
-                )
+        elif op in ("storyboard", "animatic"):
+            stats = self.sequence(op)
+            return dict(self.status(), incremental=stats)
         elif op == "continuity":
             _, cues, _ = d._accepted(self.p, self.plan, self.film, frozen=True)
             with self.produce(op, self.cut_inputs) as folder:
@@ -538,4 +648,7 @@ class Director:
                 _, revision = d._current(self.p, self.plan, self.film, self.scenes[key], self.engine)
                 with self.produce("inspect-" + key, revision) as folder:
                     proofs.visual_qa(self.p, self.film, key, folder)
-        return self.status()
+        result = self.status()
+        if op in ("design", "repair"):
+            result["preflight"] = self.preflight
+        return result

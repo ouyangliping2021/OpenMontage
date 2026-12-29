@@ -157,7 +157,8 @@ def resolve(project, plan, scenes):
                 )
         for sound in scene["events"].get("sounds", []):
             at = cue_time(scene["timing"]["events"], sound)
-            if not 0 <= at < duration:
+            # A director scene's sound may lead its image. The film join validates absolute time.
+            if at >= duration or (at < 0 and "director_camera" not in scene):
                 raise ValueError(f"Sound outside film at {at:g}")
             cues.append(dict(at=at, scene=scene["scene"]["id"], **sound))
     return sorted(cues, key=lambda c: c["at"])

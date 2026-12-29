@@ -245,7 +245,11 @@ function protect(
 }
 
 export function shotProgress(shot: Shot, at: number) {
-  return smooth(clamp((at - shot.at) / (shot.until - shot.at)));
+  const u = clamp((at - shot.at) / (shot.until - shot.at - (shot.hold ?? 0)));
+  if (shot.zoom_ease === "in") return u * u;
+  if (shot.zoom_ease === "out") return u * (2 - u);
+  if (shot.zoom_ease === "linear") return u;
+  return smooth(u);
 }
 
 function aim(
@@ -255,6 +259,10 @@ function aim(
   spec: Timeline,
   [w, h]: Pair,
 ): Camera {
+  if (shot.hold && at > shot.until - shot.hold) {
+    at = shot.until - shot.hold;
+    world = worldAt(spec, at);
+  }
   let x,
     y,
     depth = shot.aim_depth ?? 0;
@@ -269,8 +277,18 @@ function aim(
     if (track.worldDepth != null) {
       x = state.x;
       y = state.y;
-      if (spec.depthRange) depth = state.depth;
-      else y += track.worldDepth * Math.tan(shot.pitch * radians);
+      if (spec.depthRange) {
+        depth = state.depth;
+        if (shot.eye_offset) {
+          const [dx, dy, dz] = shot.eye_offset;
+          const pitch = shot.pitch * radians;
+          const yaw = (shot.yaw ?? 0) * radians;
+          const reach = shot.distance * Math.cos(pitch);
+          x += dx - reach * Math.sin(yaw);
+          y += dy + shot.distance * Math.sin(pitch);
+          depth += dz - reach * Math.cos(yaw);
+        }
+      } else y += track.worldDepth * Math.tan(shot.pitch * radians);
     } else {
       if (!track.depth) throw Error("Cannot track a fixed backdrop");
       x = w / 2 + (state.x - w / 2) / track.depth;

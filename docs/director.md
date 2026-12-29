@@ -51,6 +51,59 @@ python -m examples.pixijs.relay | python -m lib.production direct wheel-study pr
 
 结果写在 `artifacts/previews/场景ID/`。相同类型的试画更新同一份 `sheet.png` 或 `movie.mp4`，各自的 JSON 记录编译与渲染用时、缓存命中等信息。试画不会提交草稿、替换正式设计、批准审看或推进项目。大量路径和字形数据留在文件中，调试时只读取相关字段和对应画面。
 
+## 草稿检查、局部查询与耗时
+
+完成 `causality` 后，先按场取色板和约束。草稿在磁盘上生成，命令返回有限的摘要。
+
+```bash
+python -m lib.production direct wheel-study query --scene relay
+python -m examples.director.cuts | python -m lib.production direct wheel-study preflight -
+python -m examples.director.cuts | python -m lib.production direct wheel-study preflight - --pixels
+python -m examples.director.cuts | python -m lib.production direct wheel-study design -
+python -m lib.production direct wheel-study query --scene relay --node wheel
+python -m lib.production direct wheel-study summary
+```
+
+- 默认 `preflight` 不开浏览器。先应用色彩脚本，再核对填色、渐变、描边、阴影、材质、空间图层、父子层、字幕和焦点。检查失败时读取 `ok: false` 和 `error`，一次最多报告 12 个静态问题。提交 `design` 或 `repair` 也会执行检查。
+- `camera_plan.captions` 接受字幕节点 ID 列表，可标记轮廓字。文字部件自动纳入投影检查。使用节拍位置和带字场景的最后一帧检查安全边距、透明度和前后遮挡。检查使用投影包围盒，无法由包围盒判断字形的实际遮挡面积。用 `warning_count` 和前 12 条 `warnings` 定位需看的画面。
+- 需要像素证据时用 `preflight FILE --pixels` 或 `preflight --scene relay --pixels`。使用正式超采样设置，逐节拍测量焦点可见像素和占比。低于 20% 提示复核。该操作使用静帧权限和一次调用预算，结果写入本场预览目录。原生风格帧可复用相同内容的缓存，仍须审看。
+- `query` 给出本场颜色和已保存设计的大小、节拍、节点、事件与手动镜头摘要。加 `--node` 查看单个对象的层、位置、父节点和材质。不要把大段路径或设计 JSON 带回对话。
+- `summary` 与 `artifacts/director/summary.json` 给出已设计场数、缺失场、上一次返回的下一步、分阶段操作用时和最近四次记录。数据库的 `director_time` 事件记录操作结束时间、实际用时、结果及分镜或预演的重建数、命中数。计时覆盖本地 Direct 制作命令，不含宿主思考、外部模型调用、人工审看或进程启动。恢复时用 `status` 校验当前有效证据。
+
+## 分镜和动态预演的复用
+
+分场表顶层可设置 `proxy_quality`。默认为 `fast`，长边上限 360 像素，动态预演按约 12 次/秒取样，另取切点和节拍前后帧及最后一帧，中间帧沿用上次图像。代理球体使用 8 × 5 网格。检查快速运动时改为 `full`，长边上限 480 像素，逐帧采样，球体使用 16 × 10 网格。两种代理都按影片原帧率编码，使用相同的声音时间轴。正式画面使用完整几何。改变精度时用原项目 ID 重新提交分场表。
+
+本项目的 `.director-cache/` 按场保存编译结果、切点测量、分镜和预演。两种代理精度独立保存。读取时校验引擎、场景输入、关联素材、缓存文件与执行回执。每个场景的每档精度保留最近一个版本。单场改动后仍运行 `storyboard` 和 `animatic`，只生成缺失或过期的场，重新计算全片时间、汇总分镜、组装混音并生成新审看证据。仅换总混音时可以直接重组预演。分场表和 `storyboard/storyboard.json` 使用全片时间，单场预览和面板使用场内秒数。
+
+## 运镜与剪辑
+
+[可运行示例](../examples/director/cuts.py)沿用上面的三秒项目，接触前推近滚动圆盘，接触时切到相近大小的转轮，结尾稳住镜头。以下字段写在单场设计中。
+
+```yaml
+camera_plan:
+  coverage:
+    - {start: 0, size: wide}
+    - {start: 1, size: close}
+  cuts:
+    - {start: 1, kind: graphic, outgoing: ball, incoming: wheel, reason: 两个圆形在接触时交接}
+```
+
+`coverage` 绑定手动镜头的起始节拍。用 `target` 选主体，用 `wide / medium / close / extreme-close` 选择景别。初始缩放根据对象设计尺寸和画布计算，标称占比依次为 22%、45%、78%、125%，旋转和透视会改变实际画幅。极特写允许有意裁切。选用该控制时移除自动保护列表 `keep`。
+
+同一个位置可改填 `observer` 用于主观镜头。平面场景使用跟随和构图偏移。三维场景在对应的 `layout.shots[]` 指定相机眼点相对于观察者的世界坐标偏移 `eye_offset: [x, y, z]`，用俯仰和偏航看向目标。眼点到最近几何体要留出近裁剪空间。用 `end_zoom` 设置推进或拉远终点，`zoom_ease` 可选 `in / out / smooth / linear`。例如 `hold: 0.45` 让摄像机在末尾停留 0.45 秒，物体动作继续。停留时间需短于镜头扣除混合后的时长，且不能和 `keep` 同用。
+
+| 切点意图 | 创作方法 | 分镜测量 |
+| --- | --- | --- |
+| `motion` | 用 `cut_on` 对准动作事件，在同一方向接运动 | 屏幕速度、方向余弦与位置变化 |
+| `graphic` | 调整两个轮廓的位置和大小。场内可加 `transition_seconds` 使用原生形状匹配过渡 | 中心距离和投影尺寸差 |
+| `eyeline` | 给出 `gaze: [0.7, 0.4]` 等归一化视线落点 | 入镜主体与落点的距离 |
+| `occlusion` | 让近景物件真实掠过镜头，在遮满时切换 | 出镜末帧的图层、不透明度和包围盒覆盖率 |
+
+`cuts[].start` 对应目标镜头起始节拍。第 0 拍表示从上一场切入，跨场采用直接剪切。显式匹配使用实际渲染帧时刻的投影。其余切点记录机位起止的焦点变化。读 `storyboard/edit_list.json` 和 `edit_review` 的时间提示，结合原生动态画面判断。预演会简化原生材质和过渡效果。
+
+要让声音先于画面进入，在入场的 `events.sounds` 里绑定事件、音效资产和负偏移，例如 `{event: roll, edge: start, asset: assets/audio/door.wav, offset: -0.25}`。在全片时间 3 秒处开场、事件在场内第 0 秒开始时，声音会在 2.75 秒进入。不得早于全片起点。单场预览静音，需在合成预演和交付剪辑中检查听感。
+
 ## 交付审看与局部修复
 
 连续性报告中的 `check: true` 表示该切点需要复核。触发条件是归一化焦点位移超过 0.28 或两帧平均 RGB 颜色距离超过 70。先看切点前后动态片段，说明色彩或视线变化的目的，再记录保留理由或返修意见。抽帧、波形和响度测量各有用途，声音观感需要实际试听。

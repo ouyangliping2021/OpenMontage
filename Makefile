@@ -142,7 +142,7 @@ install-animation:
 
 test-animation: ensure-venv
 	cd pixi-composer && npm test
-	"$(RUN_PYTHON)" -m pytest tests/lib/test_animation.py tests/lib/test_direct.py tests/lib/test_director.py tests/lib/test_pixi_assets.py tests/lib/test_reference_generation.py -v
+	"$(RUN_PYTHON)" -m pytest tests/lib/test_animation.py tests/lib/test_direct.py tests/lib/test_director.py tests/lib/test_director_production.py tests/lib/test_pixi_assets.py tests/lib/test_reference_generation.py -v
 
 .PHONY: install-reference
 install-reference: ensure-venv

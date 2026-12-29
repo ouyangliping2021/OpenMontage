@@ -13,6 +13,7 @@ from lib.preproduction import check_angles
 from lib.visual_workflow import _canvas, _write
 
 from .contracts import CameraPlan
+from .preflight import static_errors
 
 
 def causal_graph_compile(graph, film, folder):
@@ -94,7 +95,38 @@ def camera_solver(design, plan, request):
     if "safe_margin" in request.model_fields_set:
         art["margin"] = request.safe_margin
     manual = {s["start"]: s for s in design["layout"].get("shots", [])}
+    for view in request.coverage:
+        shot = manual.get(view.start)
+        if not shot or shot.get("keep"):
+            raise ValueError("Coverage needs a manual shot without automatic keep framing")
+        if view.observer:
+            if view.observer not in art["nodes"]:
+                raise ValueError("Unknown POV observer")
+            if art.get("depth_range") and not shot.get("eye_offset"):
+                raise ValueError("Give a spatial POV shot an eye_offset from its observer")
+            shot.update(target=view.observer, center=None, framing="pov", match_cut=False)
+        else:
+            target = shot.get("target")
+            if target not in art["sizes"]:
+                raise ValueError("Bind shot size to a target node")
+            width, height = art["sizes"][target]
+            w, h = _canvas(plan)
+            fraction = {"wide": 0.22, "medium": 0.45, "close": 0.78, "extreme-close": 1.25}[view.size]
+            shot.update(
+                zoom=min(20, fraction * min(w / width, h / height)), framing=view.size, match_cut=False
+            )
     starts = set()
+    for cut in request.cuts:
+        if cut.transition_seconds:
+            shot = manual.get(cut.start)
+            if not shot or shot.get("transition"):
+                raise ValueError("Use a manual graphic cut without a second transition")
+            shot["transition"] = dict(
+                kind="shape_match",
+                source=cut.outgoing,
+                target=cut.incoming,
+                duration=cut.transition_seconds,
+            )
     for lens in request.lenses:
         if lens.start not in manual or lens.start in starts:
             raise ValueError("Bind each lens to one distinct manual shot start beat")
@@ -128,11 +160,20 @@ def compile_directed(project, plan, scene, raw, bible, grade, nodes):
         if key not in style["materials"]:
             raise ValueError(f"Unknown material {key} in color script for {scene.id}")
         style["materials"][key]["fill"] = color
+    issues = list(static_errors(design, bible["palette"], request.captions))
     if grade["focus"].lower() not in {v["fill"].lower() for v in style["materials"].values()}:
-        raise ValueError("Bind the focus color to a scene material")
+        issues.append("Bind the focus color to a scene material")
+    if issues:
+        raise ValueError(f"{scene.id}: " + " | ".join(issues[:12]))
     camera_solver(design, plan, request)
     result = compile_design(project, plan, scene, design)
     check_angles(result)
+    starts = {shot["start"] for shot in result["rig"]["shots"]}
+    for cut in request.cuts:
+        if cut.start not in starts or cut.incoming not in design["art"]["nodes"]:
+            raise ValueError("Bind each cut to a shot start and an incoming node")
+        if cut.start and cut.outgoing not in design["art"]["nodes"]:
+            raise ValueError(f"Unknown outgoing node {cut.outgoing}")
     result["director_camera"] = request.model_dump()
     return result
 

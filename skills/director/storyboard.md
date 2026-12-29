@@ -8,6 +8,14 @@ Inspect vector panels for entry, middle and exit of each camera shot. Follow the
 
 Play the assembled animatic once silently and once with any supplied mix. Pause just before the reveal and predict what will move. A sequence of handsome keyframes can hide a premature reaction. Adjust spacing or the contact hold before adding detail. Proxy geometry approximates type, paths and effects. Inspect native frames separately.
 
+Keep local times in the scene and film times in the compiled book. Read
+storyboard/edit_list.json for declared cuts, including cuts within scenes.
+Inspect the reported mismatches with the corresponding footage. A fast
+proxy repeats intervening frames. Use full precision or a native clip to
+judge a rapid impact, a short hold or a foreground wipe. After revising one
+scene, regenerate the book and animatic in the same project. Check summary
+for the rebuilt scenes and play the new assembly with the mix.
+
 ## Handoff
 
 Return `panels`. Follow the [Director contracts](../../docs/director.md) when working in Direct.

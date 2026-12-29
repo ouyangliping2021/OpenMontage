@@ -1,5 +1,129 @@
 {
   "$defs": {
+    "Coverage": {
+      "additionalProperties": false,
+      "description": "Bind a shot size or rider camera to a manual start beat.",
+      "properties": {
+        "start": {
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "enum": [
+                "wide",
+                "medium",
+                "close",
+                "extreme-close"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size"
+        },
+        "observer": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observer"
+        }
+      },
+      "required": [
+        "start"
+      ],
+      "title": "Coverage",
+      "type": "object"
+    },
+    "Cut": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "motion",
+            "graphic",
+            "eyeline",
+            "occlusion"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "outgoing": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Outgoing",
+          "type": "string"
+        },
+        "incoming": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Incoming",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "transition_seconds": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 30,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Transition Seconds"
+        },
+        "gaze": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gaze"
+        }
+      },
+      "required": [
+        "start",
+        "kind",
+        "outgoing",
+        "incoming",
+        "reason"
+      ],
+      "title": "Cut",
+      "type": "object"
+    },
     "Lens": {
       "additionalProperties": false,
       "properties": {
@@ -63,6 +187,31 @@
       ],
       "title": "Axis",
       "type": "string"
+    },
+    "captions": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Captions",
+      "type": "array"
+    },
+    "coverage": {
+      "items": {
+        "$ref": "#/$defs/Coverage"
+      },
+      "maxItems": 24,
+      "title": "Coverage",
+      "type": "array"
+    },
+    "cuts": {
+      "items": {
+        "$ref": "#/$defs/Cut"
+      },
+      "maxItems": 24,
+      "title": "Cuts",
+      "type": "array"
     }
   },
   "title": "CameraPlan",

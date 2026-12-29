@@ -89,8 +89,14 @@ the film. Follow `direct ID status`, loading its named skills and evidence.
 Keep one project ID for the entire film. Keep experiments, builders, and
 drafts inside that project. For a single scene study use `direct ID preview FILE`
 with optional `--at 0.5 1.2` or `--clip`. Never create sibling projects for previews.
-Read the compact result and the relevant frame or clip. Keep large generated
-design JSON on disk and inspect individual fields when debugging.
+Before drawing, read `direct ID query --scene KEY` for the palette and grade.
+Use `direct ID preflight FILE` for draft errors and projected warnings. Use
+`--pixels` when focus or caption overlap needs native masks. Read `ok` and
+inspect warnings at their local times. Keep large designs on disk. Use
+`query --scene KEY --node NAME` for placement and `direct ID summary` for
+the last commands, stage times and reuse counts. Resume with `status`.
+Keep fast proxies for blocking. Choose full proxies for frame-level timing.
+Declare intended matches in camera_plan.cuts and inspect storyboard/edit_list.json.
 Save designs before rendering. Inspect the animatic, native style frames,
 decoded scenes and final cut at the requested revisions. Check Backlot notes.
 A note or metric never approves a proof. Retain existing human and independent gates.

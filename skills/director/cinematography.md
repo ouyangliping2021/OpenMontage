@@ -8,6 +8,23 @@ In camera_plan, axis describes expected screen travel of the focal subject. Supp
 
 Read projected margins, focus jumps, visible masks and the actual world-space action. A push changes framing, a dolly changes relative depths. A locked flat plane alone cannot exhibit parallax. Keep one axis convention and one frame clock across PixiJS and Three.js. Check the reveal after the transition, including focus blur and near-plane clearance.
 
+Bind camera_plan.coverage to a manual start beat. Choose wide for context,
+medium for action, close for a detail, and extreme-close for an intentional
+crop. Check the projected size with the actual pose. For a viewpoint riding
+with a moving observer, mount eye_offset on the spatial observer and use
+pitch and yaw to look out. In a flat scene use tracking with a framing offset.
+Choose zoom_ease to build or release speed. Give an important reveal a hold
+in seconds and leave the action running beneath a stationary camera.
+
+Use camera_plan.cuts to identify each handoff and its reason. On motion,
+cut at a shared action mark using cut_on and compare speed and direction.
+On a graphic match, align contour, position and size. Use transition_seconds
+for an internal shape match. For an eyeline cut place the answer near gaze.
+For occlusion, animate a real near-plane foreground element across the lens,
+cut at maximum cover and reveal the next subject in the same direction.
+For a sound lead, place the incoming event sound before its image with a
+negative offset. Check the mixed cut and the full-speed action on both sides.
+
 ## Handoff
 
 Return `axis`, `safe_margin`. Follow the [Director contracts](../../docs/director.md) when working in Direct.

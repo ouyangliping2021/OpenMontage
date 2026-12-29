@@ -94,10 +94,54 @@ class Lens(Contract):
     motivation: Text
 
 
+class Coverage(Contract):
+    """Bind a shot size or rider camera to a manual start beat."""
+
+    start: int = Field(ge=0)
+    size: Literal["wide", "medium", "close", "extreme-close"] | None = None
+    observer: Name | None = None
+
+    @model_validator(mode="after")
+    def mode(self):
+        if bool(self.size) == bool(self.observer):
+            raise ValueError("Choose a shot size or an observer for POV tracking")
+        return self
+
+
+class Cut(Contract):
+    start: int = Field(ge=0)
+    kind: Literal["motion", "graphic", "eyeline", "occlusion"]
+    outgoing: Name
+    incoming: Name
+    reason: Text
+    transition_seconds: float | None = Field(default=None, gt=0, le=30)
+    gaze: Annotated[list[Annotated[float, Field(ge=0, le=1)]], Field(min_length=2, max_length=2)] | None = (
+        None
+    )
+
+    @model_validator(mode="after")
+    def direction(self):
+        if self.transition_seconds and (self.kind != "graphic" or self.start == 0):
+            raise ValueError("Shape transitions need a graphic cut inside a scene")
+        if bool(self.gaze) != (self.kind == "eyeline"):
+            raise ValueError("Specify a normalized gaze destination only for an eyeline cut")
+        return self
+
+
 class CameraPlan(Contract):
     lenses: list[Lens] = Field(default_factory=list, max_length=24)
     safe_margin: float = Field(default=0.05, ge=0, lt=0.5)
     axis: Literal["free", "left-to-right", "right-to-left", "locked"] = "free"
+    captions: list[Name] = Field(default_factory=list, max_length=64)
+    coverage: list[Coverage] = Field(default_factory=list, max_length=24)
+    cuts: list[Cut] = Field(default_factory=list, max_length=24)
+
+    @model_validator(mode="after")
+    def distinct(self):
+        for rows in (self.coverage, self.cuts):
+            if len({r.start for r in rows}) != len(rows):
+                raise ValueError("Use one coverage and one cut per shot start")
+        return self
 
 
 class Panel(Contract):

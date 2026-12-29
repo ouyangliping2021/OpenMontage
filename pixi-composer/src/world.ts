@@ -137,6 +137,9 @@ export type Shot = {
   yaw: number;
   zoom: number;
   end_zoom?: number;
+  zoom_ease?: "smooth" | "linear" | "in" | "out";
+  hold?: number;
+  eye_offset?: Vertex;
   angle: number;
   distance: number;
   aim_depth: number;

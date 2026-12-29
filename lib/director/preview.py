@@ -46,13 +46,20 @@ def _sheet(folder, samples):
                 img.thumbnail((640, 360))
             tiles.append((img.copy(), f"{beat['at']:.3f}s   {beat['focus']}"))
         stats = _read(folder / f"{i}.json")
-        frames.append(dict(**beat, visible_fraction=stats.get("fraction")))
+        frames.append(
+            dict(
+                at=beat["at"],
+                focus=beat["focus"],
+                visible_fraction=stats["fraction"],
+                visible_pixels=stats["visible"],
+            )
+        )
     sheet = tiles[0][0] if len(tiles) == 1 else grid(tiles, size=(640, 360))
     sheet.save(folder / "sheet.png")
     return frames
 
 
-def render_preview(project, plan, film, entry, design, *, at, clip):
+def render_preview(project, plan, film, entry, design, *, at, clip, checked_scene=None):
     mode = "preview" if clip else "stills"
     allowed = plan.steps[-1].operations.get(plan.animation_tool)
     if allowed and mode not in allowed:
@@ -65,7 +72,7 @@ def render_preview(project, plan, film, entry, design, *, at, clip):
     ticket = reserve(project, "compose", label=f"director:preview:{entry.id}:{mode}")
     try:
         start = monotonic()
-        scene = compile_scene(project, plan, entry, design)
+        scene = checked_scene or compile_scene(project, plan, entry, design)
         resolve(project, plan, [scene])
         compiled = monotonic()
         engines = [shot["renderer"] for shot in scene["shot_list"]]
@@ -73,8 +80,17 @@ def render_preview(project, plan, film, entry, design, *, at, clip):
         with TemporaryDirectory(dir=project) as tmp:
             folder = Path(tmp)
             if not clip:
-                samples = _sample_beats(scene, times)
-            result = _paint(folder, [scene], film.fps, mode, None, runtime=runtime, project=project)
+                samples = scene["board"]["beats"] if checked_scene else _sample_beats(scene, times)
+            result = _paint(
+                folder,
+                [scene],
+                film.fps,
+                mode,
+                None,
+                runtime=runtime,
+                project=project,
+                supersample=film.supersample if checked_scene else 1,
+            )
             details = (
                 {"motion_notes": result["motion_check"]["notes"]}
                 if clip
