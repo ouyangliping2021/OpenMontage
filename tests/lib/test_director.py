@@ -55,6 +55,48 @@ def prepare(p):
         run(p, op, data)
 
 
+@requires_browser
+def test_single_project_preview_is_disposable(tmp_path):
+    p = tmp_path / "film"
+    prepare(p)
+    state = run(p, "status")
+    draft = relay()
+    result = run(p, "preview", draft)
+    assert result["cache"]["rendered_frames"] == 3
+    assert result["path"] == "artifacts/previews/relay/sheet.png"
+    assert (p / result["path"]).is_file()
+    assert run(p, "status") == state
+    assert not (p / "artifacts/scenes/relay/design.json").exists()
+    run(p, "design", draft)
+    run(p, "storyboard")
+    pending = run(p, "animatic")
+    change = relay()
+    change["staging"]["beats"][-1]["at"] = 2.6
+    frame = run(p, "preview", change, at=[2.5])
+    assert frame["path"] == result["path"]
+    with Image.open(p / frame["path"]) as img:
+        assert img.size == (480, 270)
+    clip = run(p, "preview", scene_id="relay", clip=True)
+    assert probe_output(p / clip["path"])["duration_seconds"] == 3
+    assert run(p, "status") == pending
+    assert not (p / "artifacts/scenes/relay/render.json").exists()
+    assert list(tmp_path.iterdir()) == [p]
+
+
+def test_preview_checks_scope(tmp_path):
+    p = tmp_path / "film"
+    run(p, "plan", read("production/director"))
+    with pytest.raises(ValueError, match="research"):
+        run(p, "preview", relay())
+    prepare(p)
+    with pytest.raises(ValueError, match="Unknown scene"):
+        run(p, "preview", scene_id="../elsewhere")
+    with pytest.raises(ValueError, match="inside"):
+        run(p, "preview", relay(), at=[3])
+    with pytest.raises(ValueError, match="preview"):
+        run(p, "design", relay(), clip=True)
+
+
 def test_schemas_and_protocol(tmp_path):
     p = tmp_path / "test"
     for name, model in SCHEMAS.items():
@@ -164,6 +206,10 @@ def test_native_mixed_cut_and_local_repair(tmp_path):
         )
     for op, data in inputs.items():
         run(p, op, data)
+    preview = run(p, "preview", design, at=[0.5, 3.6, 5.5])
+    assert preview["shot_renderers"] == ["threejs", "pixijs", "threejs"]
+    assert preview["cache"]["rendered_frames"] == 3
+    assert run(p, "status")["next"] == "design"
     run(p, "design", design)
     flat = relay()
     flat["art"]["world"] = [960, 540]
@@ -212,7 +258,9 @@ def test_native_mixed_cut_and_local_repair(tmp_path):
         review(p, request)
     assert review(p, state)["next"] == "continuity"
     cut = run(p, "continuity")
-    assert len(json.loads((p / cut["continuity"]).read_text())) == 1
+    boundaries = json.loads((p / cut["continuity"]).read_text())
+    assert len(boundaries) == 1 and boundaries[0]["check"]
+    assert cut["cut_review"]["first_times"] == [6.0]
     assert review(p, cut)["next"] == "finish"
     result = run(p, "finish")
     assert result["status"] == "completed"

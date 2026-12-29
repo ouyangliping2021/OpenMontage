@@ -37,7 +37,23 @@ python -m lib.production direct wheel-study status
 | `continuity` → `review FILE` | `review/movie.mp4`、`continuity_report.json`、`quality_report.json`、多场 `cuts.png` | 对照每个切点真实出入帧，播放整片，核对声音 |
 | `finish` | `delivery.json`、项目的 `renders/final.mp4` | 导出与已审看剪辑相同的字节，并执行已有交付校验。ProRes 使用 MOV |
 
+## 在同一个项目内试画
+
+一部片只使用一个项目 ID。把构建脚本、可复用构件、设计草稿放在该项目下，例如 `projects/wheel-study/src/`。完成 `causality` 后可以先试一场，其他场景可以还没写完。试画使用本片的色彩、构图、因果约束和原生渲染引擎。把通过试画的源设计交给 `design`，再按正常流程生成全片分镜并审看。
+
+```bash
+python -m examples.pixijs.relay | python -m lib.production direct wheel-study preview -
+python -m examples.pixijs.relay | python -m lib.production direct wheel-study preview - --at 1.25
+python -m examples.pixijs.relay | python -m lib.production direct wheel-study preview - --clip
+```
+
+也可用 `preview draft.json` 读取单场文件。已有正式设计时，用 `preview --scene relay --at 0.5 1.5` 读取已保存版本。默认抽取首、中、尾三帧。指定单个时间时输出原尺寸 PNG，多个时间时输出联系表。需要看运动时再加 `--clip` 生成静音 H.264 片段。若计划限定了操作，静帧需要 `stills`，片段需要 `preview`。试画计入本项目的调用预算。
+
+结果写在 `artifacts/previews/场景ID/`。相同类型的试画更新同一份 `sheet.png` 或 `movie.mp4`，各自的 JSON 记录编译与渲染用时、缓存命中等信息。试画不会提交草稿、替换正式设计、批准审看或推进项目。大量路径和字形数据留在文件中，调试时只读取相关字段和对应画面。
+
 ## 交付审看与局部修复
+
+连续性报告中的 `check: true` 表示该切点需要复核。触发条件是归一化焦点位移超过 0.28 或两帧平均 RGB 颜色距离超过 70。先看切点前后动态片段，说明色彩或视线变化的目的，再记录保留理由或返修意见。抽帧、波形和响度测量各有用途，声音观感需要实际试听。
 
 下例展示退回意见的格式。只对实际观察到的问题填写。全片 `animatic`、`cut` 使用 `id: film` 和全片秒数。`style-frames`、`scene` 使用场景 ID 和场内秒数。时间范围包含起点，不含终点。通过时写 `accepted: true` 并去掉已解决的 `fix`。可以保留 `note`。旧版本、遗漏具体修复建议的退回或带未解决问题的通过都会被拒绝。
 

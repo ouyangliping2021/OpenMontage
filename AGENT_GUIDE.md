@@ -86,6 +86,11 @@ Check the resolved renderers in timing.json and inspect cuts for continuity.
 For a professional directing pass with preproduction and whole-film review,
 choose [Director mode](docs/director.md) by setting `workflow: director` on
 the film. Follow `direct ID status`, loading its named skills and evidence.
+Keep one project ID for the entire film. Keep experiments, builders, and
+drafts inside that project. For a single scene study use `direct ID preview FILE`
+with optional `--at 0.5 1.2` or `--clip`. Never create sibling projects for previews.
+Read the compact result and the relevant frame or clip. Keep large generated
+design JSON on disk and inspect individual fields when debugging.
 Save designs before rendering. Inspect the animatic, native style frames,
 decoded scenes and final cut at the requested revisions. Check Backlot notes.
 A note or metric never approves a proof. Retain existing human and independent gates.

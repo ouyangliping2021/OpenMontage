@@ -188,7 +188,9 @@ class Director:
             self.p, self.plan, self.scenes[key], _read(d._path(self.p, key, "design.json"))
         )
 
-    def save_design(self, data):
+    def draft(self, data):
+        if not isinstance(data, dict):
+            raise ValueError("Expected one editable scene design")
         payload = dict(data)
         request = CameraPlan.model_validate(payload.pop("camera_plan", {}))
         design = d.single_design(payload)
@@ -196,6 +198,27 @@ class Director:
         if not isinstance(key, str) or key not in self.scenes:
             raise ValueError("Unknown scene ID")
         design["camera_plan"] = request.model_dump(exclude_unset=True)
+        return design
+
+    def preview(self, data, key, *, at, clip):
+        """Check the same upstream choices as design, even while other scenes are missing."""
+        if pending := self.pending_input():
+            raise ValueError(f"Complete {pending} first")
+        if key is not None:
+            if key not in self.scenes:
+                raise ValueError("Unknown scene ID")
+            data = _read(d._path(self.p, key, "design.json"))
+        design = self.draft(data)
+        if key is not None and design["id"] != key:
+            raise ValueError("Saved scene ID does not match --scene")
+        scene = self.scenes[design["id"]]
+        from .preview import render_preview
+
+        return render_preview(self.p, self.plan, self.film, scene, design, at=at, clip=clip)
+
+    def save_design(self, data):
+        design = self.draft(data)
+        key = design["id"]
         compile_scene(self.p, self.plan, self.scenes[key], design)
         dest = d._path(self.p, key, "design.json")
         if dest.is_file():
@@ -339,10 +362,22 @@ class Director:
             **kwargs,
         )
         result["tools"] = [name for name, action in TOOLS.items() if action == op]
+        if op == "design":
+            result["preview"] = (
+                "Use direct ID preview FILE [--at SECONDS ... | --clip] in this project. Keep one project ID."
+            )
         if op in DOCUMENTS:
             result["schema"] = Path(DOCUMENTS[op]).name
         if op == "review":
             result["schema"] = "visual_review"
+            if kwargs.get("scope") == "cut":
+                cuts = _read(path(self.p, "continuity_report.json"))
+                flagged = [round(row["at"], 4) for row in cuts if row["check"]]
+                result["cut_review"] = {
+                    "meaning": "check=true flags a cut for visual review. Inspect both sides in motion.",
+                    "count": len(flagged),
+                    "first_times": flagged[:12],
+                }
         from .feedback import notes
 
         feedback = notes(self.p)
@@ -350,14 +385,19 @@ class Director:
             result["feedback"] = feedback[-12:]
         return result
 
-    def status(self):
-        self.done = []
+    def pending_input(self):
         self.approvals = []
         for op in INPUTS:
             proof = self.check(op, self.upstream(op))
             if not proof:
-                return self.task(op)
+                return op
             self.approvals.append(proof)
+        return None
+
+    def status(self):
+        self.done = []
+        if pending := self.pending_input():
+            return self.task(pending)
         for key in self.scenes:
             if not d._path(self.p, key, "design.json").exists():
                 return self.task("design", scene=key)
@@ -365,8 +405,8 @@ class Director:
         self.board = self.check("storyboard", self.inputs)
         if not self.board:
             return self.task("storyboard")
-        self.preview = [self.board, self.audio()]
-        animatic = self.check("animatic", self.preview)
+        self.animatic_inputs = [self.board, self.audio()]
+        animatic = self.check("animatic", self.animatic_inputs)
         if not animatic:
             return self.task("animatic", board="artifacts/storyboard/storyboard.pdf")
         if todo := self.gate(
@@ -476,7 +516,7 @@ class Director:
             with self.produce(op, self.inputs, media) as folder:
                 proofs.board_book(folder, scenes)
         elif op == "animatic":
-            with self.produce(op, self.preview) as folder:
+            with self.produce(op, self.animatic_inputs) as folder:
                 proofs.animatic_cut(
                     self.p, self.plan, self.film, folder, [self.compiled(k) for k in self.scenes]
                 )

@@ -427,15 +427,24 @@ def review_evidence(project):
     return {"scene_times": times, "frame_studies": {k: f"{ROOT}/{k}/sheet.png" for k in times}}
 
 
-def run(project, operation, source=None, scene_id=None):
+def run(project, operation, source=None, scene_id=None, *, at=None, clip=False):
     from lib.production import _read as read_input
 
     from lib.director import INPUTS, SCOPED, STEPS as DIRECTOR_STEPS
 
-    if (operation in {"plan", "design", "review", "repair", *INPUTS}) != (source is not None):
+    if operation == "preview":
+        if (source is None) == (scene_id is None):
+            raise ValueError("Preview one draft file or one saved --scene")
+        if clip and at is not None:
+            raise ValueError("Choose --clip or --at for a preview")
+    elif at is not None or clip:
+        raise ValueError("--at and --clip apply only to preview")
+    elif (operation in {"plan", "design", "review", "repair", *INPUTS}) != (source is not None):
         raise ValueError(f"Unexpected or missing input file for {operation}")
-    if scene_id and operation not in SCOPED:
-        raise ValueError("--scene selects a stored design for render, style-frames, inspect or compare")
+    if scene_id and operation not in (*SCOPED, "preview"):
+        raise ValueError(
+            "--scene selects a stored design for preview, render, style-frames, inspect or compare"
+        )
     data = read_input(source) if isinstance(source, (str, Path)) else source
     if project.is_symlink():
         raise ValueError("Expected a project directory")
@@ -462,7 +471,7 @@ def run(project, operation, source=None, scene_id=None):
         if info.get("action") in {"finished", "paused", "wait_for_user"} or info.get("stage") != "compose":
             return info
         return info["visual"]
-    if operation not in (*DIRECTOR_STEPS, "compare", "repair"):
+    if operation not in (*DIRECTOR_STEPS, "preview", "compare", "repair"):
         raise ValueError("Unsupported production action")
     if get_next_stage(project.parent, project.name) != "compose":
         raise ValueError("Finish upstream steps first or use an open project")
@@ -496,7 +505,10 @@ def run(project, operation, source=None, scene_id=None):
     if film.workflow == "director":
         from lib.director.workflow import Director
 
-        return Director(project, plan, film).run(operation, data, scene_id)
+        director = Director(project, plan, film)
+        if operation == "preview":
+            return director.preview(data, scene_id, at=at, clip=clip)
+        return director.run(operation, data, scene_id)
     if operation not in STEPS:
         raise ValueError("Use workflow: director in a new film to enable this action")
     if operation == "finish":

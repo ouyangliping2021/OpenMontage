@@ -8,6 +8,10 @@ Use local seconds for style frames and scenes, film seconds for the animatic and
 
 Compare the replacement and prior sheet, inspect both neighboring cuts and play the result with the mix. A large RGB difference does not establish improvement. Treat human notes as requests for assessment. Never invent approval or claim to have watched inaccessible evidence. Keep any separately required independent or human review intact.
 
+For a promotional film, name the experience the viewer should want after each sequence. Hide the titles and check whether the location, product or subject is still recognizable. Compare the planned camera move with what the image reveals. Test the opening promise against the ending.
+
+In the cut report, `check: true` marks a jump in focus or mean color for review. Play through each flagged boundary and record what motivates the change or what needs fixing. State which parts you watched or heard and which were measured only.
+
 ## Handoff
 
 Return `scope`, `id`, `revision`, `accepted`, `at`, `observation`. Follow the [Director contracts](../../docs/director.md) when working in Direct.
