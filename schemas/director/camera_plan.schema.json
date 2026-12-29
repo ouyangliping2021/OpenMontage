@@ -1,5 +1,49 @@
 {
   "$defs": {
+    "CameraIntent": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "move": {
+          "enum": [
+            "push",
+            "pull",
+            "rise",
+            "descend",
+            "pan",
+            "orbit",
+            "track",
+            "locked",
+            "hold"
+          ],
+          "title": "Move",
+          "type": "string"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subject"
+        }
+      },
+      "required": [
+        "start",
+        "move"
+      ],
+      "title": "CameraIntent",
+      "type": "object"
+    },
     "Coverage": {
       "additionalProperties": false,
       "description": "Bind a shot size or rider camera to a manual start beat.",
@@ -162,6 +206,14 @@
   },
   "additionalProperties": false,
   "properties": {
+    "intents": {
+      "items": {
+        "$ref": "#/$defs/CameraIntent"
+      },
+      "maxItems": 48,
+      "title": "Intents",
+      "type": "array"
+    },
     "lenses": {
       "items": {
         "$ref": "#/$defs/Lens"

@@ -15,13 +15,14 @@ from lib.material_inventory import check_media_inputs
 from lib.production_plan import digest
 from lib.visual_workflow import _read, _write
 
-from . import INPUTS, SCOPED, SKILLS, TOOLS, proofs
+from . import INPUTS, SCOPED, SKILLS, TOOLS, proofs, story
 from .analysis import revision_compare, visual_reference_board
 from .cache import Entry, compiled_scene
+from .contracts import SCHEMAS, CameraPlan, Constraints, Repair, VisualReview
 from .editing import track
-from .preflight import report
-from .contracts import SCHEMAS, CameraPlan, Repair, VisualReview
 from .planning import causal_graph_compile, color_board, compile_directed
+from .preflight import report
+from .review import review_requirements, validate_review
 
 DOCUMENTS = {
     "research": "research/research",
@@ -42,8 +43,19 @@ def doc(project, op):
 
 
 def context(project, key):
+    brief = doc(project, "direction")
+    features = story.bindings(doc(project, "research"), brief, key)
+    # The full story is signed by the direction and sequence receipts. Keep
+    # each scene's render identity local to its own beat and handoffs.
+    if arc := brief.get("story"):
+        brief["story"] = {
+            "concept": arc["concept"],
+            "beat": next(b for b in arc["beats"] if b["scene"] == key),
+            "connections": [c for c in arc["connections"] if key in (c["outgoing"], c["incoming"])],
+        }
     return dict(
-        brief=doc(project, "direction"),
+        **({"features": features} if features else {}),
+        brief=brief,
         bible=doc(project, "style"),
         grade=doc(project, "color")["scenes"][key],
         nodes=[n for n in doc(project, "causality")["nodes"] if n["scene"] == key],
@@ -53,6 +65,10 @@ def context(project, key):
 def engine_id():
     sources = (
         "planning.py",
+        "geometry.py",
+        "audit.py",
+        "story.py",
+        "review.py",
         "proofs.py",
         "analysis.py",
         "editing.py",
@@ -72,6 +88,7 @@ def engine_id():
 def compile_scene(project, plan, scene, design):
     params = context(project, scene.id)
     params.pop("brief")
+    params["fps"] = _read(_local(project, d.FILM)).get("fps", 30)
     signature = [
         engine_id(),
         d._canvas(plan),
@@ -137,9 +154,7 @@ class Director:
                 folder = Path(tmp)
                 yield folder
                 files = {
-                    f.relative_to(folder).as_posix(): fingerprint(f)
-                    for f in folder.rglob("*")
-                    if f.is_file()
+                    f.relative_to(folder).as_posix(): fingerprint(f) for f in folder.rglob("*") if f.is_file()
                 }
                 if not files:
                     raise ValueError("No proof generated")
@@ -161,7 +176,30 @@ class Director:
         finally:
             settle(self.p, ticket, cost=0, tokens=0)
 
-    def upstream(self, op):
+    def upstream(self, op, candidate=None):
+        # Legacy films without scene bindings retain their original proof digests.
+        inputs = self.base_input(op)
+        if op not in ("research", "direction", "causality"):
+            return inputs
+        if op == "causality":
+            bound = doc(self.p, "direction").get("story")
+        else:
+            if candidate is None:
+                try:
+                    candidate = doc(self.p, op)
+                except MISSING:
+                    candidate = {}
+            bound = candidate.get("landmarks" if op == "research" else "story")
+        if bound or self.film.director_profile == "promo":
+            return [
+                self.film.director_profile,
+                list(self.scenes),
+                inputs,
+                bound if op == "causality" else None,
+            ]
+        return inputs
+
+    def base_input(self, op):
         if op == "research":
             return self.plan.request
         if op == "direction":
@@ -177,7 +215,7 @@ class Director:
         obj = SCHEMAS[Path(stem).name].model_validate(data)
         files = sources(self.p, self.plan, obj) if op == "research" else {}
         media = {p.relative_to(self.p.resolve()).as_posix(): fingerprint(p) for p in files.values()}
-        inputs = self.upstream(op)
+        inputs = self.upstream(op, obj.model_dump())
         if self.check(op, inputs) and doc(self.p, op) == obj.model_dump():
             return
         with self.produce(op, inputs, media) as folder:
@@ -185,7 +223,9 @@ class Director:
             _write(dest, obj.model_dump())
             if op == "research":
                 visual_reference_board(folder, obj, files)
+                story.research_study(folder, obj, self.film)
             elif op == "direction":
+                story.plan_story(dest.parent, obj, self.film)
                 _write(
                     dest.with_name("visual_strategy.json"),
                     dict(strategy=obj.visual_strategy, test=obj.success_test),
@@ -199,14 +239,13 @@ class Director:
                 )
             elif op == "causality":
                 causal_graph_compile(obj, self.film, dest.parent)
+                story.validate_links(obj, doc(self.p, "direction"))
 
     def identity(self, key):
         return d._identity(self.p, self.plan, self.film, self.scenes[key], None)
 
     def compiled(self, key):
-        return compile_scene(
-            self.p, self.plan, self.scenes[key], _read(d._path(self.p, key, "design.json"))
-        )
+        return compile_scene(self.p, self.plan, self.scenes[key], _read(d._path(self.p, key, "design.json")))
 
     def sequence(self, op):
         """Reuse local pictures, always reassemble the current film clock and evidence."""
@@ -249,7 +288,7 @@ class Director:
                 signatures[key] = [self.engine, scene_input, assets]
                 media.update(assets)
             if is_board:
-                proofs.board_book(folder, self.film, measure)
+                proofs.board_book(folder, self.film, measure, doc(self.p, "direction"))
             else:
                 proofs.animatic_cut(self.p, self.plan, self.film, folder)
             if any(self.identity(k) != v for k, v in self.inputs[1].items()):
@@ -261,11 +300,14 @@ class Director:
             raise ValueError("Expected one editable scene design")
         payload = dict(data)
         request = CameraPlan.model_validate(payload.pop("camera_plan", {}))
+        constraints = Constraints.model_validate(payload.pop("constraints", {}))
         design = d.single_design(payload)
         key = design["id"]
         if not isinstance(key, str) or key not in self.scenes:
             raise ValueError("Unknown scene ID")
         design["camera_plan"] = request.model_dump(exclude_unset=True)
+        if constraints.model_fields_set:
+            design["constraints"] = constraints.model_dump(exclude_unset=True)
         return design
 
     def preview(self, data, key, *, at, clip, check=False, pixels=False):
@@ -416,7 +458,7 @@ class Director:
                     return None
                 target = key
                 local = row.at
-                if scope in ("animatic", "cut"):
+                if scope in ("animatic", "blind", "cut"):
                     for scene in self.film.scenes:
                         if local < scene.duration:
                             target = scene.id
@@ -437,13 +479,14 @@ class Director:
 
     def review(self, data, state):
         row = VisualReview.model_validate(data)
-        if state["next"] != "review" or any(
-            getattr(row, k) != state[k] for k in ("id", "scope", "revision")
-        ):
+        if state["next"] != "review" or any(getattr(row, k) != state[k] for k in ("id", "scope", "revision")):
             raise ValueError("Stale review. Inspect the requested proof and revision")
-        duration = self.film.duration if row.scope in ("animatic", "cut") else self.scenes[row.id].duration
+        duration = (
+            self.film.duration if row.scope in ("animatic", "blind", "cut") else self.scenes[row.id].duration
+        )
         if any(t >= duration for t in [row.at, *[f.at for f in row.findings]]):
             raise ValueError("Review time outside proof")
+        validate_review(self.p, row, self.film, doc(self.p, "direction"))
         if row.scope == "scene":
             note = d.Review(
                 id=row.id,
@@ -462,13 +505,28 @@ class Director:
             workflow="director",
             next=op,
             guide="docs/director.md",
-            skills=SKILLS.get(op, []),
+            skills=list(SKILLS.get(op, [])),
             completed=self.done,
             total=len(self.scenes),
             **kwargs,
         )
         result["tools"] = [name for name, action in TOOLS.items() if action == op]
+        if kwargs.get("scope") == "blind":
+            return dict(
+                workflow="director",
+                next="review",
+                skills=["director_first_viewing"],
+                schema="visual_review",
+                **kwargs,
+            )
+        if self.film.director_profile == "promo":
+            result["director_profile"] = "promo"
+            result["skills"].append("promotional_direction")
+            if op == "review" and kwargs.get("scope") == "cut":
+                result["skills"].append("director_creative_review")
+                result["first_viewing"] = "artifacts/director/reviews/blind/film.json"
         if op == "design":
+            result["constraints_schema"] = "constraints"
             result["preview"] = (
                 "Use direct ID query --scene KEY for constraints, preflight FILE before preview FILE. Keep one project ID."
             )
@@ -478,6 +536,14 @@ class Director:
         if op == "review":
             result["schema"] = "visual_review"
             if kwargs.get("scope") in ("animatic", "cut"):
+                facts, checks = review_requirements(self.p, kwargs["scope"])
+                result["facts"] = facts
+                result["checks"] = checks[:12]
+                result["check_count"] = len(checks)
+                result["check_list"] = "artifacts/" + (
+                    "review/checks.json" if kwargs["scope"] == "cut" else "storyboard/checks.json"
+                )
+                result["camera_audit"] = "artifacts/storyboard/camera_audit.json"
                 edits = path(self.p, "storyboard/edit_list.json")
                 if edits.exists():
                     times = [round(row["at"], 4) for row in _read(edits) if row["checks"]]
@@ -521,6 +587,13 @@ class Director:
         self.board = self.check("storyboard", self.inputs)
         if not self.board:
             return self.task("storyboard")
+        if self.film.audio and not _local(self.p, self.film.audio).is_file():
+            return self.task(
+                "animatic",
+                board="artifacts/storyboard/storyboard.pdf",
+                blocked_by="Missing narration mix",
+                required=self.film.audio,
+            )
         self.animatic_inputs = [self.board, self.audio()]
         animatic = self.check("animatic", self.animatic_inputs)
         if not animatic:
@@ -576,6 +649,16 @@ class Director:
         cut = self.check("continuity", self.cut_inputs)
         if not cut:
             return self.task("continuity")
+        if self.film.director_profile == "promo":
+            if todo := self.gate(
+                "blind",
+                "film",
+                cut,
+                clip="artifacts/review/" + self.film.movie,
+                packet="artifacts/review/first_viewing.json",
+            ):
+                return todo
+            cut = digest([cut, self.approvals[-1]])
         if todo := self.gate(
             "cut",
             "film",
@@ -625,11 +708,20 @@ class Director:
             self.review(data, state)
         elif op == "compare" and key:
             return self.compare(key)
+        elif op == "storyboard" and state["next"] == "animatic":
+            return state
         elif op != state["next"] or (op in SCOPED and key and key != state.get("scene")):
             raise ValueError(f"Complete {state['next']} for {state.get('scene', 'film')} first")
         elif op in ("storyboard", "animatic"):
+            if state.get("blocked_by"):
+                raise ValueError(state["blocked_by"])
             stats = self.sequence(op)
-            return dict(self.status(), incremental=stats)
+            try:
+                following = self.status()
+            except Exception as exc:
+                exc.director_proof = op
+                raise
+            return dict(following, incremental=dict(stats, published=op))
         elif op == "continuity":
             _, cues, _ = d._accepted(self.p, self.plan, self.film, frozen=True)
             with self.produce(op, self.cut_inputs) as folder:

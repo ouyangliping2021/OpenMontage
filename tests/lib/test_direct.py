@@ -221,6 +221,8 @@ def test_three_procedural_glb_and_layers_seek(tmp_path):
     from lib.animation_media import resolve
     from lib.animation_render import ENGINE, browser
     from lib.animation_stream import _samples
+    from lib.director.contracts import Constraints
+    from lib.director.geometry import geometry_checks
 
     source = transfer()
     plan = Plan.model_validate(source.plan)
@@ -298,6 +300,14 @@ def test_three_procedural_glb_and_layers_seek(tmp_path):
         timeout=120,
     )
     stats = [json.loads((tmp_path / f"{i}.json").read_text()) for i in range(len(frames))]
+    # Compare the native pass to preflight for both fixed procedural meshes.
+    bounds = geometry_checks(scene, Constraints(), 24)["bounds"]
+    for index, key in [(3, "pipe"), (4, "vase")]:
+        actual = stats[index]["native3d"]["bounds"]
+        assert actual["min"] == pytest.approx(bounds[key][0], abs=0.0001)
+        assert actual["max"] == pytest.approx(bounds[key][1], abs=0.0001)
+    assert stats[0]["native3d"]["bounds"] == stats[2]["native3d"]["bounds"]
+    assert stats[0]["native3d"]["bounds"] != stats[1]["native3d"]["bounds"]
     assert stats[0]["native3d"]["clip"] == "float"
     assert stats[0]["native3d"]["asset"] == "assets/antibody.glb"
     assert stats[0]["native3d"]["screen"] != stats[1]["native3d"]["screen"]

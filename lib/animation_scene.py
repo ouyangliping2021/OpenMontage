@@ -332,6 +332,7 @@ class Shot(Contract):
     aim_depth: float = 0
     distance: float = Field(default=1600, gt=0)
     end_zoom: float | None = Field(default=None, gt=0, le=20)
+    end_center: Pair | None = Field(default=None, exclude_if=lambda v: v is None)
     zoom_ease: Literal["smooth", "linear", "in", "out"] = "smooth"
     hold: float = Field(default=0, ge=0)
     eye_offset: list[float] | None = Field(default=None,min_length=3,max_length=3)
@@ -571,10 +572,14 @@ def _camera(scene, at, frames):
         age = t - s["at"]
         shake = s["shake"] * math.exp(-5 * age)
         zoom = s["zoom"]
-        if s.get("end_zoom"):
+        if s.get("end_zoom") or s.get("end_center"):
             travel = s["until"] - s["at"] - s.get("hold", 0)
             u = _ease(min(1, age / travel), s.get("zoom_ease", "smooth"), rig["style"])
-            zoom += (s["end_zoom"] - zoom) * u
+            if s.get("end_zoom"):
+                zoom += (s["end_zoom"] - zoom) * u
+            if s.get("end_center"):
+                x += (s["end_center"][0] - x) * u
+                y += (s["end_center"][1] - y) * u
         return (
             x + s["offset"][0] + shake * math.sin(85 * age),
             y + s["offset"][1] + shake * math.sin(63 * age),
@@ -659,7 +664,8 @@ def camera_at(scene, at):
 
 def _lock_composition(scene, shot, following):
     """Fit a fixed camera once, so protection doesn't chase the subject at the frame edge."""
-    if not shot["keep"] or shot["target"] or shot["shake"] or shot["blend"] or shot["end_zoom"]:
+    if (not shot["keep"] or shot["target"] or shot["shake"] or shot["blend"]
+            or shot["end_zoom"] or shot.get("end_center")):
         return
     start, stop = shot["at"], math.nextafter(shot["until"], -math.inf)
     times = [start] + [b["at"] for b in scene["board"]["beats"] if start < b["at"] < stop] + [stop]
@@ -758,15 +764,17 @@ def reference_frame(scene, at):
             result[name] = lens.spatial_pose(name, frames, rig, at, project)
             result[name]["distance"] = distance
             continue
-        depth = {"far": rig["far"], "middle": 1, "near": rig["near"]}[node["layer"]]
+        screen = node.get("screen")
+        depth = 0 if screen else {"far": rig["far"], "middle": 1, "near": rig["near"]}[node["layer"]]
+        magnification, roll = (1, 0) if screen else (zoom, angle)
         x, y = _rotate(
-            state["x"] - w / 2 - (cx - w / 2) * depth, state["y"] - h / 2 - (cy - h / 2) * depth, -angle
+            state["x"] - w / 2 - (cx - w / 2) * depth, state["y"] - h / 2 - (cy - h / 2) * depth, -roll
         )
         u, v = node["pivot"]
-        width, height = state["sx"] * zoom, state["sy"] * zoom
+        width, height = state["sx"] * magnification, state["sy"] * magnification
         result[name] = dict(
-            box=[w / 2 + x * zoom - u * width, h / 2 + y * zoom - v * height, width, height],
-            angle=state["angle"] - angle,
+            box=[w / 2 + x * magnification - u * width, h / 2 + y * magnification - v * height, width, height],
+            angle=state["angle"] - roll,
             opacity=state["opacity"],
             pivot=node["pivot"],
             z=node["z"],
@@ -1073,6 +1081,10 @@ def compile_scene(key, scene, data, canvas, previous, *, renderer: Renderer | No
             raise ValueError(f"{key}: ordered shots must start at beat zero")
         if bool(s["center"]) == bool(s["target"]) or s["target"] and s["target"] not in nodes:
             raise ValueError(f"{key}: choose one camera center or known target")
+        if any(nodes.get(n, {}).get("screen") for n in [s["target"], *s["keep"]]):
+            raise ValueError(f"{key}: camera cannot track or frame screen captions")
+        if s.get("end_center") and s["target"]:
+            raise ValueError(f"{key}: end_center requires a manual center instead of tracking")
         if (s.get("yaw") or s.get("aim_depth")) and not rig.get("depth_range"):
             raise ValueError(f"{key}: yaw and aim_depth require depth_range")
         if s["target"] and s.get("aim_depth"):

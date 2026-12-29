@@ -27,6 +27,7 @@ export type Move = {
   ease: string;
 };
 export type Track = {
+  screen?: boolean;
   geometry3d?:
     | { kind: "tube"; points: Vertex[]; radius: number; closed: boolean }
     | { kind: "lathe"; profile: Pair[] };
@@ -137,6 +138,7 @@ export type Shot = {
   yaw: number;
   zoom: number;
   end_zoom?: number;
+  end_center?: Pair;
   zoom_ease?: "smooth" | "linear" | "in" | "out";
   hold?: number;
   eye_offset?: Vertex;

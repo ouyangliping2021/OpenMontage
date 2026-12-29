@@ -1,0 +1,74 @@
+{
+  "additionalProperties": false,
+  "description": "Optional host counters. Cached input is a subset of total input.",
+  "properties": {
+    "event_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Event Id",
+      "type": "string"
+    },
+    "operation": {
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+      "title": "Operation",
+      "type": "string"
+    },
+    "scene": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Scene"
+    },
+    "input_tokens": {
+      "minimum": 0,
+      "title": "Input Tokens",
+      "type": "integer"
+    },
+    "cached_input_tokens": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Cached Input Tokens",
+      "type": "integer"
+    },
+    "output_tokens": {
+      "minimum": 0,
+      "title": "Output Tokens",
+      "type": "integer"
+    },
+    "seconds": {
+      "minimum": 0,
+      "title": "Seconds",
+      "type": "number"
+    },
+    "revision_reason": {
+      "anyOf": [
+        {
+          "maxLength": 400,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Revision Reason"
+    }
+  },
+  "required": [
+    "event_id",
+    "operation",
+    "input_tokens",
+    "output_tokens",
+    "seconds"
+  ],
+  "title": "HostUsage",
+  "type": "object"
+}

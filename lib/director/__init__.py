@@ -17,15 +17,15 @@ STEPS = (
 )
 SKILLS = {
     "research": ["visual_research", "reference_deconstruction"],
-    "direction": ["creative_director"],
+    "direction": ["creative_director", "director_narrative"],
     "style": ["art_direction"],
     "color": ["color_script"],
     "causality": ["visual_storytelling"],
-    "design": ["storyboard", "director_cinematography"],
-    "storyboard": ["storyboard", "director_cinematography"],
+    "design": ["storyboard", "director_cinematography", "director_editing"],
+    "storyboard": ["storyboard", "director_cinematography", "director_editing"],
     "animatic": ["storyboard"],
     "style-frames": ["art_direction", "director_cinematography"],
-    "review": ["visual_review"],
+    "review": ["visual_review", "director_editing"],
     "inspect": ["visual_review"],
     "continuity": ["visual_review"],
 }
@@ -33,6 +33,11 @@ SKILLS = {
 # Some tools can run independently. Rendering and writing proof files always
 # go through Direct, which owns the project clock, review state and budget.
 TOOLS = {
+    "landmark_study": "research",
+    "narrative_arc": "direction",
+    "camera_audit": "storyboard",
+    "connection_audit": "design",
+    "edit_review": "review",
     "visual_reference_board": "research",
     "shot_analyzer": "research",
     "motion_analyzer": "research",

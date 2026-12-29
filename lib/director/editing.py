@@ -42,7 +42,7 @@ def track(scene, name, start, stop, fps, entering):
 
 def _measure(cut, out, inc):
     notes = []
-    if not out["visible"] or not inc["visible"]:
+    if not out["visible"] or not inc["visible"] or min(out["opacity"], inc["opacity"]) < 0.2:
         notes.append("Check the reveal of the matched subject")
     jump = math.dist(out["center"], inc["center"])
     data = dict(focus_jump=round(jump, 4))

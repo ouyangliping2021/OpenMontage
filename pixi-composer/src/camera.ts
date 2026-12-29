@@ -297,9 +297,12 @@ function aim(
   } else [x, y] = shot.center;
   const age = at - shot.at,
     shake = shot.shake * Math.exp(-5 * age);
-  const zoom =
-    shot.zoom +
-    ((shot.end_zoom ?? shot.zoom) - shot.zoom) * shotProgress(shot, at);
+  const progress = shotProgress(shot, at);
+  const zoom = shot.zoom + ((shot.end_zoom ?? shot.zoom) - shot.zoom) * progress;
+  if (shot.end_center) {
+    x += (shot.end_center[0] - x) * progress;
+    y += (shot.end_center[1] - y) * progress;
+  }
   return [
     x + shot.offset[0] + shake * Math.sin(85 * age),
     y + shot.offset[1] + shake * Math.sin(63 * age),
@@ -368,21 +371,24 @@ export function projectWorld(
         throw Error(id + ": protected geometry cropped at " + at);
       continue;
     }
+    const depth = track.screen ? 0 : track.depth;
+    const magnification = track.screen ? 1 : zoom;
+    const rotation = track.screen ? 0 : roll;
     const [x, y] = rotate(
-      state.x - w / 2 - (cx - w / 2) * track.depth,
-      state.y - h / 2 - (cy - h / 2) * track.depth,
-      -roll,
+      state.x - w / 2 - (cx - w / 2) * depth,
+      state.y - h / 2 - (cy - h / 2) * depth,
+      -rotation,
     );
-    const a = state.sx * zoom,
-      b = state.sy * zoom;
+    const a = state.sx * magnification,
+      b = state.sy * magnification;
     poses[id] = {
       box: [
-        w / 2 + x * zoom - a * pivot[0],
-        h / 2 + y * zoom - b * pivot[1],
+        w / 2 + x * magnification - a * pivot[0],
+        h / 2 + y * magnification - b * pivot[1],
         a,
         b,
       ],
-      angle: state.angle - roll,
+      angle: state.angle - rotation,
       pivot,
       opacity,
       z,

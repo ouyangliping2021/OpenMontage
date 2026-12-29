@@ -13,3 +13,5 @@ For a medical illustration, compare silhouettes with and without the surrounding
 Return `question`, `observations`. Follow the [Director contracts](../../docs/director.md) when working in Direct.
 
 Contrast a successful example and a counterexample using the same measurement and intended display size. Replace speculation with a timed observation or label the study as authored.
+
+For place and product films supply landmarks with a specific scene and subject, observation time, feature, treatment and source ID. Label unverified choices with an assumption. Compare the generated architecture and geography records with the source board.

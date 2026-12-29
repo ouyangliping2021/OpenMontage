@@ -30,3 +30,5 @@ negative offset. Check the mixed cut and the full-speed action on both sides.
 Return `axis`, `safe_margin`. Follow the [Director contracts](../../docs/director.md) when working in Direct.
 
 Track the focus in normalized screen coordinates through entry, action and exit while comparing to a stationary landmark. Adjust the manual target, keep list, lag or lens and check projected coverage on both sides of the cut.
+
+Use camera_plan.intents to bind each intended move to a start beat. Compare the camera audit to the requested framing. Bind screen captions in camera_plan.captions, and use constraints for initial visibility, timed reveals and supports. Inspect actual geometry at motion extremes. For a manual pan or rise give a center and end_center instead of a tracking target. Combine with end_zoom and hold for a move that settles before the cut.

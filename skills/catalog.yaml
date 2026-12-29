@@ -1144,3 +1144,58 @@ visual_review:
   output: scope, id, revision, accepted, at, observation
   verify: Watch the proof before reading the explanation, then compare a timecoded observation with the intended visual inference.
   tools: [visual_qa, revision_compare]
+
+director_narrative:
+  input_fields: [premise, scenes]
+  fields: [concept, opening_promise, payoff, beats, motifs, connections]
+  revise: Replace a weak join with an action, audible cue or deliberate contrast.
+  skill: director/narrative
+  use: Plan a viewer question and payoff across scene boundaries
+  category: capability
+  inputs: premise, scenes
+  output: concept, opening_promise, payoff, beats, motifs, connections
+  verify: Trace each repeated subject and name what changes between its appearances.
+
+director_editing:
+  input_fields: [revision, edits]
+  fields: [decisions, observation]
+  revise: Move the cut to a shared gesture or change the declared purpose.
+  skill: director/editing
+  use: Compare the intended cut with decoded outgoing and incoming frames
+  category: capability
+  inputs: revision, edits
+  output: decisions, observation
+  verify: Follow the outgoing eye target into each new shot at full playback speed.
+
+promotional_direction:
+  input_fields: [audience, request]
+  fields: [experience, evidence, invitation]
+  revise: Replace generic decoration with a sourced view or a labelled interpretation.
+  skill: director/promotional-direction
+  use: Translate a promotion into a distinctive experience and invitation
+  category: capability
+  inputs: audience, request
+  output: experience, evidence, invitation
+  verify: Test recognition without captions and compare the destination with the promise.
+
+director_first_viewing:
+  input_fields: [clip, revision]
+  fields: [reviewer, independent, recall, experience, unclear]
+  revise: Report uncertainty and its timestamp for the creator to investigate.
+  skill: director/first-viewing
+  use: Record recall and uncertain moments from an isolated viewing
+  category: capability
+  inputs: clip, revision
+  output: reviewer, independent, recall, experience, unclear
+  verify: Watch the anonymous revision before reading the brief or production notes.
+
+director_creative_review:
+  input_fields: [revision, first_viewing, success_test]
+  fields: [art, editing, technical, audience]
+  revise: Return the earliest failed inference to a named shot and verify its replacement.
+  skill: director/creative-review
+  use: Judge the delivered cut against the creative promise and blind recall
+  category: capability
+  inputs: revision, first_viewing, success_test
+  output: art, editing, technical, audience
+  verify: Cite a frame and compare viewer recall with the original success test.

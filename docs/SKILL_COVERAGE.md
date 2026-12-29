@@ -1,7 +1,7 @@
 # Auto skill coverage
 
 Generated with `python -m lib.skill_audit` after changes to the catalog or technique registry.
-Checked 105 guides and 149 independent techniques.
+Checked 110 guides and 149 independent techniques.
 This checks routing and dependencies. Creative quality and live provider availability require separate review.
 
 | Guide | Scope | ID or owner |
@@ -83,6 +83,11 @@ This checks routing and dependencies. Creative quality and live provider availab
 | [director/cinematography](../skills/director/cinematography.md) | capability | director_cinematography |
 | [director/color-script](../skills/director/color-script.md) | capability | color_script |
 | [director/creative-director](../skills/director/creative-director.md) | capability | creative_director |
+| [director/creative-review](../skills/director/creative-review.md) | capability | director_creative_review |
+| [director/editing](../skills/director/editing.md) | capability | director_editing |
+| [director/first-viewing](../skills/director/first-viewing.md) | capability | director_first_viewing |
+| [director/narrative](../skills/director/narrative.md) | capability | director_narrative |
+| [director/promotional-direction](../skills/director/promotional-direction.md) | capability | promotional_direction |
 | [director/reference-deconstruction](../skills/director/reference-deconstruction.md) | capability | reference_deconstruction |
 | [director/storyboard](../skills/director/storyboard.md) | capability | storyboard |
 | [director/visual-research](../skills/director/visual-research.md) | capability | visual_research |

@@ -16,9 +16,12 @@ from lib.direct import _audio, _join, _path
 from lib.visual_workflow import _read, _write
 
 from .analysis import grid, shot_analyzer
+from .audit import camera_audit
 from .contracts import Storyboard
 from .editing import edit_list
 from .planning import framing_proof
+from .review import questions
+from .story import sequence_checks
 
 
 def _dimensions(scene):
@@ -30,6 +33,7 @@ def _dimensions(scene):
 def storyboard_render(scene, folder, offset=0):
     folder.mkdir(parents=True, exist_ok=True)
     framing_proof(scene, folder)
+    _write(folder / "audit.json", scene["audit"])
     _write(folder / "storyboard.svg", storyboard(scene), script=True)
     w, h, scale = _dimensions(scene)
     key = scene["scene"]["id"]
@@ -74,7 +78,7 @@ def storyboard_render(scene, folder, offset=0):
     _write(folder / "panels.json", dict(panels=rows, shots=sequence))
 
 
-def board_book(folder, film, measure):
+def board_book(folder, film, measure, brief):
     panels, shots, pages = [], [], []
     edges = []
     offset = 0
@@ -93,9 +97,15 @@ def board_book(folder, film, measure):
             pages.append(page.copy())
         offset += scene.duration
     book = folder / "storyboard"
+    reports = {s.id: _read(folder / "scenes" / s.id / "audit.json") for s in film.scenes}
+    audit = camera_audit(film, shots, reports)
+    audit["warnings"].extend(sequence_checks(film, brief, shots))
+    _write(book / "camera_audit.json", audit)
     _write(book / "storyboard.json", Storyboard(panels=panels).model_dump())
     _write(book / "shot_list.json", shots)
-    _write(book / "edit_list.json", edit_list(shots, measure, edges))
+    decisions = edit_list(shots, measure, edges)
+    _write(book / "edit_list.json", decisions)
+    _write(book / "checks.json", questions(audit, decisions))
     pages[0].save(book / "storyboard.pdf", save_all=True, append_images=pages[1:], title="Shot sequence")
     # Keep the wall overview small. Every scene has its own full-size vector sheet.
     overview = (
@@ -259,6 +269,7 @@ def continuity(project, plan, film, folder, cues):
                 scene=key,
                 at=at,
                 warnings=report["warnings"],
+                audit=_read(_path(project, key, "audit.json"))["warnings"],
                 motion=report["motion_check"]["notes"],
                 framing=_read(_path(project, key, "framing_proof.json"))["warnings"],
             )
@@ -286,7 +297,28 @@ def continuity(project, plan, film, folder, cues):
         at += scene.duration
     if tiles:
         grid(tiles, 2).save(folder / "cuts.png")
+    book = project / "artifacts/storyboard"
+    _write(
+        folder / "review/checks.json",
+        questions(_read(book / "camera_audit.json"), _read(book / "edit_list.json"), boundaries),
+    )
     _write(folder / "continuity_report.json", boundaries)
     _write(folder / "quality_report.json", summary)
     # This is the complete reviewed assembly with its mix. No second renderer pass.
     _join(project, film, _audio(project, plan, film), cues, folder / "review" / film.movie)
+    if film.director_profile == "promo":
+        from lib.file_digest import fingerprint
+
+        _write(
+            folder / "review/first_viewing.json",
+            dict(
+                clip=film.movie,
+                sha256=fingerprint(folder / "review" / film.movie),
+                questions=[
+                    "What do you recall without cues?",
+                    "When did your attention shift?",
+                    "What do you want to do next?",
+                    "Where, if anywhere, did you get lost?",
+                ],
+            ),
+        )

@@ -53,8 +53,21 @@ def snapshot(project):
                 if f.is_file():
                     assets[name] = str(f.stat().st_mtime_ns)
 
+        brief = read("direction/creative_brief")
+        if brief.get("story"):
+            register(
+                "direction/narrative_arc.json",
+                "direction/emotional_curve.json",
+                "direction/visual_motifs.json",
+                "direction/scene_connections.json",
+            )
         register(
             "research/reference_board.png",
+            "research/landmark_features.json",
+            "research/reference_analysis.json",
+            "research/architecture_study.json",
+            "research/geography.json",
+            "research/visual_identity.json",
             "direction/causal_graph.svg",
             "art_direction/color_script.png",
         )
@@ -68,6 +81,10 @@ def snapshot(project):
         recent(
             "storyboard/storyboard.pdf",
             "storyboard/storyboard.png",
+            "storyboard/camera_audit.json",
+            "storyboard/checks.json",
+            "storyboard/edit_list.json",
+            "review/checks.json",
             "animatic/full_film.mp4",
             "review/" + film.movie,
             "cuts.png",
@@ -127,6 +144,7 @@ def snapshot(project):
                 "camera_paths.svg",
                 "camera_paths.json",
                 "camera_plan.json",
+                "audit.json",
             ]
             recent(*(root + name for name in files))
             if current:
@@ -176,7 +194,8 @@ def snapshot(project):
             movie=film.movie,
             fps=film.fps,
             assets=assets,
-            brief=read("direction/creative_brief"),
+            brief=brief,
+            checks=read("review/checks", [])[:50] if "review/checks.json" in assets else [],
             sources=sources,
             observations=read("research/observations", []),
             style=read("art_direction/style_bible"),

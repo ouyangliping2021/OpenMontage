@@ -140,6 +140,11 @@ def test_director_desk_and_scene_notes(staged_backlot_server):
         desk.get_by_text("Creative brief").wait_for(timeout=10000)
         for name in ("Research", "Causality", "Look", "Boards", "Camera", "Compare", "Quality", "Delivery", "Animatic"):
             desk.get_by_role("button", name=name, exact=True).click()
+            if name == "Research":
+                assert desk.get_by_role("link", name="Distinguishing features").is_visible()
+            if name == "Camera":
+                assert desk.get_by_role("link", name="Movement across the film").is_visible()
+                assert desk.get_by_role("link", name="Animatic checks").is_visible()
         assert desk.locator("video").count() == 2
         desk.get_by_role("button", name="Scene", exact=True).click()
         desk.get_by_label("Local seconds").fill("1.25")

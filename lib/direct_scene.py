@@ -45,7 +45,7 @@ def _adapter(name):
     return TypeAdapter(contract(name))
 
 
-def compile_design(project, plan, entry, design):
+def compile_design(project, plan, entry, design, *, captions=()):
     key = entry.id
     design = single_design(design)
     if design["id"] != key:
@@ -81,6 +81,8 @@ def compile_design(project, plan, entry, design):
     if {s["id"] for s in events} != data["choreography"][key].keys():
         raise ValueError("Give each event one choreography entry")
     data["motion"] = assemble(data)
+    for name in captions:
+        data["motion"][key]["nodes"][name]["screen"] = True
     scene = compile_scene(key, window, data, _canvas(plan), None, renderer=entry.renderer)
     scene["media"] = media_files(project, plan, scene)
     return scene

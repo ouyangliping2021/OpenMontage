@@ -29,12 +29,17 @@ def docs():
 def review(project, state, accept=True, at=0.5):
     assert state["next"] == "review"
     payload = {k: state[k] for k in ("scope", "id", "revision")}
+    if accept and state["scope"] in ("animatic", "cut"):
+        checks = json.loads((project / state["check_list"]).read_text())
+        payload["decisions"] = [
+            dict(check=q["id"], decision="keep", reason="Test fixture: verify decision binding")
+            for q in checks
+        ]
+        payload["facts"] = state["facts"]
     fixes = (
         []
         if accept
-        else [
-            dict(at=at, severity="fix", category="color", symptom="Marks merge", correction="Darken rail")
-        ]
+        else [dict(at=at, severity="fix", category="color", symptom="Marks merge", correction="Darken rail")]
     )
     return run(
         project,

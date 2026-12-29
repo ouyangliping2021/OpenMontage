@@ -1,5 +1,83 @@
 {
   "$defs": {
+    "Landmark": {
+      "additionalProperties": false,
+      "description": "Bind a recognisable local feature to a specific piece of artwork.",
+      "properties": {
+        "scene": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Scene",
+          "type": "string"
+        },
+        "subject": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Subject",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "architecture",
+            "terrain",
+            "vegetation",
+            "object",
+            "other"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "feature": {
+          "minLength": 1,
+          "title": "Feature",
+          "type": "string"
+        },
+        "treatment": {
+          "minLength": 1,
+          "title": "Treatment",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "assumption": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assumption"
+        },
+        "at": {
+          "default": 0,
+          "minimum": 0,
+          "title": "At",
+          "type": "number"
+        }
+      },
+      "required": [
+        "scene",
+        "subject",
+        "kind",
+        "feature",
+        "treatment"
+      ],
+      "title": "Landmark",
+      "type": "object"
+    },
     "Observation": {
       "additionalProperties": false,
       "properties": {
@@ -86,6 +164,14 @@
       "minLength": 1,
       "title": "Question",
       "type": "string"
+    },
+    "landmarks": {
+      "items": {
+        "$ref": "#/$defs/Landmark"
+      },
+      "maxItems": 512,
+      "title": "Landmarks",
+      "type": "array"
     },
     "sources": {
       "items": {

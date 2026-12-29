@@ -52,6 +52,7 @@ def _sheet(folder, samples):
                 focus=beat["focus"],
                 visible_fraction=stats["fraction"],
                 visible_pixels=stats["visible"],
+                bounds=(stats.get("native3d") or {}).get("bounds"),
             )
         )
     sheet = tiles[0][0] if len(tiles) == 1 else grid(tiles, size=(640, 360))

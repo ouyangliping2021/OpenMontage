@@ -275,7 +275,7 @@ def main():
     from lib.preproduction import DRAFTS, PHASES, REVIEWS
     direct = sub.add_parser("direct", help="PixiJS and Three.js scene production and local repairs")
     direct.add_argument("project")
-    direct.add_argument("operation", choices=[*DIRECTOR_STEPS, "preview", "preflight", "query", "summary", "repair", "compare", "status"])
+    direct.add_argument("operation", choices=[*DIRECTOR_STEPS, "preview", "preflight", "query", "summary", "host-usage", "repair", "compare", "status"])
     direct.add_argument("--node", help="Return only this node's placement and material summary for query")
     direct.add_argument("input", nargs="?", help="Director input, plan, design or review file, or - for stdin")
     direct.add_argument("--scene", help="Select one saved scene for preview, proofs, render, inspection or comparison")

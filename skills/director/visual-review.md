@@ -17,3 +17,5 @@ In the cut report, `check: true` marks a jump in focus or mean color for review.
 Return `scope`, `id`, `revision`, `accepted`, `at`, `observation`. Follow the [Director contracts](../../docs/director.md) when working in Direct.
 
 Watch the proof before reading the explanation, then compare a timecoded observation with the intended visual inference. Describe the visible failure, choose one local correction, and inspect the resulting evidence again.
+
+Read the whole check_list for animatic and cut reviews, including entries beyond the inline preview. Account for each ID in decisions. Verify counts in facts from the sequence. Keep the first viewing isolated when the promo profile asks for it.

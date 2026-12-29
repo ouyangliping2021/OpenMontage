@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import math
+import re
 import sqlite3
 import subprocess
-from time import perf_counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter
 from typing import Literal
 
 from pydantic import Field, model_validator
@@ -52,6 +53,9 @@ class Film(Contract):
     fps: int = Field(default=30, ge=12, le=60)
     profile: Literal["h264", "prores422", "prores4444"] = "h264"
     supersample: Literal[1, 2, 3] = 1
+    director_profile: Literal["general", "promo"] = Field(
+        default="general", exclude_if=lambda v: v == "general"
+    )
     proxy_quality: Literal["fast", "full"] = Field(default="fast", exclude_if=lambda q: q == "fast")
 
     @property
@@ -64,6 +68,8 @@ class Film(Contract):
 
     @model_validator(mode="after")
     def timeline(self):
+        if self.workflow != "director" and self.director_profile != "general":
+            raise ValueError("Use workflow: director for a promotional film")
         if self.workflow != "director" and self.proxy_quality != "fast":
             raise ValueError("Proxy quality is a director setting")
         if len({s.id for s in self.scenes}) != len(self.scenes):
@@ -90,6 +96,21 @@ def _path(project, key, name):
 
 
 def _film(project, plan, data=None):
+    if isinstance(data, dict) and data.get("workflow") == "director" and "director_profile" not in data:
+        existing = _local(project, FILM)
+        if existing.exists():
+            profile = _read(existing).get("director_profile", "general")
+        else:
+            profile = (
+                "promo"
+                if re.search(
+                    r"宣传片|宣传短片|文旅宣传|promotional (?:film|video)|promo film",
+                    plan.request,
+                    re.IGNORECASE,
+                )
+                else "general"
+            )
+        data = dict(data, director_profile=profile)
     film = Film.model_validate(data if data is not None else _read(_local(project, FILM)))
     operations = plan.steps[-1].operations.get(plan.animation_tool)
     if film.workflow == "director" and operations and "stills" not in operations:
@@ -206,9 +227,7 @@ def status(project, plan):
 
         return Director(project, plan, film).status()
     engine = _engine()
-    states = {
-        s.id: dict(renderer=s.renderer, **_state(project, plan, film, s, engine)) for s in film.scenes
-    }
+    states = {s.id: dict(renderer=s.renderer, **_state(project, plan, film, s, engine)) for s in film.scenes}
     complete = [key for key, row in states.items() if row["next"] == "done"]
     # Keep resume context limited to the next useful action, even for long films.
     for scene, row in states.items():
@@ -434,9 +453,9 @@ def review_evidence(project):
 
 
 def run(project, operation, source=None, scene_id=None, *, at=None, clip=False, node=None, pixels=False):
+    from lib.director import INPUTS, SCOPED
+    from lib.director import STEPS as DIRECTOR_STEPS
     from lib.production import _read as read_input
-
-    from lib.director import INPUTS, SCOPED, STEPS as DIRECTOR_STEPS
 
     started = perf_counter()
     if pixels and operation != "preflight":
@@ -452,7 +471,7 @@ def run(project, operation, source=None, scene_id=None, *, at=None, clip=False, 
             raise ValueError("Choose --clip or --at for a preview")
     elif at is not None or clip:
         raise ValueError("--at and --clip apply only to preview")
-    elif (operation in {"plan", "design", "review", "repair", *INPUTS}) != (source is not None):
+    elif (operation in {"plan", "design", "review", "repair", "host-usage", *INPUTS}) != (source is not None):
         raise ValueError(f"Unexpected or missing input file for {operation}")
     if scene_id and operation not in (*SCOPED, "preview", "preflight", "query"):
         raise ValueError(
@@ -469,9 +488,7 @@ def run(project, operation, source=None, scene_id=None, *, at=None, clip=False, 
             if not plan.direct or len(plan.steps) != 1 or plan.materials:
                 raise ValueError("Use init and finish upstream steps before planning this film")
             _film(project, plan, data)
-            init_project(
-                project.name, title=project.name, production_plan=plan, pipeline_dir=project.parent
-            )
+            init_project(project.name, title=project.name, production_plan=plan, pipeline_dir=project.parent)
         elif load_plan(project) != Plan.model_validate(production):
             raise ValueError("Project brief is frozen")
     plan = load_plan(project)
@@ -484,12 +501,14 @@ def run(project, operation, source=None, scene_id=None, *, at=None, clip=False, 
         if info.get("action") in {"finished", "paused", "wait_for_user"} or info.get("stage") != "compose":
             return info
         return info["visual"]
-    if operation in ("summary", "query"):
-        from lib.director.session import query, summary
+    if operation in ("summary", "query", "host-usage"):
+        from lib.director.session import query, record_usage, summary
 
         film = _film(project, plan)
         if film.workflow != "director":
             raise ValueError("Use a director project")
+        if operation == "host-usage":
+            return record_usage(project, film, data)
         if operation == "summary":
             return summary(project)
         if scene_id not in {s.id for s in film.scenes}:
@@ -520,6 +539,8 @@ def run(project, operation, source=None, scene_id=None, *, at=None, clip=False, 
             old = Film.model_validate(_read(_local(project, FILM)))
             if film.workflow == "director" and old == film:
                 return status(project, plan)
+            if old.director_profile != film.director_profile:
+                raise ValueError("Keep the original director profile when revising the film")
             if old.workflow != film.workflow:
                 raise ValueError("Keep the original workflow when revising the film")
 
@@ -535,8 +556,8 @@ def run(project, operation, source=None, scene_id=None, *, at=None, clip=False, 
     film = _film(project, plan)
     scenes = {s.id: s for s in film.scenes}
     if film.workflow == "director":
-        from lib.director.workflow import Director
         from lib.director.session import measured
+        from lib.director.workflow import Director
 
         director = Director(project, plan, film)
 
@@ -548,7 +569,9 @@ def run(project, operation, source=None, scene_id=None, *, at=None, clip=False, 
             return director.run(operation, data, scene_id)
 
         key = scene_id or (data.get("id") if isinstance(data, dict) else None)
-        return measured(project, operation, key, started, execute)
+        return measured(
+            project, operation, key, started, execute, review=data if operation == "review" else None
+        )
     if operation not in STEPS:
         raise ValueError("Use workflow: director in a new film to enable this action")
     if operation == "finish":

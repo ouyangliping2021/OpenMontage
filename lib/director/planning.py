@@ -12,7 +12,8 @@ from lib.direct_scene import compile_design
 from lib.preproduction import check_angles
 from lib.visual_workflow import _canvas, _write
 
-from .contracts import CameraPlan
+from .audit import audit_scene
+from .contracts import CameraPlan, Constraints
 from .preflight import static_errors
 
 
@@ -136,10 +137,11 @@ def camera_solver(design, plan, request):
         shot["purpose"] = lens.motivation
 
 
-def compile_directed(project, plan, scene, raw, bible, grade, nodes):
+def compile_directed(project, plan, scene, raw, bible, grade, nodes, fps=30, features=()):
     """Apply the same decisions to boards, proofs and the actual master."""
     design = deepcopy(raw)
     request = CameraPlan.model_validate(design.pop("camera_plan", {}))
+    constraints = Constraints.model_validate(design.pop("constraints", {}))
     steps = {s["id"]: s for s in design["events"]["steps"]}
     linked = {n["id"]: n["event"] for n in nodes}
     for n in nodes:
@@ -166,7 +168,7 @@ def compile_directed(project, plan, scene, raw, bible, grade, nodes):
     if issues:
         raise ValueError(f"{scene.id}: " + " | ".join(issues[:12]))
     camera_solver(design, plan, request)
-    result = compile_design(project, plan, scene, design)
+    result = compile_design(project, plan, scene, design, captions=request.captions)
     check_angles(result)
     starts = {shot["start"] for shot in result["rig"]["shots"]}
     for cut in request.cuts:
@@ -175,6 +177,14 @@ def compile_directed(project, plan, scene, raw, bible, grade, nodes):
         if cut.start and cut.outgoing not in design["art"]["nodes"]:
             raise ValueError(f"Unknown outgoing node {cut.outgoing}")
     result["director_camera"] = request.model_dump()
+    result["audit"] = audit_scene(result, constraints, fps)
+    for feature in features:
+        key = feature["subject"]
+        if key not in result["tracks"]:
+            raise ValueError(f"{scene.id}: missing visual reference subject {key}")
+        if not any(beat["move"].get(key) for beat in result["board"]["beats"]):
+            raise ValueError(f"{scene.id}: feature {key} is hidden at every beat")
+    result["audit"]["features"] = list(features)
     return result
 
 

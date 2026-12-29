@@ -86,6 +86,14 @@ Check the resolved renderers in timing.json and inspect cuts for continuity.
 For a professional directing pass with preproduction and whole-film review,
 choose [Director mode](docs/director.md) by setting `workflow: director` on
 the film. Follow `direct ID status`, loading its named skills and evidence.
+For a new promotional film choose `director_profile: promo`. Direct also
+recognizes common promotional requests on creation. Bind the subject's
+distinguishing features, recurring motifs and handoffs to actual scene nodes.
+Declare fixed captions, camera moves and physical connections before preview.
+For animatic and cut reviews play through every item in `check_list` and
+record each decision. For the promo first viewing give an independent viewer
+only the approved clip, neutral packet and revision. Wait for their actual
+observations before comparing them with the brief.
 Keep one project ID for the entire film. Keep experiments, builders, and
 drafts inside that project. For a single scene study use `direct ID preview FILE`
 with optional `--at 0.5 1.2` or `--clip`. Never create sibling projects for previews.

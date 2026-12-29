@@ -1,5 +1,95 @@
 {
   "$defs": {
+    "Assessment": {
+      "additionalProperties": false,
+      "properties": {
+        "art": {
+          "minLength": 1,
+          "title": "Art",
+          "type": "string"
+        },
+        "editing": {
+          "minLength": 1,
+          "title": "Editing",
+          "type": "string"
+        },
+        "technical": {
+          "minLength": 1,
+          "title": "Technical",
+          "type": "string"
+        },
+        "audience": {
+          "minLength": 1,
+          "title": "Audience",
+          "type": "string"
+        }
+      },
+      "required": [
+        "art",
+        "editing",
+        "technical",
+        "audience"
+      ],
+      "title": "Assessment",
+      "type": "object"
+    },
+    "Decision": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "minLength": 1,
+          "title": "Check",
+          "type": "string"
+        },
+        "decision": {
+          "enum": [
+            "keep",
+            "revise"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "check",
+        "decision",
+        "reason"
+      ],
+      "title": "Decision",
+      "type": "object"
+    },
+    "Facts": {
+      "additionalProperties": false,
+      "properties": {
+        "shots": {
+          "minimum": 1,
+          "title": "Shots",
+          "type": "integer"
+        },
+        "captions": {
+          "minimum": 0,
+          "title": "Captions",
+          "type": "integer"
+        },
+        "sections": {
+          "minimum": 0,
+          "title": "Sections",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "shots",
+        "captions",
+        "sections"
+      ],
+      "title": "Facts",
+      "type": "object"
+    },
     "Finding": {
       "additionalProperties": false,
       "properties": {
@@ -51,6 +141,49 @@
       ],
       "title": "Finding",
       "type": "object"
+    },
+    "FirstViewing": {
+      "additionalProperties": false,
+      "properties": {
+        "reviewer": {
+          "minLength": 1,
+          "title": "Reviewer",
+          "type": "string"
+        },
+        "independent": {
+          "const": true,
+          "title": "Independent",
+          "type": "boolean"
+        },
+        "recall": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Recall",
+          "type": "array"
+        },
+        "experience": {
+          "minLength": 1,
+          "title": "Experience",
+          "type": "string"
+        },
+        "unclear": {
+          "minLength": 1,
+          "title": "Unclear",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reviewer",
+        "independent",
+        "recall",
+        "experience",
+        "unclear"
+      ],
+      "title": "FirstViewing",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -60,10 +193,51 @@
         "animatic",
         "style-frames",
         "scene",
+        "blind",
         "cut"
       ],
       "title": "Scope",
       "type": "string"
+    },
+    "decisions": {
+      "items": {
+        "$ref": "#/$defs/Decision"
+      },
+      "title": "Decisions",
+      "type": "array"
+    },
+    "facts": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Facts"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "first_viewing": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FirstViewing"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "assessment": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Assessment"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "id": {
       "pattern": "^[a-z][a-z0-9_-]{0,63}$",

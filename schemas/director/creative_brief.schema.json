@@ -1,6 +1,214 @@
 {
+  "$defs": {
+    "Connection": {
+      "additionalProperties": false,
+      "properties": {
+        "outgoing": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Outgoing",
+          "type": "string"
+        },
+        "incoming": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Incoming",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "motion",
+            "graphic",
+            "occlusion",
+            "eyeline",
+            "sound",
+            "contrast",
+            "continuation"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "motif": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Motif"
+        }
+      },
+      "required": [
+        "outgoing",
+        "incoming",
+        "kind",
+        "reason"
+      ],
+      "title": "Connection",
+      "type": "object"
+    },
+    "Motif": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "meaning": {
+          "minLength": 1,
+          "title": "Meaning",
+          "type": "string"
+        },
+        "appearances": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[a-z][a-z0-9_-]{0,63}$": {
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "type": "string"
+            }
+          },
+          "title": "Appearances",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "meaning",
+        "appearances"
+      ],
+      "title": "Motif",
+      "type": "object"
+    },
+    "Story": {
+      "additionalProperties": false,
+      "properties": {
+        "concept": {
+          "minLength": 1,
+          "title": "Concept",
+          "type": "string"
+        },
+        "opening_promise": {
+          "minLength": 1,
+          "title": "Opening Promise",
+          "type": "string"
+        },
+        "payoff": {
+          "minLength": 1,
+          "title": "Payoff",
+          "type": "string"
+        },
+        "beats": {
+          "items": {
+            "$ref": "#/$defs/StoryBeat"
+          },
+          "maxItems": 512,
+          "minItems": 1,
+          "title": "Beats",
+          "type": "array"
+        },
+        "motifs": {
+          "items": {
+            "$ref": "#/$defs/Motif"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Motifs",
+          "type": "array"
+        },
+        "connections": {
+          "items": {
+            "$ref": "#/$defs/Connection"
+          },
+          "maxItems": 511,
+          "title": "Connections",
+          "type": "array"
+        }
+      },
+      "required": [
+        "concept",
+        "opening_promise",
+        "payoff",
+        "beats",
+        "motifs"
+      ],
+      "title": "Story",
+      "type": "object"
+    },
+    "StoryBeat": {
+      "additionalProperties": false,
+      "properties": {
+        "scene": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Scene",
+          "type": "string"
+        },
+        "purpose": {
+          "minLength": 1,
+          "title": "Purpose",
+          "type": "string"
+        },
+        "emotion": {
+          "minLength": 1,
+          "title": "Emotion",
+          "type": "string"
+        },
+        "intensity": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Intensity",
+          "type": "number"
+        },
+        "reveal": {
+          "minLength": 1,
+          "title": "Reveal",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scene",
+        "purpose",
+        "emotion",
+        "intensity",
+        "reveal"
+      ],
+      "title": "StoryBeat",
+      "type": "object"
+    }
+  },
   "additionalProperties": false,
   "properties": {
+    "story": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Story"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "author": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Author"
+    },
     "premise": {
       "minLength": 1,
       "title": "Premise",

@@ -31,11 +31,16 @@ def static_errors(design, palette, captions):
             yield f"{name}: use middle for solids, near or far for flat overlays"
         if parent in nodes and layer != nodes[parent].get("layer", "middle"):
             yield f"{name}: match parent {parent} layer"
+        if name in captions and (parent or node.get("pin") or node.get("look_at")):
+            yield f"{name}: screen captions must be independent of world objects"
         if name in captions and (not flat or layer == "far" or (volume and layer != "near")):
             yield f"{name}: use a flat foreground caption"
         for part in node["parts"]:
             if part["material"] not in materials:
                 yield f"{name}: unknown material {part['material']}"
+    for shot in design["layout"].get("shots", []):
+        if shot.get("target") in captions or set(shot.get("keep", [])) & set(captions):
+            yield "Camera tracking and framing cannot target screen captions"
     masks = {n.get("matte") for n in nodes.values()}
     for name in captions:
         if name in masks:
@@ -98,12 +103,7 @@ def projected_checks(scene, fps):
             if opacity[key] < 0.2:
                 yield dict(at=at, node=key, issue=role + "_low_opacity")
             for other, rect in boxes.items():
-                if (
-                    not rect
-                    or other in masks
-                    or nodes[other]["z"] <= nodes[key]["z"]
-                    or opacity[other] < 0.2
-                ):
+                if not rect or other in masks or nodes[other]["z"] <= nodes[key]["z"] or opacity[other] < 0.2:
                     continue
                 if nodes[key].get("depth") is not None and nodes[other].get("depth") is not None:
                     continue  # The depth buffer decides visibility, not authored layer order.
@@ -117,5 +117,11 @@ def projected_checks(scene, fps):
 
 
 def report(scene, fps):
-    warnings = list(projected_checks(scene, fps))
-    return dict(scene=scene["scene"]["id"], ok=True, warning_count=len(warnings), warnings=warnings[:12])
+    warnings = [*scene["audit"]["warnings"], *projected_checks(scene, fps)]
+    return dict(
+        scene=scene["scene"]["id"],
+        ok=True,
+        warning_count=len(warnings),
+        warnings=warnings[:12],
+        contacts=scene["audit"]["geometry"]["contacts"][:12],
+    )

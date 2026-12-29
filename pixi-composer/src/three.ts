@@ -8,25 +8,7 @@ import { lighting, type Studio } from "./threePbr";
 import type { Evaluation } from "./evaluation";
 import type { Pair, Track, Vertex } from "./world";
 
-function geometry(shape: NonNullable<Track["geometry3d"]>) {
-  if (shape.kind === "lathe") {
-    const points = shape.profile.map(
-      ([radius, y]) => new T.Vector2(radius, -y),
-    );
-    return new T.LatheGeometry(points, 64);
-  }
-  const curve = new T.CatmullRomCurve3(
-    shape.points.map(([x, y, z]) => new T.Vector3(x, -y, z)),
-    shape.closed,
-  );
-  return new T.TubeGeometry(
-    curve,
-    Math.max(64, shape.points.length * 4),
-    shape.radius,
-    12,
-    shape.closed,
-  );
-}
+import { geometry } from "./geometry";
 
 function solid(track: Track, node: T.Group, studio: Studio) {
   const shape = track.geometry3d;
@@ -187,7 +169,14 @@ async function three(setup: Setup): Promise<VolumePass> {
       const world: Vertex = [p.x, -p.y, p.z];
       const [x, y, z] = lens(frame.camera, setup.canvas)(...world);
       const model = item.track.model3d;
+      // Use transformed mesh vertices, including morph targets and skinning.
+      item.node.updateWorldMatrix(true, true);
+      const bounds = new T.Box3().setFromObject(item.node, true);
       return {
+        bounds: bounds.isEmpty() ? null : {
+          min: [bounds.min.x, -bounds.max.y, bounds.min.z],
+          max: [bounds.max.x, -bounds.min.y, bounds.max.z],
+        },
         world,
         screen: [x, y],
         distance: frame.camera[5] - z,

@@ -1,0 +1,131 @@
+{
+  "$defs": {
+    "Contact": {
+      "additionalProperties": false,
+      "properties": {
+        "subject": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Subject",
+          "type": "string"
+        },
+        "support": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "title": "Support",
+          "type": "string"
+        },
+        "kind": {
+          "default": "contact",
+          "enum": [
+            "suspended",
+            "contact"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "start": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End"
+        },
+        "tolerance": {
+          "default": 2,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Tolerance",
+          "type": "number"
+        },
+        "anchor": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Anchor"
+        },
+        "socket": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Socket"
+        }
+      },
+      "required": [
+        "subject",
+        "support"
+      ],
+      "title": "Contact",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "contacts": {
+      "items": {
+        "$ref": "#/$defs/Contact"
+      },
+      "maxItems": 64,
+      "title": "Contacts",
+      "type": "array"
+    },
+    "initial": {
+      "patternProperties": {
+        "^[a-z][a-z0-9_-]{0,63}$": {
+          "enum": [
+            "visible",
+            "hidden",
+            "still"
+          ],
+          "type": "string"
+        }
+      },
+      "title": "Initial",
+      "type": "object"
+    },
+    "hidden_until": {
+      "patternProperties": {
+        "^[a-z][a-z0-9_-]{0,63}$": {
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "type": "string"
+        }
+      },
+      "title": "Hidden Until",
+      "type": "object"
+    }
+  },
+  "title": "Constraints",
+  "type": "object"
+}

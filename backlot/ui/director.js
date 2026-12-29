@@ -206,6 +206,13 @@ export function directorDesk(state) {
             heading("Creative brief"),
             line("Viewer change", d.brief.viewer_change),
             line("Premise", d.brief.premise),
+            line("Concept", d.brief.story?.concept),
+            line("Opening promise", d.brief.story?.opening_promise),
+            line("Payoff", d.brief.story?.payoff),
+            link("direction/narrative_arc.json", "Narrative arc"),
+            link("direction/emotional_curve.json", "Emotional curve"),
+            link("direction/visual_motifs.json", "Recurring motifs"),
+            link("direction/scene_connections.json", "Scene connections"),
             line("Strategy", d.brief.visual_strategy),
             line("Success test", d.brief.success_test),
             line("Rejected", d.brief.alternatives_rejected),
@@ -230,6 +237,11 @@ export function directorDesk(state) {
         return [
           group(
             image("research/reference_board.png", "Reference board") || empty("research"),
+            link("research/reference_analysis.json", "Source coverage and assumptions"),
+            link("research/landmark_features.json", "Distinguishing features"),
+            link("research/visual_identity.json", "Visual identity by scene"),
+            link("research/architecture_study.json", "Architecture"),
+            link("research/geography.json", "Terrain"),
             ...d.sources.map((s) => {
               const p = "reference/" + s.id + "/";
               return group(
@@ -298,6 +310,10 @@ export function directorDesk(state) {
             image(root + "camera_paths.svg", "Screen path") || empty("camera proof"),
             link(root + "camera_paths.json", "Lens and projection samples"),
             link(root + "camera_plan.json", "Shot data"),
+            link(root + "audit.json", "Scene geometry and camera checks"),
+            link("storyboard/camera_audit.json", "Movement across the film"),
+            link("storyboard/edit_list.json", "Edit list"),
+            link("storyboard/checks.json", "Animatic checks"),
           ),
           group(
             heading("Shot list"),
@@ -367,10 +383,11 @@ export function directorDesk(state) {
             (scene.review.findings || []).map((f) => line(seconds(f.at), f.symptom + " · " + f.correction)),
           ),
         ];
-      case "Delivery":
+      case "Delivery": {
+        const cut = video("review/" + d.movie);
         return [
           group(
-            video("review/" + d.movie) || empty("complete cut"),
+            cut || empty("complete cut"),
             link("review/" + d.movie, "Review file"),
             link("delivery.json", "Delivery report"),
             d.assets["delivery.json"]
@@ -381,7 +398,23 @@ export function directorDesk(state) {
                 )
               : null,
           ),
+          cut && d.assets["review/checks.json"]
+            ? group(
+                heading("Film checks"),
+                link("review/checks.json", "All review questions"),
+                (d.checks || []).map((q) =>
+                  text(
+                    button(seconds(q.at), () => {
+                      cut.pause();
+                      cut.currentTime = Math.max(0, q.at - 0.5);
+                    }),
+                    q.id + " · " + (q.issue || q.reasons.join(" · ")),
+                  ),
+                ),
+              )
+            : null,
         ];
+      }
     }
   };
   try {
