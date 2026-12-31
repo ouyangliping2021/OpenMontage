@@ -12,6 +12,7 @@ from lib.production_plan import ANIMATION_TOOLS, PLAN, RENDER_TOOLS, load_plan
 from lib.operation_contracts import (
     SELECTORS, contract, local_only, operation, operation_map, validate, validate_result,
 )
+from tools.web import WEB_TOOLS
 
 _active = ContextVar("production", default=None)
 _depth = ContextVar("production_depth", default=0)
@@ -198,7 +199,7 @@ def check_tool(plan, tool, inputs, *, allowed=None, project=None):
         _deny(not p.allow_video_generation, name)
     elif cap in {"tts", "music_generation", "sound_effects", "voice_conversion", "realtime_audio"}:
         _deny(not p.allow_audio_generation, name)
-    if name in {"web_search", "web_fetch"}:
+    if name in WEB_TOOLS:
         _deny(not p.allow_web_search, name)
     _deny(not p.allow_network and (tool.runtime == "api" or tool.resource_profile.network_required), name)
     if name in {"math_animate", "threejs_world", "blender_world", "hyperframes_compose"}:
@@ -232,8 +233,6 @@ def preflight_plan(plan):
     for step in plan.steps:
         for name in step.tools:
             allowed = step.operations.get(name)
-            if name in {"web_search", "web_fetch"} and not allowed:
-                continue
             tool = registry.get(name)
             if tool is None:
                 raise ValueError(f"Unknown tool {name}")

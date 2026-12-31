@@ -275,7 +275,7 @@ Select a method and its rejection condition from the [registry](../skills/techni
 
 ## Tool operations
 
-170 registered tools expose 346 operation contracts.
+173 registered tools expose 349 operation contracts.
 Inspect one with `python -m lib.production contract TOOL OPERATION`.
 See [independent work](ATOMIC_WORK.md) for instructions and limitations.
 Required fields are listed below. / separates alternatives. Inspect the schema for conditional rules.
@@ -316,6 +316,7 @@ Required fields are listed below. / separates alternatives. Inspect the schema f
 | bria_fal_image | generate | operation, (prompt / resume_job) | output |
 | bria_image | edit | generation_mode, (prompt / instruction / structured_instruction), (image_path / image_paths / image_urls) | output |
 | bria_image | generate | generation_mode, (prompt / structured_prompt) | output |
+| browser_use | run | url | links, text, truncated, url |
 | cap_recorder | detect | operation | installed, running |
 | cap_recorder | find_recordings | operation | recordings |
 | cap_recorder | pick_latest | operation | output_path |
@@ -628,3 +629,5 @@ Required fields are listed below. / separates alternatives. Inspect the schema f
 | wan_video | text_to_image | operation, prompt | output |
 | wan_video | text_to_video | operation, prompt | output |
 | wan_video | video_to_video | operation, prompt, (source_video_path) | output |
+| web_fetch | run | url | text, truncated, url |
+| web_search | run | query | backend, results |

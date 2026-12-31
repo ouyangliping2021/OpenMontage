@@ -18,6 +18,7 @@ python -m lib.production status orchard --brief
 
 ## 常用入口
 
+- [Agent 独立网页工具](docs/web-tools.md)提供 `web_search`、`web_fetch` 和无头 `browser_use`。仅显式调用，互不触发。
 - [参考视频生成](docs/reference.md)支持本地视频和获准访问的链接。安装 `make install-reference` 可增加链接读取、在线字幕和光流分析。默认禁止联网。
 - [需求与执行](AGENT_GUIDE.md)涵盖素材、成本、评审和恢复。[独立技能与工具](docs/ATOMIC_WORK_zh-CN.md)介绍如何给步骤选择工具和技法。
 - 用 `python -m lib.production check examples/production/auto.yaml` 检查计划。新建项目用 `python -m lib.production init savings --plan examples/production/auto.yaml`。运行 `python -m lib.production start savings` 获取当前任务。

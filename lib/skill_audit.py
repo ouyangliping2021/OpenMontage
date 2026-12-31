@@ -92,7 +92,7 @@ def audit():
             if not contract.get(field):
                 raise ValueError(f"{name} needs {field}")
         for tool in contract.get("tools", []):
-            if tool not in {"web_search", "web_fetch"} and not registry.get(tool):
+            if not registry.get(tool):
                 raise ValueError(f"{name} references unknown tool {tool}")
         rows[skill] = (contract["category"], name)
     for key, role in PROTOCOLS.items():

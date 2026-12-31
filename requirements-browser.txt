@@ -1,0 +1,6 @@
+# Optional isolated browser worker (Python >= 3.11). No model or cloud account required.
+browser-use==0.11.13
+pydantic-settings>=2.10,<3
+requests>=2.31
+certifi>=2026.10.19
+urllib3>=2.2,<3

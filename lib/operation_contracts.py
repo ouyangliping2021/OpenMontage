@@ -142,6 +142,9 @@ _INPUT_OPTIONS = {
     ("fal_3d", "reconstruct_objects"): ("image_url", "image_path"),
 }
 _RESULT = {
+    "web_search": {"run": "backend results"},
+    "web_fetch": {"run": "url text"},
+    "browser_use": {"run": "url text links"},
     "pixijs_compose": {
         "stills": "keyframes inspection", "preview": "video master",
         "master": "video master", "final": "video master",

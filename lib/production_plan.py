@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from lib.paths import REPO_ROOT
 from lib.operation_contracts import local_only
+from tools.web import WEB_TOOLS
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Name = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
@@ -226,7 +227,7 @@ class Plan(Contract):
                     raise ValueError(f"{skill} is disabled")
             if not p.allow_code_animation and set(step.skills) & {"math", "world", "animation"}:
                 raise ValueError("Code animation is disabled")
-            if not p.allow_web_search and set(step.tools) & {"web_search", "web_fetch"}:
+            if not p.allow_web_search and set(step.tools).intersection(WEB_TOOLS):
                 raise ValueError("Web search is disabled")
         if self.visual_process and "scene_plan" in seen and "scene_plan" not in self.steps[-1].inputs:
             self.steps[-1].inputs.append("scene_plan")

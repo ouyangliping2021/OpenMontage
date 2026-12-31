@@ -40,7 +40,7 @@ def test_skill_catalog():
     for entry in catalog().values():
         assert (ROOT / "skills" / (entry["skill"] + ".md")).is_file()
         for name in entry.get("tools", []):
-            assert name in {"web_search", "web_fetch"} or registry.get(name), name
+            assert registry.get(name), name
 
 
 @pytest.mark.parametrize("level,reviews,blind", [
