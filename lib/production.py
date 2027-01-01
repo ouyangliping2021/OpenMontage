@@ -31,7 +31,8 @@ def next_action(project: Path) -> dict:
         return {"action": "paused", "reason": str(exc),
                 "next": "Check usage and review evidence. Resolve the stop with the user before retrying."}
     if not stage:
-        return {"action": "finished"}
+        from lib.revisions import finished_status
+        return finished_status(project)
     cp = read_checkpoint(project.parent, project.name, stage) or {}
     spec = step_for(project, pipeline, stage)
     action = {"awaiting_human": "wait_for_user", "in_progress": "resume",
@@ -163,6 +164,9 @@ def run(args):
     project = PROJECTS_DIR / args.project
     if args.command != "init" and (project / "project.json").exists():
         load_plan(project)
+    if args.command == "revise":
+        from lib.revisions import run as revise
+        return revise(project, args)
     if args.command == "direct":
         from lib.direct import run as direct
         return direct(project, args.operation, args.input, args.scene,
@@ -234,14 +238,14 @@ def run(args):
                 "data": result.data if args.full else {k: v for k, v in result.data.items()
                                                        if k in ("selected_tool", "selection_reason", "output_path")}}
     info = next_action(project)
-    if args.command == "status" and info["action"] == "finished" and (project / "production_plan.json").exists():
+    if args.command == "status" and info["action"] == "finished" and "delivery" not in info:
         if load_plan(project).directed:
             from lib.export_probe import export_records
             cp = read_checkpoint(project.parent, project.name, "compose")
             info["delivery"] = list(export_records(project, cp["artifacts"]).values())
     if args.command == "status" and getattr(args, "brief", False):
         keep = {"review_policy", "action", "stage", "reason", "next", "gate", "review",
-                "blind", "final_review", "visual", "level", "mode", "materials", "usage", "delivery"}
+                "blind", "final_review", "visual", "level", "mode", "materials", "usage", "delivery", "revisions"}
         return {k: v for k, v in info.items() if k in keep}
     if args.command == "start" and info["action"] == "resume" and "director" in info and not load_plan(project).direct:
         # Recover an interrupted or damaged task handoff without restarting work or review.
@@ -266,6 +270,8 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    from lib.revisions import add_parser
+    add_parser(sub)
     sub.add_parser("catalog").add_argument("--skill")
     sub.add_parser("schema")
     from lib.director import STEPS as DIRECTOR_STEPS
